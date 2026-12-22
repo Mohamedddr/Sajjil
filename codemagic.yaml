@@ -46,9 +46,62 @@ workflows:
                   g = re.sub(r'minSdkVersion\s+flutter\.minSdkVersion', 'minSdkVersion 23', g)
                   g = re.sub(r'minSdk\s*=\s*21', 'minSdk = 23', g)
                   g = re.sub(r'minSdkVersion\s+21', 'minSdkVersion 23', g)
+                  g = re.sub(r'compileSdk\s*=\s*flutter\.compileSdkVersion', 'compileSdk = 36', g)
+                  g = re.sub(r'compileSdkVersion\s+flutter\.compileSdkVersion', 'compileSdkVersion 36', g)
                   with open(g_path, "w", encoding="utf-8") as f:
                       f.write(g)
-          print("Patched AndroidManifest and minSdk=23 cleanly.")
+
+          root_kts = "android/build.gradle.kts"
+          if os.path.exists(root_kts):
+              with open(root_kts, "r", encoding="utf-8") as f:
+                  rk = f.read()
+              if "SAJJIL_FORCE_COMPILE_SDK" not in rk:
+                  rk += (
+                      "\n// SAJJIL_FORCE_COMPILE_SDK\n"
+                      "subprojects {\n"
+                      "    val applyFix = { p: org.gradle.api.Project ->\n"
+                      "        p.plugins.withId(\"com.android.library\") {\n"
+                      "            p.extensions.configure(com.android.build.gradle.LibraryExtension::class.java) {\n"
+                      "                compileSdk = 36\n"
+                      "            }\n"
+                      "        }\n"
+                      "    }\n"
+                      "    if (state.executed) {\n"
+                      "        applyFix(this)\n"
+                      "    } else {\n"
+                      "        afterEvaluate { applyFix(this) }\n"
+                      "    }\n"
+                      "}\n"
+                  )
+                  with open(root_kts, "w", encoding="utf-8") as f:
+                      f.write(rk)
+
+          root_groovy = "android/build.gradle"
+          if os.path.exists(root_groovy):
+              with open(root_groovy, "r", encoding="utf-8") as f:
+                  rg = f.read()
+              if "SAJJIL_FORCE_COMPILE_SDK" not in rg:
+                  rg += (
+                      "\n// SAJJIL_FORCE_COMPILE_SDK\n"
+                      "subprojects { proj ->\n"
+                      "    def applyFix = {\n"
+                      "        proj.plugins.withId('com.android.library') {\n"
+                      "            proj.android {\n"
+                      "                compileSdk = 36\n"
+                      "            }\n"
+                      "        }\n"
+                      "    }\n"
+                      "    if (proj.state.executed) {\n"
+                      "        applyFix()\n"
+                      "    } else {\n"
+                      "        proj.afterEvaluate { applyFix() }\n"
+                      "    }\n"
+                      "}\n"
+                  )
+                  with open(root_groovy, "w", encoding="utf-8") as f:
+                      f.write(rg)
+
+          print("Patched AndroidManifest, minSdk=23, and forced compileSdk=36 for all plugins.")
           PY
       - name: Get packages & analyze
         script: |
@@ -100,3 +153,4 @@ workflows:
           cd build/ios/ipa && zip -r Sajjil-unsigned.ipa Payload
     artifacts:
       - build/ios/ipa/Sajjil-unsigned.ipa
+
