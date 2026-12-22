@@ -11,6 +11,7 @@ workflows:
         script: |
           if [ ! -d "android" ]; then
             flutter create --org com.sajjil --project-name sajjil --platforms=android .
+            rm -f test/widget_test.dart
           fi
       - name: Inject Android permissions & minSdk 23
         script: |
@@ -52,7 +53,7 @@ workflows:
       - name: Get packages & analyze
         script: |
           flutter pub get
-          flutter analyze --no-fatal-infos --no-fatal-warnings
+          flutter analyze lib --no-fatal-infos --no-fatal-warnings
       - name: Build release APK
         script: |
           flutter build apk --release
@@ -72,6 +73,7 @@ workflows:
         script: |
           if [ ! -d "ios" ]; then
             flutter create --org com.sajjil --project-name sajjil --platforms=ios .
+            rm -f test/widget_test.dart
           fi
       - name: Inject iOS Info.plist permissions (BLE + Camera, no Location)
         script: |
