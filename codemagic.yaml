@@ -1,0 +1,100 @@
+workflows:
+  android-apk:
+    name: Sajjil Android APK (Free M2)
+    max_build_duration: 30
+    instance_type: mac_mini_m2
+    environment:
+      flutter: stable
+      java: 17
+    scripts:
+      - name: Bootstrap Android platform files if missing
+        script: |
+          if [ ! -d "android" ]; then
+            flutter create --org com.sajjil --project-name sajjil --platforms=android .
+          fi
+      - name: Inject Android permissions & minSdk 23
+        script: |
+          python3 - <<'PY'
+          import os, re
+          m_path = "android/app/src/main/AndroidManifest.xml"
+          with open(m_path, "r", encoding="utf-8") as f:
+              txt = f.read()
+          perms = [
+              '<uses-permission android:name="android.permission.INTERNET"/>',
+              '<uses-permission android:name="android.permission.CAMERA"/>',
+              '<uses-permission android:name="android.permission.BLUETOOTH"/>',
+              '<uses-permission android:name="android.permission.BLUETOOTH_ADMIN"/>',
+              '<uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation"/>',
+              '<uses-permission android:name="android.permission.BLUETOOTH_ADVERTISE"/>',
+              '<uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>',
+              '<uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" android:maxSdkVersion="30"/>',
+              '<uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" android:maxSdkVersion="30"/>',
+          ]
+          missing = [p for p in perms if p.split('"')[1] not in txt]
+          if missing:
+              txt = txt.replace("<application", "\n    ".join(missing) + "\n    <application", 1)
+          txt = re.sub(r'android:label="[^"]*"', 'android:label="Sajjil"', txt, count=1)
+          with open(m_path, "w", encoding="utf-8") as f:
+              f.write(txt)
+
+          for g_path in ("android/app/build.gradle.kts", "android/app/build.gradle"):
+              if os.path.exists(g_path):
+                  with open(g_path, "r", encoding="utf-8") as f:
+                      g = f.read()
+                  g = re.sub(r'minSdk\s*=\s*flutter\.minSdkVersion', 'minSdk = 23', g)
+                  g = re.sub(r'minSdkVersion\s+flutter\.minSdkVersion', 'minSdkVersion 23', g)
+                  g = re.sub(r'minSdk\s*=\s*21', 'minSdk = 23', g)
+                  g = re.sub(r'minSdkVersion\s+21', 'minSdkVersion 23', g)
+                  with open(g_path, "w", encoding="utf-8") as f:
+                      f.write(g)
+          print("Patched AndroidManifest and minSdk=23 cleanly.")
+          PY
+      - name: Get packages & analyze
+        script: |
+          flutter pub get
+          flutter analyze --no-fatal-infos --no-fatal-warnings
+      - name: Build release APK
+        script: |
+          flutter build apk --release
+    artifacts:
+      - build/app/outputs/flutter-apk/*.apk
+
+  ios-unsigned-ipa:
+    name: Sajjil iOS Unsigned IPA (Sideloadly / TestFlight prep)
+    max_build_duration: 30
+    instance_type: mac_mini_m2
+    environment:
+      flutter: stable
+      xcode: latest
+      cocoapods: default
+    scripts:
+      - name: Bootstrap iOS platform files if missing
+        script: |
+          if [ ! -d "ios" ]; then
+            flutter create --org com.sajjil --project-name sajjil --platforms=ios .
+          fi
+      - name: Inject iOS Info.plist permissions (BLE + Camera, no Location)
+        script: |
+          python3 - <<'PY'
+          import plistlib
+          p = "ios/Runner/Info.plist"
+          with open(p, "rb") as f:
+              data = plistlib.load(f)
+          data["CFBundleDisplayName"] = "Sajjil"
+          data["NSBluetoothAlwaysUsageDescription"] = "Sajjil uses Bluetooth to verify lecture attendance offline."
+          data["NSBluetoothPeripheralUsageDescription"] = "Sajjil broadcasts your attendance signal to your professor."
+          data["NSCameraUsageDescription"] = "Sajjil uses the camera to scan rotating lecture QR codes."
+          data["ITSAppUsesNonExemptEncryption"] = False
+          with open(p, "wb") as f:
+              plistlib.dump(data, f)
+          print("Patched Info.plist cleanly.")
+          PY
+      - name: Get packages & build unsigned IPA
+        script: |
+          flutter pub get
+          flutter build ios --release --no-codesign
+          mkdir -p build/ios/ipa/Payload
+          cp -r build/ios/iphoneos/Runner.app build/ios/ipa/Payload/
+          cd build/ios/ipa && zip -r Sajjil-unsigned.ipa Payload
+    artifacts:
+      - build/ios/ipa/Sajjil-unsigned.ipa
