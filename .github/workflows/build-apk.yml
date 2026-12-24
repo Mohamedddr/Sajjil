@@ -32,14 +32,41 @@ jobs:
           channel: stable
           cache: true
 
+      - name: Configure permanent release signing
+        env:
+          KEYSTORE_B64: ${{ secrets.SAJJIL_KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.SAJJIL_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.SAJJIL_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.SAJJIL_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ] || [ -z "$KEYSTORE_PASS" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASS" ]; then
+            echo "::error::Missing SAJJIL signing secrets in GitHub repository settings!"
+            exit 1
+          fi
+          echo "$KEYSTORE_B64" | tr -d '[:space:]' | base64 --decode > android/app/sajjil-release.jks
+          cat <<EOF > android/key.properties
+          storePassword=$KEYSTORE_PASS
+          keyPassword=$KEY_PASS
+          keyAlias=$KEY_ALIAS
+          storeFile=sajjil-release.jks
+          EOF
+          echo "Permanent release keystore configured successfully."
+
       - name: Get packages
         run: flutter pub get
 
       - name: Analyze lib
         run: flutter analyze lib --no-pub --no-fatal-infos
 
-      - name: Build release APK (ARM64 + ARM)
-        run: flutter build apk --release --no-pub --target-platform android-arm64,android-arm
+      - name: Build signed release APK (auto-incremented build number)
+        run: |
+          BUILD_NUM=$((100 + ${{ github.run_number }}))
+          echo "Building Sajjil APK with versionCode=$BUILD_NUM"
+          flutter build apk --release --no-pub --target-platform android-arm64,android-arm --build-number=$BUILD_NUM
+
+      - name: Clean signing files from runner
+        if: always()
+        run: rm -f android/app/sajjil-release.jks android/key.properties
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
