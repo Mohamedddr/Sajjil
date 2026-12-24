@@ -571,42 +571,90 @@ class _ProfHomePageState extends State<ProfHomePage> {
               }),
 
             const SizedBox(height: 12),
-            // 5. Minimal Utilities Strip (only global cross-university actions!)
-            Row(
-              children: [
-                Expanded(
-                  child: Card(
-                    child: ListTile(
-                      dense: true,
-                      leading: Icon(Icons.mark_email_unread_rounded, color: _pendingExcuses > 0 ? SajjilTheme.amber : SajjilTheme.emerald),
-                      title: Text(tr('excuses'), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
-                      trailing: _pendingExcuses > 0
-                          ? Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                              decoration: BoxDecoration(color: SajjilTheme.crimson, borderRadius: BorderRadius.circular(99)),
-                              child: Text('$_pendingExcuses', style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w900)),
-                            )
-                          : const Icon(Icons.arrow_forward_ios_rounded, size: 13),
-                      onTap: () async {
-                        await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ExcusesInboxPage()));
-                        await _load();
-                      },
-                    ),
+            // 5. Quick Tools Strip RIGHT UNDER Universities (also available inside each subject!)
+            Text(ar ? 'أدوات سريعة' : 'Quick Tools', style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 8),
+            SizedBox(
+              height: 44,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                children: [
+                  _QuickToolPill(
+                    icon: Icons.mark_email_unread_rounded,
+                    label: tr('excuses'),
+                    color: SajjilTheme.amber,
+                    badge: _pendingExcuses > 0 ? '$_pendingExcuses' : null,
+                    onTap: () async {
+                      await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ExcusesInboxPage()));
+                      await _load();
+                    },
                   ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Card(
-                    child: ListTile(
-                      dense: true,
-                      leading: Icon(_syncing ? Icons.hourglass_top_rounded : Icons.sync_rounded, color: SajjilTheme.cobaltSky),
-                      title: Text(ar ? 'مزامنة الكل' : 'Sync All', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
-                      trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 13),
-                      onTap: _syncing ? null : _syncNow,
-                    ),
+                  _QuickToolPill(
+                    icon: Icons.poll_rounded,
+                    label: ar ? 'الاستبيانات' : 'Surveys',
+                    color: SajjilTheme.violet,
+                    onTap: () async {
+                      final sub = await _pickSubjectIfNeeded();
+                      if (sub == null || !mounted) return;
+                      await Navigator.of(context).push(MaterialPageRoute(builder: (_) => ProfSurveysPage(subject: sub)));
+                      await _load();
+                    },
                   ),
-                ),
-              ],
+                  _QuickToolPill(
+                    icon: Icons.stars_rounded,
+                    label: ar ? 'البونص والماينص' : 'Bonus',
+                    color: SajjilTheme.emerald,
+                    onTap: () async {
+                      final sub = await _pickSubjectIfNeeded();
+                      if (sub == null || !mounted) return;
+                      await Navigator.of(context).push(MaterialPageRoute(builder: (_) => BonusPage(subject: sub)));
+                      await _load();
+                    },
+                  ),
+                  _QuickToolPill(
+                    icon: Icons.lock_outline_rounded,
+                    label: ar ? 'الدرجات السرية' : 'Grades',
+                    color: SajjilTheme.cobaltSky,
+                    onTap: () async {
+                      final sub = await _pickSubjectIfNeeded();
+                      if (sub == null || !mounted) return;
+                      await Navigator.of(context).push(MaterialPageRoute(builder: (_) => GradesPage(subject: sub)));
+                      await _load();
+                    },
+                  ),
+                  _QuickToolPill(
+                    icon: Icons.table_view_rounded,
+                    label: ar ? 'تصدير Excel' : 'Excel',
+                    color: SajjilTheme.mint,
+                    onTap: () async {
+                      final sub = await _pickSubjectIfNeeded();
+                      if (sub == null) return;
+                      try {
+                        await ReportService.exportSubjectExcel(sub);
+                      } catch (e) {
+                        if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+                      }
+                    },
+                  ),
+                  _QuickToolPill(
+                    icon: Icons.qr_code_2_rounded,
+                    label: ar ? 'QR سريع' : 'Quick QR',
+                    color: SajjilTheme.cobalt,
+                    onTap: () async {
+                      final sub = await _pickSubjectIfNeeded();
+                      if (sub == null || !mounted) return;
+                      await _quickLaunchLecture(context, sub, openQr: true);
+                      await _load();
+                    },
+                  ),
+                  _QuickToolPill(
+                    icon: _syncing ? Icons.hourglass_top_rounded : Icons.sync_rounded,
+                    label: ar ? 'مزامنة الكل' : 'Sync All',
+                    color: SajjilTheme.cobaltSky,
+                    onTap: _syncing ? () {} : _syncNow,
+                  ),
+                ],
+              ),
             ),
 
             const SizedBox(height: 12),
@@ -690,7 +738,13 @@ class _ProfHomePageState extends State<ProfHomePage> {
   }
 }
 
-Future<void> _quickLaunchLecture(BuildContext context, Subject subject, {bool openQr = false}) async {
+Future<void> _quickLaunchLecture(
+  BuildContext context,
+  Subject subject, {
+  bool openQr = false,
+  String sectionId = '',
+  int weekNumber = 1,
+}) async {
   final mode = openQr ? 'br' : ((await LocalDb.getKv('last_mode')) ?? 'br');
   final code = mode == 'br' ? SignalV2.generateBrCode(maxHops: 2) : SignalV2.generateAtCode();
   final s = await LocalDb.createSession(
@@ -700,6 +754,8 @@ Future<void> _quickLaunchLecture(BuildContext context, Subject subject, {bool op
     mode: mode,
     maxHops: mode == 'br' ? 2 : 0,
     windowHours: 12,
+    sectionId: sectionId,
+    weekNumber: weekNumber,
   );
   if (SupabaseService.isSignedIn) {
     unawaited(SupabaseService.ensureSubjectSynced(subjectId: subject.id, name: subject.name, code: subject.code));
@@ -708,6 +764,60 @@ Future<void> _quickLaunchLecture(BuildContext context, Subject subject, {bool op
   await Navigator.of(context).push(
     MaterialPageRoute(builder: (_) => LiveLecturePage(subject: subject, session: s)),
   );
+}
+
+class _QuickToolPill extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final Color color;
+  final String? badge;
+  final VoidCallback onTap;
+
+  const _QuickToolPill({
+    required this.icon,
+    required this.label,
+    required this.color,
+    this.badge,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsetsDirectional.only(end: 8),
+      child: Material(
+        color: color.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(99),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(99),
+          onTap: onTap,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(99),
+              border: Border.all(color: color.withValues(alpha: 0.42)),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, color: color, size: 17),
+                const SizedBox(width: 6),
+                Text(label, style: TextStyle(fontSize: 12.2, fontWeight: FontWeight.w800, color: color)),
+                if (badge != null) ...[
+                  const SizedBox(width: 6),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                    decoration: BoxDecoration(color: SajjilTheme.crimson, borderRadius: BorderRadius.circular(99)),
+                    child: Text(badge!, style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w900)),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _SubjectsPage extends StatefulWidget {
@@ -896,6 +1006,8 @@ class _SubjectDetailPageState extends State<_SubjectDetailPage>
   late final TabController _tabs;
   List<StudentRecord> _students = [];
   List<LectureSession> _sessions = [];
+  List<SubjectSection> _sections = [];
+  Map<String, SubjectSection> _sectionMap = {};
   Map<String, int> _counts = {};
   Map<String, int> _lecCounts = {};
   Map<String, int> _bonus = {};
@@ -904,7 +1016,7 @@ class _SubjectDetailPageState extends State<_SubjectDetailPage>
   @override
   void initState() {
     super.initState();
-    _tabs = TabController(length: 3, vsync: this);
+    _tabs = TabController(length: 4, vsync: this);
     _load();
   }
 
@@ -917,6 +1029,7 @@ class _SubjectDetailPageState extends State<_SubjectDetailPage>
   Future<void> _load() async {
     final students = await LocalDb.getStudents(widget.subject.id);
     final sessions = await LocalDb.getSessions(widget.subject.id);
+    final sections = await LocalDb.getSections(widget.subject.id);
     final counts = await LocalDb.getPresentCounts(widget.subject.id);
     final lecCounts = await LocalDb.getSessionAttendanceCounts(widget.subject.id);
     final bonus = await LocalDb.getAdjustmentTotals(widget.subject.id);
@@ -924,11 +1037,277 @@ class _SubjectDetailPageState extends State<_SubjectDetailPage>
       setState(() {
         _students = students;
         _sessions = sessions;
+        _sections = sections;
+        _sectionMap = {for (final sec in sections) sec.id: sec};
         _counts = counts;
         _lecCounts = lecCounts;
         _bonus = bonus;
       });
     }
+  }
+
+  String _dayLabel(int d, bool ar) {
+    const arDays = ['السبت', 'الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة'];
+    const enDays = ['Sat', 'Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
+    final i = d.clamp(0, 6);
+    return ar ? arDays[i] : enDays[i];
+  }
+
+  String _policyLabel(String p, bool ar) {
+    switch (p) {
+      case 'pending':
+        return ar ? 'ينتظر موافقة' : 'Approval';
+      case 'deny':
+        return ar ? 'ممنوع الضيوف' : 'Deny guests';
+      default:
+        return ar ? 'ضيف بعلامة' : 'Flag guest';
+    }
+  }
+
+  Future<void> _addSectionDialog() async {
+    final ar = appLang.value == 'ar';
+    final nameC = TextEditingController(text: '${ar ? "سكشن" : "Section"} ${_sections.length + 1}');
+    final roomC = TextEditingController();
+    final startC = TextEditingController(text: '09:00');
+    final endC = TextEditingController(text: '11:00');
+    int day = 3; // Tuesday default
+    String kind = 'section';
+    String guestPolicy = 'allow_flag';
+
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setD) => AlertDialog(
+          title: Text(ar ? 'إضافة سكشن / معمل جديد' : 'Add Section / Lab'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(controller: nameC, autofocus: true, decoration: InputDecoration(labelText: ar ? 'اسم السكشن (مثلاً: سكشن 1)' : 'Section name')),
+                const SizedBox(height: 8),
+                SegmentedButton<String>(
+                  segments: [
+                    ButtonSegment(value: 'section', label: Text(ar ? 'سكشن' : 'Section')),
+                    ButtonSegment(value: 'lab', label: Text(ar ? 'معمل' : 'Lab')),
+                  ],
+                  selected: {kind},
+                  showSelectedIcon: false,
+                  onSelectionChanged: (s) => setD(() => kind = s.first),
+                ),
+                const SizedBox(height: 8),
+                DropdownButtonFormField<int>(
+                  initialValue: day,
+                  decoration: InputDecoration(labelText: ar ? 'اليوم' : 'Day'),
+                  items: List.generate(7, (i) => DropdownMenuItem(value: i, child: Text(_dayLabel(i, ar)))),
+                  onChanged: (v) => setD(() => day = v ?? 0),
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(child: TextField(controller: startC, decoration: InputDecoration(labelText: ar ? 'من الساعة' : 'From'))),
+                    const SizedBox(width: 8),
+                    Expanded(child: TextField(controller: endC, decoration: InputDecoration(labelText: ar ? 'إلى الساعة' : 'To'))),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                TextField(controller: roomC, decoration: InputDecoration(labelText: ar ? 'القاعة / المعمل (اختياري)' : 'Room (optional)')),
+                const SizedBox(height: 8),
+                DropdownButtonFormField<String>(
+                  initialValue: guestPolicy,
+                  decoration: InputDecoration(labelText: ar ? 'طالب من سكشن تاني؟' : 'Cross-section guest?'),
+                  items: [
+                    DropdownMenuItem(value: 'allow_flag', child: Text(ar ? 'مسموح مع علامة «ضيف»' : 'Allow & flag guest')),
+                    DropdownMenuItem(value: 'pending', child: Text(ar ? 'ينتظر موافقة المعيد' : 'Require approval')),
+                    DropdownMenuItem(value: 'deny', child: Text(ar ? 'ممنوع + تنبيه' : 'Deny with alert')),
+                  ],
+                  onChanged: (v) => setD(() => guestPolicy = v ?? 'allow_flag'),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('cancel'))),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(tr('save'))),
+          ],
+        ),
+      ),
+    );
+    if (ok != true || nameC.text.trim().isEmpty) return;
+    await LocalDb.addSection(
+      subjectId: widget.subject.id,
+      name: nameC.text.trim(),
+      kind: kind,
+      dayOfWeek: day,
+      startTime: startC.text.trim(),
+      endTime: endC.text.trim(),
+      room: roomC.text.trim(),
+      guestPolicy: guestPolicy,
+    );
+    await _load();
+  }
+
+  Future<void> _startSectionSession(SubjectSection sec) async {
+    final ar = appLang.value == 'ar';
+    int maxWk = 0;
+    for (final s in _sessions) {
+      if (s.sectionId == sec.id && s.weekNumber > maxWk) maxWk = s.weekNumber;
+    }
+    final wkC = TextEditingController(text: '${maxWk + 1}');
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(ar ? 'بدء ${sec.name}' : 'Start ${sec.name}'),
+        content: TextField(
+          controller: wkC,
+          keyboardType: TextInputType.number,
+          decoration: InputDecoration(labelText: ar ? 'رقم الأسبوع الدراسي' : 'Week number'),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('cancel'))),
+          FilledButton.icon(
+            style: FilledButton.styleFrom(backgroundColor: SajjilTheme.cobalt, foregroundColor: Colors.white),
+            onPressed: () => Navigator.pop(ctx, true),
+            icon: const Icon(Icons.play_arrow_rounded),
+            label: Text(ar ? 'ابدأ الآن' : 'Start'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    final wk = int.tryParse(normalizeDigits(wkC.text).trim()) ?? (maxWk + 1);
+    await _quickLaunchLecture(context, widget.subject, sectionId: sec.id, weekNumber: wk < 1 ? 1 : wk);
+    await _load();
+  }
+
+  Future<void> _assignStudentSection(StudentRecord st) async {
+    final ar = appLang.value == 'ar';
+    if (_sections.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(ar ? 'أضف سكشن الأول من تبويب «السكاشن».' : 'Add a section first.')),
+      );
+      return;
+    }
+    final chosen = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
+          children: [
+            Text(ar ? 'تحديد سكشن: ${st.name}' : 'Assign section: ${st.name}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900)),
+            const SizedBox(height: 8),
+            ListTile(
+              leading: const Icon(Icons.clear_rounded),
+              title: Text(ar ? 'بدون سكشن محدد' : 'Unassigned'),
+              onTap: () => Navigator.pop(ctx, ''),
+            ),
+            ..._sections.map(
+              (sec) => ListTile(
+                leading: Icon(sec.kind == 'lab' ? Icons.science_rounded : Icons.groups_rounded, color: SajjilTheme.cobaltSky),
+                title: Text(sec.name, style: const TextStyle(fontWeight: FontWeight.w700)),
+                subtitle: Text('${_dayLabel(sec.dayOfWeek, ar)} • ${sec.startTime}–${sec.endTime}${sec.room.isNotEmpty ? " • ${sec.room}" : ""}'),
+                trailing: st.homeSectionId == sec.id ? const Icon(Icons.check_circle_rounded, color: SajjilTheme.emerald) : null,
+                onTap: () => Navigator.pop(ctx, sec.id),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (chosen == null) return;
+    await LocalDb.setStudentSection(widget.subject.id, st.studentId, chosen);
+    await _load();
+  }
+
+  Widget _buildSectionsTab() {
+    final ar = appLang.value == 'ar';
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 100),
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                ar
+                    ? 'تقدر تضيف أكتر من سكشن/معمل في نفس اليوم أو أيام مختلفة، وتتحكم في قاعدة الضيوف.'
+                    : 'Add multiple sections or labs across days/times with guest rules.',
+                style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
+              ),
+            ),
+            const SizedBox(width: 8),
+            FilledButton.tonalIcon(
+              onPressed: _addSectionDialog,
+              icon: const Icon(Icons.add_rounded, size: 18),
+              label: Text(ar ? 'إضافة سكشن' : 'Add'),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        if (_sections.isEmpty)
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Text(
+                ar ? 'لسه مفيش سكاشن أو معامل للمادة دي.\nاضغط «إضافة سكشن» لتنظيم المواعيد المختلفة.' : 'No sections yet.',
+                textAlign: TextAlign.center,
+              ),
+            ),
+          )
+        else
+          ..._sections.map((sec) {
+            final enrolled = _students.where((st) => st.homeSectionId == sec.id).length;
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Card(
+                child: ListTile(
+                  leading: CircleAvatar(
+                    backgroundColor: SajjilTheme.cobaltSky.withValues(alpha: 0.16),
+                    child: Icon(
+                      sec.kind == 'lab' ? Icons.science_rounded : Icons.groups_rounded,
+                      color: SajjilTheme.cobaltSky,
+                    ),
+                  ),
+                  title: Text(sec.name, style: const TextStyle(fontWeight: FontWeight.w900)),
+                  subtitle: Text(
+                    '${_dayLabel(sec.dayOfWeek, ar)} • ${sec.startTime}–${sec.endTime}'
+                    '${sec.room.isNotEmpty ? " • ${sec.room}" : ""}\n'
+                    '${ar ? "$enrolled طالب رسمي • ${_policyLabel(sec.guestPolicy, ar)}" : "$enrolled students • ${_policyLabel(sec.guestPolicy, ar)}"}',
+                  ),
+                  isThreeLine: true,
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      IconButton(
+                        tooltip: ar ? 'ابدأ السكشن' : 'Start section',
+                        icon: const Icon(Icons.play_circle_fill_rounded, color: SajjilTheme.emerald, size: 30),
+                        onPressed: () => _startSectionSession(sec),
+                      ),
+                      PopupMenuButton<String>(
+                        onSelected: (v) async {
+                          if (v == 'delete') {
+                            await LocalDb.deleteSection(sec.id);
+                          } else {
+                            await LocalDb.updateSectionGuestPolicy(sec.id, v);
+                          }
+                          await _load();
+                        },
+                        itemBuilder: (_) => [
+                          PopupMenuItem(value: 'allow_flag', child: Text(ar ? 'الضيوف: مسموح بعلامة' : 'Guests: Flag')),
+                          PopupMenuItem(value: 'pending', child: Text(ar ? 'الضيوف: موافقة أولًا' : 'Guests: Approve')),
+                          PopupMenuItem(value: 'deny', child: Text(ar ? 'الضيوف: ممنوع' : 'Guests: Deny')),
+                          const PopupMenuDivider(),
+                          PopupMenuItem(value: 'delete', child: Text(tr('delete'), style: const TextStyle(color: SajjilTheme.crimson))),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          }),
+      ],
+    );
   }
 
   Future<void> _showShareQr() async {
@@ -1298,8 +1677,9 @@ class _SubjectDetailPageState extends State<_SubjectDetailPage>
           indicatorColor: SajjilTheme.emerald,
           tabs: [
             Tab(text: '${tr('lectures')} (${_sessions.length})'),
+            Tab(text: '${ar ? "السكاشن" : "Sections"} (${_sections.length})'),
             Tab(text: '${tr('students')} (${_students.length})'),
-            Tab(text: ar ? 'الأدوات والملفات' : 'Tools & Files'),
+            Tab(text: ar ? 'الأدوات' : 'Tools'),
           ],
         ),
       ),
@@ -1324,13 +1704,22 @@ class _SubjectDetailPageState extends State<_SubjectDetailPage>
                   separatorBuilder: (_, __) => const SizedBox(height: 8),
                   itemBuilder: (_, i) {
                     final s = _sessions[i];
+                    final secName = _sectionMap[s.sectionId]?.name;
                     return Card(
                       child: ListTile(
                         leading: CircleAvatar(
-                          backgroundColor: SajjilTheme.emerald.withValues(alpha: 0.16),
-                          child: Icon(s.mode == 'br' ? Icons.cell_tower_rounded : Icons.radar_rounded, color: SajjilTheme.emerald),
+                          backgroundColor: (secName != null ? SajjilTheme.cobaltSky : SajjilTheme.emerald).withValues(alpha: 0.16),
+                          child: Icon(
+                            secName != null ? Icons.groups_rounded : (s.mode == 'br' ? Icons.cell_tower_rounded : Icons.radar_rounded),
+                            color: secName != null ? SajjilTheme.cobaltSky : SajjilTheme.emerald,
+                          ),
                         ),
-                        title: Text('${tr('lecture_code')}: ${s.code} • ${s.mode.toUpperCase()}', style: const TextStyle(fontWeight: FontWeight.w800)),
+                        title: Text(
+                          '${secName != null ? "$secName (أسبوع ${s.weekNumber}) • " : ""}${s.code} • ${s.mode.toUpperCase()}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontWeight: FontWeight.w800),
+                        ),
                         subtitle: Text(
                           '${fmtDateTime(s.startedAt)} • ${_lecCounts[s.id] ?? 0} / ${_students.length}'
                           '${s.note.trim().isNotEmpty ? "\n📝 ${s.note.trim()}" : ""}',
@@ -1387,6 +1776,7 @@ class _SubjectDetailPageState extends State<_SubjectDetailPage>
                     );
                   },
                 ),
+          _buildSectionsTab(),
           Column(
             children: [
               Padding(
@@ -1454,7 +1844,26 @@ class _SubjectDetailPageState extends State<_SubjectDetailPage>
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 const SizedBox(height: 2),
-                                Text('${st.studentId} • $present/$totLec (${(pct * 100).round()}%)'),
+                                Wrap(
+                                  spacing: 6,
+                                  runSpacing: 3,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  children: [
+                                    Text('${st.studentId} • $present/$totLec (${(pct * 100).round()}%)'),
+                                    if (st.homeSectionId.isNotEmpty && _sectionMap[st.homeSectionId] != null)
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                                        decoration: BoxDecoration(
+                                          color: SajjilTheme.cobaltSky.withValues(alpha: 0.16),
+                                          borderRadius: BorderRadius.circular(99),
+                                        ),
+                                        child: Text(
+                                          _sectionMap[st.homeSectionId]!.name,
+                                          style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: SajjilTheme.cobaltSky),
+                                        ),
+                                      ),
+                                  ],
+                                ),
                                 if (totLec > 0) ...[
                                   const SizedBox(height: 5),
                                   LinearProgressIndicator(
@@ -1466,10 +1875,19 @@ class _SubjectDetailPageState extends State<_SubjectDetailPage>
                                 ],
                               ],
                             ),
-                            trailing: IconButton(
-                              tooltip: tr('delete'),
-                              icon: const Icon(Icons.person_remove_outlined, color: SajjilTheme.crimson, size: 20),
-                              onPressed: () async {
+                            trailing: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (_sections.isNotEmpty)
+                                  IconButton(
+                                    tooltip: ar ? 'تحديد السكشن' : 'Assign section',
+                                    icon: const Icon(Icons.groups_outlined, color: SajjilTheme.cobaltSky, size: 20),
+                                    onPressed: () => _assignStudentSection(st),
+                                  ),
+                                IconButton(
+                                  tooltip: tr('delete'),
+                                  icon: const Icon(Icons.person_remove_outlined, color: SajjilTheme.crimson, size: 20),
+                                  onPressed: () async {
                                 final ok = await showDialog<bool>(
                                   context: context,
                                   builder: (dCtx) => AlertDialog(
@@ -1490,6 +1908,8 @@ class _SubjectDetailPageState extends State<_SubjectDetailPage>
                                   await _load();
                                 }
                               },
+                            ),
+                              ],
                             ),
                             onTap: () async {
                               await Navigator.of(context).push(

@@ -38,9 +38,10 @@ class LocalDb {
 
     _db = await openDatabase(
       dbPath,
-      version: 2,
+      version: 3,
       onCreate: (d, _) async {
         await _createBaseTables(d);
+        await _ensureV3Schema(d);
       },
       onUpgrade: (d, oldVersion, newVersion) async {
         if (oldVersion < 2) {
@@ -65,9 +66,42 @@ class LocalDb {
             await d.execute("ALTER TABLE sessions ADD COLUMN confirm_policy TEXT NOT NULL DEFAULT ''");
           }
         }
+        if (oldVersion < 3) {
+          await _ensureV3Schema(d);
+        }
       },
     );
+    await _ensureV3Schema(_db!);
     await LocalDbSignalV2.ensureV2Tables();
+  }
+
+  static Future<void> _ensureV3Schema(Database d) async {
+    await d.execute('''
+      CREATE TABLE IF NOT EXISTS sections (
+        id TEXT PRIMARY KEY,
+        subject_id TEXT NOT NULL,
+        name TEXT NOT NULL,
+        kind TEXT NOT NULL DEFAULT 'section',
+        day_of_week INTEGER NOT NULL DEFAULT 0,
+        start_time TEXT NOT NULL DEFAULT '09:00',
+        end_time TEXT NOT NULL DEFAULT '11:00',
+        room TEXT NOT NULL DEFAULT '',
+        guest_policy TEXT NOT NULL DEFAULT 'allow_flag',
+        updated_at INTEGER NOT NULL,
+        deleted INTEGER NOT NULL DEFAULT 0
+      )
+    ''');
+    Future<void> addCol(String table, String col, String def) async {
+      final cols = await d.rawQuery('PRAGMA table_info($table)');
+      final names = cols.map((c) => c['name'] as String).toSet();
+      if (!names.contains(col)) {
+        await d.execute('ALTER TABLE $table ADD COLUMN $col $def');
+      }
+    }
+    await addCol('students', 'home_section_id', "TEXT NOT NULL DEFAULT ''");
+    await addCol('sessions', 'section_id', "TEXT NOT NULL DEFAULT ''");
+    await addCol('sessions', 'week_number', 'INTEGER NOT NULL DEFAULT 1');
+    await addCol('attendance', 'guest_from_section_id', "TEXT NOT NULL DEFAULT ''");
   }
 
   static Future<void> _createBaseTables(Database d) async {
@@ -369,6 +403,87 @@ class LocalDb {
     await bindDeviceTag(subjectId, studentId, '');
   }
 
+  // ---- Subject Sections / Labs (multiple schedules per subject & cross-section guests!) ----
+  static Future<List<SubjectSection>> getSections(String subjectId) async {
+    await _ensureV3Schema(db);
+    final rows = await db.query(
+      'sections',
+      where: 'subject_id = ? AND deleted = 0',
+      whereArgs: [subjectId],
+      orderBy: 'day_of_week ASC, start_time ASC, name COLLATE NOCASE',
+    );
+    return rows.map(SubjectSection.fromMap).toList();
+  }
+
+  static Future<SubjectSection> addSection({
+    required String subjectId,
+    required String name,
+    String kind = 'section',
+    int dayOfWeek = 0,
+    String startTime = '09:00',
+    String endTime = '11:00',
+    String room = '',
+    String guestPolicy = 'allow_flag',
+  }) async {
+    await _ensureV3Schema(db);
+    final sec = SubjectSection(
+      id: newId(),
+      subjectId: subjectId,
+      name: name.trim(),
+      kind: kind,
+      dayOfWeek: dayOfWeek,
+      startTime: startTime.trim(),
+      endTime: endTime.trim(),
+      room: room.trim(),
+      guestPolicy: guestPolicy,
+      updatedAt: _now(),
+    );
+    await db.insert('sections', {
+      'id': sec.id,
+      'subject_id': sec.subjectId,
+      'name': sec.name,
+      'kind': sec.kind,
+      'day_of_week': sec.dayOfWeek,
+      'start_time': sec.startTime,
+      'end_time': sec.endTime,
+      'room': sec.room,
+      'guest_policy': sec.guestPolicy,
+      'updated_at': sec.updatedAt,
+      'deleted': 0,
+    });
+    return sec;
+  }
+
+  static Future<void> updateSectionGuestPolicy(String sectionId, String policy) async {
+    await _ensureV3Schema(db);
+    await db.update(
+      'sections',
+      {'guest_policy': policy, 'updated_at': _now()},
+      where: 'id = ?',
+      whereArgs: [sectionId],
+    );
+  }
+
+  static Future<void> deleteSection(String sectionId) async {
+    await _ensureV3Schema(db);
+    await db.update(
+      'sections',
+      {'deleted': 1, 'updated_at': _now()},
+      where: 'id = ?',
+      whereArgs: [sectionId],
+    );
+  }
+
+  static Future<void> setStudentSection(String subjectId, String studentId, String sectionId) async {
+    await _ensureV3Schema(db);
+    await db.update(
+      'students',
+      {'home_section_id': sectionId, 'updated_at': _now()},
+      where: 'subject_id = ? AND student_id = ?',
+      whereArgs: [subjectId, studentId],
+    );
+  }
+
   /// Searches students across ALL universities & ALL subjects instantly.
   static Future<List<Map<String, Object?>>> searchAllStudents(String query, {int limit = 40}) async {
     final q = query.trim();
@@ -544,6 +659,8 @@ class LocalDb {
     int windowHours = 12,
     String parentSessionId = '',
     int roundNumber = 1,
+    String sectionId = '',
+    int weekNumber = 1,
   }) async {
     final now = _now();
     final s = LectureSession(
@@ -557,6 +674,8 @@ class LocalDb {
       windowHours: windowHours,
       parentSessionId: parentSessionId,
       roundNumber: roundNumber,
+      sectionId: sectionId,
+      weekNumber: weekNumber,
       updatedAt: now,
     );
     await db.insert('sessions', {
@@ -572,6 +691,8 @@ class LocalDb {
       'parent_session_id': s.parentSessionId,
       'round_number': s.roundNumber,
       'confirm_policy': '',
+      'section_id': s.sectionId,
+      'week_number': s.weekNumber,
       'updated_at': s.updatedAt,
       'deleted': 0,
     });
@@ -618,6 +739,7 @@ class LocalDb {
     required String studentId,
     required String method,
     String deviceTag = '',
+    String guestFromSectionId = '',
   }) async {
     final now = _now();
     await db.insert(
@@ -628,6 +750,7 @@ class LocalDb {
         'marked_at': now,
         'method': method,
         'device_tag': deviceTag,
+        'guest_from_section_id': guestFromSectionId,
         'updated_at': now,
       },
       conflictAlgorithm: ConflictAlgorithm.ignore,

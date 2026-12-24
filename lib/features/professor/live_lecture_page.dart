@@ -97,6 +97,9 @@ class _LiveLecturePageState extends State<LiveLecturePage>
 
   // Data
   List<StudentRecord> _students = [];
+  Map<String, SubjectSection> _sectionById = {};
+  SubjectSection? _currentSection;
+  final Map<String, StudentRecord> _pendingGuests = {}; // studentId -> guest awaiting TA approval
   Map<String, AttendanceEntry> _presentMap = {};
   List<LectureSession> _rounds = [];
   String _search = '';
@@ -181,6 +184,8 @@ class _LiveLecturePageState extends State<LiveLecturePage>
 
   Future<void> _reloadData() async {
     final students = await LocalDb.getStudents(widget.subject.id);
+    final sections = await LocalDb.getSections(widget.subject.id);
+    final secMap = {for (final sec in sections) sec.id: sec};
     final att = await LocalDb.getAttendance(widget.session.id);
     final rounds = await LocalDb.getConfirmationRounds(widget.session.id);
     final map = <String, AttendanceEntry>{};
@@ -193,10 +198,36 @@ class _LiveLecturePageState extends State<LiveLecturePage>
     if (mounted) {
       setState(() {
         _students = students;
+        _sectionById = secMap;
+        _currentSection = widget.session.sectionId.isNotEmpty ? secMap[widget.session.sectionId] : null;
         _presentMap = map;
         _rounds = rounds;
       });
     }
+  }
+
+  /// Checks cross-section guest rule when running a specific Section/Lab session.
+  /// Returns: `null` = deny, `''` = regular student, or `homeSectionId` = allowed guest!
+  String? _resolveGuestCheck(StudentRecord student) {
+    final cur = _currentSection;
+    if (cur == null) return '';
+    if (student.homeSectionId.isEmpty || student.homeSectionId == cur.id) return '';
+    final homeName = _sectionById[student.homeSectionId]?.name ?? 'سكشن آخر';
+    final ar = appLang.value == 'ar';
+    if (cur.guestPolicy == 'deny') {
+      _pushAlert(ar ? 'مخالف لميعاد السكشن: ${student.name} ($homeName)' : 'Wrong section: ${student.name} ($homeName)');
+      return null;
+    }
+    if (cur.guestPolicy == 'pending') {
+      if (!_pendingGuests.containsKey(student.studentId)) {
+        if (mounted) setState(() => _pendingGuests[student.studentId] = student);
+        _pushAlert(ar ? 'طلب حضور ضيف: ${student.name} (من $homeName)' : 'Guest request: ${student.name} ($homeName)');
+      }
+      return null;
+    }
+    // allow_flag (default)
+    _pushAlert(ar ? 'حضر ضيف: ${student.name} (من $homeName)' : 'Guest checked in: ${student.name} ($homeName)');
+    return student.homeSectionId;
   }
 
   Future<void> _pushBrFrame() async {
@@ -354,12 +385,15 @@ class _LiveLecturePageState extends State<LiveLecturePage>
           }
         }
 
+        final guestFrom = _resolveGuestCheck(student);
+        if (guestFrom == null) continue;
         final method = isLate ? 'late' : (hop == 0 ? 'direct' : 'relay');
         await LocalDb.markPresent(
           sessionId: widget.session.id,
           studentId: sid,
           method: method,
           deviceTag: tag,
+          guestFromSectionId: guestFrom,
         );
         newlyAdded.add(student.name);
       }
@@ -523,6 +557,8 @@ class _LiveLecturePageState extends State<LiveLecturePage>
         }
 
         if (!_presentMap.containsKey(studentId)) {
+          final guestFrom = _resolveGuestCheck(student);
+          if (guestFrom == null) return;
           HapticFeedback.lightImpact();
           _deviceToStudent[deviceTag] = studentId;
           await LocalDb.markPresent(
@@ -530,6 +566,7 @@ class _LiveLecturePageState extends State<LiveLecturePage>
             studentId: studentId,
             method: 'direct',
             deviceTag: deviceTag,
+            guestFromSectionId: guestFrom,
           );
           if (student.boundDeviceTag.isEmpty) {
             await LocalDb.bindDeviceTag(widget.subject.id, studentId, deviceTag);
@@ -897,6 +934,68 @@ class _LiveLecturePageState extends State<LiveLecturePage>
             onSelectionChanged: (s) => setState(() => _activeMethod = s.first),
           ),
         ),
+        if (_currentSection != null)
+          Container(
+            margin: const EdgeInsets.fromLTRB(16, 6, 16, 2),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+            decoration: BoxDecoration(
+              color: SajjilTheme.cobaltSky.withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: SajjilTheme.cobaltSky.withValues(alpha: 0.45)),
+            ),
+            child: Row(
+              children: [
+                const Icon(Icons.groups_rounded, color: SajjilTheme.cobaltSky, size: 18),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    '${_currentSection!.name} • ${ar ? "أسبوع" : "Week"} ${widget.session.weekNumber} • ${_currentSection!.startTime}–${_currentSection!.endTime}',
+                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: SajjilTheme.cobaltSky),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        if (_pendingGuests.isNotEmpty)
+          Container(
+            margin: const EdgeInsets.fromLTRB(16, 6, 16, 2),
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: SajjilTheme.amber.withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: SajjilTheme.amber.withValues(alpha: 0.5)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  ar ? 'ضيوف بانتظار موافقتك (${_pendingGuests.length})' : 'Guests awaiting approval (${_pendingGuests.length})',
+                  style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: SajjilTheme.amber),
+                ),
+                ..._pendingGuests.values.map((gst) {
+                  final fromName = _sectionById[gst.homeSectionId]?.name ?? 'سكشن آخر';
+                  return Row(
+                    children: [
+                      Expanded(child: Text('${gst.name} ($fromName)', style: const TextStyle(fontSize: 12))),
+                      TextButton(
+                        onPressed: () async {
+                          await LocalDb.markPresent(
+                            sessionId: widget.session.id,
+                            studentId: gst.studentId,
+                            method: 'manual',
+                            guestFromSectionId: gst.homeSectionId,
+                          );
+                          setState(() => _pendingGuests.remove(gst.studentId));
+                          await _reloadData();
+                        },
+                        child: Text(ar ? 'قبول كضيف' : 'Accept'),
+                      ),
+                    ],
+                  );
+                }),
+              ],
+            ),
+          ),
         if (_prevNote.isNotEmpty)
           Container(
             margin: const EdgeInsets.fromLTRB(16, 6, 16, 2),
@@ -1580,16 +1679,34 @@ class _LiveLecturePageState extends State<LiveLecturePage>
                     final entry = _presentMap[st.studentId];
                     final src = entry?.method ?? '';
                     final isRelayOrLate = src == 'relay' || src == 'late';
+                    final isGuest = isPresent && (entry?.guestFromSectionId.isNotEmpty ?? false);
+                    final guestFromName = isGuest ? (_sectionById[entry!.guestFromSectionId]?.name ?? 'سكشن آخر') : '';
                     final color = !isPresent
                         ? SajjilTheme.crimson
-                        : (isRelayOrLate ? SajjilTheme.amber : SajjilTheme.emerald);
+                        : ((isRelayOrLate || isGuest) ? SajjilTheme.amber : SajjilTheme.emerald);
                     return Card(
                       child: ListTile(
                         leading: CircleAvatar(
                           backgroundColor: color.withValues(alpha: 0.16),
                           child: Icon(isPresent ? Icons.check_rounded : Icons.close_rounded, color: color),
                         ),
-                        title: Text(st.name, style: const TextStyle(fontWeight: FontWeight.w700)),
+                        title: Row(
+                          children: [
+                            Expanded(child: Text(st.name, style: const TextStyle(fontWeight: FontWeight.w700))),
+                            if (isGuest)
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                                decoration: BoxDecoration(
+                                  color: SajjilTheme.amber.withValues(alpha: 0.18),
+                                  borderRadius: BorderRadius.circular(99),
+                                ),
+                                child: Text(
+                                  ar ? 'ضيف من $guestFromName' : 'Guest ($guestFromName)',
+                                  style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: SajjilTheme.amber),
+                                ),
+                              ),
+                          ],
+                        ),
                         subtitle: Text(
                           isPresent && entry != null ? '${st.studentId} • ${src.toUpperCase()}' : st.studentId,
                         ),
