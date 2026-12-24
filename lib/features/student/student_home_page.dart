@@ -20,6 +20,7 @@ import '../profile/profile_page.dart';
 import '../settings/settings_page.dart';
 import '../shared/surveys_pages.dart';
 import 'student_bonus_page.dart';
+import 'student_grades_page.dart';
 
 class StudentHomePage extends StatefulWidget {
   final VoidCallback onSwitchRole;
@@ -835,6 +836,29 @@ class _StudentHomePageState extends State<StudentHomePage> {
             ),
           ],
         ),
+        const SizedBox(height: 8),
+        Card(
+          child: InkWell(
+            borderRadius: BorderRadius.circular(18),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => StudentGradesPage(studentId: _studentId)),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 14),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const Icon(Icons.lock_outline_rounded, color: SajjilTheme.emerald, size: 20),
+                  const SizedBox(width: 8),
+                  Text(
+                    ar ? 'درجاتي السرية وإشعارات المحاضرات' : 'My Private Grades & Alerts',
+                    style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
         const SizedBox(height: 12),
         const HardwareStatusBar(showCamera: true),
         if (_locWarn) ...[
@@ -934,10 +958,59 @@ class _StudentHomePageState extends State<StudentHomePage> {
                       borderRadius: BorderRadius.circular(12),
                       border: Border.all(color: _statusColor.withValues(alpha: 0.45)),
                     ),
-                    child: Text(
-                      _statusBanner,
-                      textAlign: TextAlign.center,
-                      style: TextStyle(fontWeight: FontWeight.w700, color: _statusColor, height: 1.4),
+                    child: Column(
+                      children: [
+                        Text(
+                          _statusBanner,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(fontWeight: FontWeight.w700, color: _statusColor, height: 1.4),
+                        ),
+                        if (_detected.normalizedCode.length >= 4) ...[
+                          const SizedBox(height: 8),
+                          TextButton.icon(
+                            onPressed: () async {
+                              final c = TextEditingController();
+                              final txt = await showDialog<String>(
+                                context: context,
+                                builder: (ctx) => AlertDialog(
+                                  title: Text(ar ? 'معلومة عن المحاضرة (اختياري)' : 'Quick lecture note (optional)'),
+                                  content: TextField(
+                                    controller: c,
+                                    maxLength: 280,
+                                    maxLines: 3,
+                                    decoration: InputDecoration(
+                                      hintText: ar ? 'اكتب للغايبين المحاضرة اتكلمت عن إيه...' : 'What did today\'s lecture cover?',
+                                    ),
+                                  ),
+                                  actions: [
+                                    TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('cancel'))),
+                                    FilledButton(onPressed: () => Navigator.pop(ctx, c.text), child: Text(ar ? 'إرسال' : 'Share')),
+                                  ],
+                                ),
+                              );
+                              if (txt == null || txt.trim().length < 2) return;
+                              final ok = await SupabaseService.submitLectureNote(
+                                lectureCode: _detected.normalizedCode,
+                                studentId: _studentId,
+                                body: txt.trim(),
+                              );
+                              if (mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(
+                                      ok
+                                          ? (ar ? 'شكرًا! معلومتك وصلت بأمان (بعد الفلترة التلقائية) ✓' : 'Shared safely ✓')
+                                          : (ar ? 'تعذّر الإرسال الآن' : 'Could not send'),
+                                    ),
+                                  ),
+                                );
+                              }
+                            },
+                            icon: const Icon(Icons.auto_awesome_rounded, size: 17),
+                            label: Text(ar ? 'شارك معلومة عن المحاضرة للغايبين' : 'Share quick lecture info'),
+                          ),
+                        ],
+                      ],
                     ),
                   ),
                 ],

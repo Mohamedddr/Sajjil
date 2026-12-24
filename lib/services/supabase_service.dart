@@ -680,6 +680,134 @@ class SupabaseService {
     return 0;
   }
 
+  // ---- Private Grade Drop (Doctor -> Student by University ID) ----
+  static Future<Map<String, dynamic>?> publishGradeSheet({
+    required String subjectId,
+    required String subjectName,
+    required String subjectCode,
+    required String title,
+    required num maxScore,
+    required List<Map<String, dynamic>> rows,
+  }) async {
+    final c = client;
+    if (c == null || !isSignedIn) return null;
+    try {
+      await ensureSubjectSynced(subjectId: subjectId, name: subjectName, code: subjectCode);
+      final res = await c.rpc('publish_grade_sheet', params: {
+        'p_subject_id': subjectId,
+        'p_title': title.trim(),
+        'p_max_score': maxScore,
+        'p_rows': rows,
+      }).timeout(const Duration(seconds: 25));
+      if (res is Map) return Map<String, dynamic>.from(res);
+    } catch (e) {
+      debugPrint('publishGradeSheet error: $e');
+    }
+    return null;
+  }
+
+  static Future<List<Map<String, dynamic>>> listSubjectGradeSheets(String subjectId) async {
+    final c = client;
+    if (c == null || !isSignedIn) return [];
+    try {
+      final res = await c.rpc('list_subject_grade_sheets', params: {
+        'p_subject_id': subjectId,
+      }).timeout(const Duration(seconds: 12));
+      if (res is List) return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+    } catch (_) {}
+    return [];
+  }
+
+  static Future<bool> deleteGradeSheet(String sheetId) async {
+    final c = client;
+    if (c == null || !isSignedIn) return false;
+    try {
+      await c.rpc('delete_grade_sheet', params: {'p_sheet_id': sheetId});
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<List<Map<String, dynamic>>> fetchStudentGrades(String studentId) async {
+    final c = client;
+    if (c == null) return [];
+    final clean = studentId.replaceAll(RegExp(r'\D'), '');
+    if (clean.length < 4) return [];
+    try {
+      final res = await c.rpc('student_my_grades', params: {'p_student_id': clean}).timeout(const Duration(seconds: 12));
+      if (res is List) return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+    } catch (_) {}
+    return [];
+  }
+
+  // ---- Lecture Alerts (Cancel / Delay / Reminder) ----
+  static Future<bool> announceLectureAlert({
+    required String subjectId,
+    required String subjectName,
+    required String subjectCode,
+    required String kind, // 'cancelled' | 'delayed' | 'info'
+    required String message,
+  }) async {
+    final c = client;
+    if (c == null || !isSignedIn) return false;
+    try {
+      await ensureSubjectSynced(subjectId: subjectId, name: subjectName, code: subjectCode);
+      final res = await c.rpc('announce_lecture_alert', params: {
+        'p_subject_id': subjectId,
+        'p_kind': kind,
+        'p_message': message.trim(),
+      }).timeout(const Duration(seconds: 12));
+      return res is Map && res['ok'] == true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<List<Map<String, dynamic>>> fetchStudentAnnouncements(String studentId) async {
+    final c = client;
+    if (c == null) return [];
+    final clean = studentId.replaceAll(RegExp(r'\D'), '');
+    if (clean.length < 4) return [];
+    try {
+      final res = await c.rpc('student_my_announcements', params: {'p_student_id': clean}).timeout(const Duration(seconds: 12));
+      if (res is List) return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+    } catch (_) {}
+    return [];
+  }
+
+  // ---- Post-Lecture Info Notes (AI-ready anonymous summary + profanity screen) ----
+  static Future<bool> submitLectureNote({
+    required String lectureCode,
+    required String studentId,
+    required String body,
+  }) async {
+    final c = client;
+    if (c == null) return false;
+    try {
+      final res = await c.rpc('submit_lecture_note', params: {
+        'p_lecture_code': lectureCode.replaceAll(RegExp(r'\D'), ''),
+        'p_student_id': studentId.replaceAll(RegExp(r'\D'), ''),
+        'p_body': body.trim(),
+      }).timeout(const Duration(seconds: 12));
+      return res is Map && res['ok'] == true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<Map<String, dynamic>?> fetchLectureNotesDigest(String lectureCode) async {
+    final c = client;
+    if (c == null || !isSignedIn) return null;
+    try {
+      final res = await c.rpc('get_lecture_notes_digest', params: {
+        'p_lecture_code': lectureCode.replaceAll(RegExp(r'\D'), ''),
+      }).timeout(const Duration(seconds: 12));
+      if (res is Map) return Map<String, dynamic>.from(res);
+    } catch (_) {}
+    return null;
+  }
+
   static Future<Map<String, dynamic>?> fetchAppConfig() async {
     final c = client;
     if (c == null) return null;

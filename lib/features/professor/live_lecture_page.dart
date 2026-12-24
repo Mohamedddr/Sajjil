@@ -604,6 +604,60 @@ class _LiveLecturePageState extends State<LiveLecturePage>
     }
   }
 
+  Future<void> _showLectureNotesDigest() async {
+    final ar = appLang.value == 'ar';
+    final digest = await SupabaseService.fetchLectureNotesDigest(_brCode);
+    if (!mounted) return;
+    final notes = (digest?['notes'] is List) ? (digest!['notes'] as List).map((e) => '$e').toList() : <String>[];
+    final total = (digest?['total'] as int?) ?? 0;
+    final filtered = (digest?['filtered_out'] as int?) ?? 0;
+
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(18, 0, 18, 22),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(ar ? 'معلومات الطلاب عن المحاضرة ($_brCode)' : 'Lecture Info Notes ($_brCode)',
+                  style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900)),
+              const SizedBox(height: 4),
+              Text(
+                ar
+                    ? 'إجمالي المساهمات: $total • تم إخفاء رسائل غير لائقة تلقائيًا: $filtered'
+                    : 'Total: $total • Filtered: $filtered',
+                style: TextStyle(fontSize: 12, color: Theme.of(ctx).colorScheme.onSurfaceVariant),
+              ),
+              const SizedBox(height: 12),
+              if (notes.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Text(ar ? 'لا توجد ملاحظات نظيفة مرسلة لهذه المحاضرة بعد.' : 'No notes yet.', textAlign: TextAlign.center),
+                )
+              else
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 260),
+                  child: ListView.separated(
+                    shrinkWrap: true,
+                    itemCount: notes.length,
+                    separatorBuilder: (_, __) => const Divider(height: 1),
+                    itemBuilder: (_, i) => ListTile(
+                      dense: true,
+                      leading: const Icon(Icons.auto_awesome_rounded, color: SajjilTheme.emerald, size: 18),
+                      title: Text(notes[i], style: const TextStyle(fontSize: 13.5)),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Future<void> _openRoundsSheet() async {
     final ar = appLang.value == 'ar';
     await showModalBottomSheet<void>(
@@ -741,6 +795,11 @@ class _LiveLecturePageState extends State<LiveLecturePage>
           ],
         ),
         actions: [
+          IconButton(
+            tooltip: appLang.value == 'ar' ? 'معلومات الطلاب عن المحاضرة' : 'Student notes digest',
+            onPressed: _showLectureNotesDigest,
+            icon: const Icon(Icons.auto_awesome_rounded),
+          ),
           IconButton(
             tooltip: appLang.value == 'ar' ? 'جولات التأكيد' : 'Rounds',
             onPressed: _openRoundsSheet,

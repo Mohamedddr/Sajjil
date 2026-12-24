@@ -21,6 +21,7 @@ import '../shared/support_page.dart';
 import '../shared/surveys_pages.dart';
 import 'bonus_page.dart';
 import 'excuses_inbox_page.dart';
+import 'grades_page.dart';
 import 'live_lecture_page.dart';
 import 'student_hub_page.dart';
 
@@ -261,6 +262,84 @@ class _ProfHomePageState extends State<ProfHomePage> {
     if (ok != true) return;
     await LocalDb.deleteUniversity(u.id);
     await _load();
+  }
+
+  Future<void> _sendLectureAlert() async {
+    final ar = appLang.value == 'ar';
+    if (!SupabaseService.isSignedIn) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(ar ? 'سجّل دخول الأول لإرسال إشعارات للطلاب.' : 'Sign in first to send alerts.')),
+      );
+      return;
+    }
+    final sub = await _pickSubjectIfNeeded();
+    if (sub == null || !mounted) return;
+    String kind = 'cancelled';
+    final msgC = TextEditingController(
+      text: ar ? 'تم إلغاء محاضرة اليوم — هنعوضها في أقرب وقت.' : 'Today\'s lecture is cancelled.',
+    );
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setD) => AlertDialog(
+          title: Text(ar ? 'إشعار سريع لطلاب ${sub.name}' : 'Alert for ${sub.name}'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SegmentedButton<String>(
+                segments: [
+                  ButtonSegment(value: 'cancelled', label: Text(ar ? 'إلغاء' : 'Cancel', style: const TextStyle(fontSize: 11.5))),
+                  ButtonSegment(value: 'delayed', label: Text(ar ? 'تأجيل' : 'Delay', style: const TextStyle(fontSize: 11.5))),
+                  ButtonSegment(value: 'info', label: Text(ar ? 'تنبيه' : 'Info', style: const TextStyle(fontSize: 11.5))),
+                ],
+                selected: {kind},
+                showSelectedIcon: false,
+                onSelectionChanged: (s) => setD(() {
+                  kind = s.first;
+                  if (kind == 'cancelled') {
+                    msgC.text = ar ? 'تم إلغاء محاضرة اليوم — هنعوضها في أقرب وقت.' : 'Today\'s lecture is cancelled.';
+                  } else if (kind == 'delayed') {
+                    msgC.text = ar ? 'المحاضرة اتأجلت 30 دقيقة.' : 'Lecture delayed by 30 minutes.';
+                  } else {
+                    msgC.text = '';
+                  }
+                }),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: msgC,
+                maxLines: 3,
+                maxLength: 300,
+                decoration: InputDecoration(labelText: ar ? 'نص الرسالة' : 'Message'),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('cancel'))),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(ar ? 'إرسال للكل' : 'Send')),
+          ],
+        ),
+      ),
+    );
+    if (ok != true || msgC.text.trim().isEmpty) return;
+    final sent = await SupabaseService.announceLectureAlert(
+      subjectId: sub.id,
+      subjectName: sub.name,
+      subjectCode: sub.code,
+      kind: kind,
+      message: msgC.text.trim(),
+    );
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            sent
+                ? (ar ? 'تم إرسال الإشعار لكل طلاب ${sub.name} ✓ (صالح 7 أيام)' : 'Alert sent ✓')
+                : (ar ? 'تعذّر الإرسال — تأكد من الإنترنت' : 'Send failed'),
+          ),
+        ),
+      );
+    }
   }
 
   Future<void> _seedDemo() async {
@@ -625,6 +704,39 @@ class _ProfHomePageState extends State<ProfHomePage> {
                           if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
                         }
                       },
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: SizedBox(
+                    height: 84,
+                    child: _ShortcutCard(
+                      icon: Icons.lock_outline_rounded,
+                      label: ar ? 'الدرجات السرية (Excel)' : 'Private Grades',
+                      color: SajjilTheme.emerald,
+                      onTap: () async {
+                        final sub = await _pickSubjectIfNeeded();
+                        if (sub == null || !mounted) return;
+                        await Navigator.of(context).push(MaterialPageRoute(builder: (_) => GradesPage(subject: sub)));
+                        await _load();
+                      },
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: SizedBox(
+                    height: 84,
+                    child: _ShortcutCard(
+                      icon: Icons.campaign_rounded,
+                      label: ar ? 'إلغاء / تنبيه محاضرة' : 'Cancel / Alert',
+                      color: SajjilTheme.crimson,
+                      onTap: _sendLectureAlert,
                     ),
                   ),
                 ),
@@ -1254,6 +1366,11 @@ class _SubjectDetailPageState extends State<_SubjectDetailPage>
             icon: const Icon(Icons.poll_outlined),
           ),
           IconButton(tooltip: 'Share QR', onPressed: _showShareQr, icon: const Icon(Icons.qr_code_2_rounded)),
+          IconButton(
+            tooltip: appLang.value == 'ar' ? 'الدرجات السرية' : 'Private Grades',
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => GradesPage(subject: widget.subject))),
+            icon: const Icon(Icons.lock_outline_rounded),
+          ),
           IconButton(
             tooltip: tr('bonus'),
             onPressed: () async {
