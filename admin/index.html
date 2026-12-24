@@ -298,6 +298,7 @@ tbody tr:hover td{background:var(--surface2)}
           <button class="fchip" data-f="assistant" onclick="setUserFilter('assistant')">معيدين</button>
           <button class="fchip" data-f="student" onclick="setUserFilter('student')">طلاب</button>
           <button class="fchip" data-f="pro" onclick="setUserFilter('pro')">Pro</button>
+          <button class="fchip" data-f="ai_pro" onclick="setUserFilter('ai_pro')">AI Pro</button>
           <button class="fchip" data-f="locked" onclick="setUserFilter('locked')">مقفولين</button>
         </div>
         <div class="card" style="padding:0;overflow:hidden">
@@ -451,8 +452,19 @@ tbody tr:hover td{background:var(--surface2)}
           </div>
           <small id="promoStats" style="display:block;margin-top:8px;color:var(--muted)"></small>
         </div>
+        <div class="card" style="margin-bottom:14px">
+          <div class="sec-h"><h2>حصص الذكاء الاصطناعي الأسبوعية (مرنة — Rollover)</h2><span class="chip c-vi" id="aiqChip">Rollover ✓</span></div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;align-items:end">
+            <div class="field" style="margin:0"><label>طلبات Pro أسبوعيًا</label><input id="aq_pro" type="number" min="0" value="40" class="inp"></div>
+            <div class="field" style="margin:0"><label>أوامر AI Pro أسبوعيًا</label><input id="aq_aipro" type="number" min="0" value="150" class="inp"></div>
+            <div class="field" style="margin:0"><label>سقف الحماية اليومي (Burst)</label><input id="aq_burst" type="number" min="1" value="80" class="inp"></div>
+            <div class="toggle-row" style="margin:0;height:40px"><span>ترحيل الويك إند (جمعة/سبت)</span><input type="checkbox" id="aq_roll" class="switch" checked></div>
+            <button class="btn btn-pri" style="height:40px" onclick="saveAiQuota()">حفظ الحصص</button>
+          </div>
+          <small style="display:block;margin-top:8px;color:var(--muted)">عند تفعيل الترحيل، أي أوامر مش مستخدمة الجمعة والسبت بتفضل موجودة جوه حصة الأسبوع للدكتور من الأحد للخميس — بتكلفة $0 إضافية عليك!</small>
+        </div>
         <div class="card">
-          <div class="sec-h"><h2>بوابات الميزات (free / pro / off)</h2><button class="btn btn-pri" onclick="saveFeats()">حفظ الميزات</button></div>
+          <div class="sec-h"><h2>بوابات الميزات (free / pro / ai_pro / off)</h2><button class="btn btn-pri" onclick="saveFeats()">حفظ الميزات</button></div>
           <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px" id="featGrid"></div>
         </div>
       </section>
@@ -548,7 +560,7 @@ tbody tr:hover td{background:var(--surface2)}
 const sb=supabase.createClient('https://ewnvyqsmrxtvszhogjtm.supabase.co','sb_publishable_0MtnRPuiE9r5GM57WfYezg_WcQ09JdO');
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const FEATS=['surveys','bonus','excuses','notes','live','report','grades','alerts','ai'];
+const FEATS=['surveys','bonus','excuses','notes','live','report','grades','alerts','ai','ai_pro'];
 const D={};
 let proofChart=null,revChart=null,selTicket=null,userFilter='all',autoRefOn=true,autoRefTimer=null;
 
@@ -664,6 +676,7 @@ function renderUsers(){
     if(userFilter==='assistant'&&d.role!=='assistant')return false;
     if(userFilter==='student'&&d.role!=='student')return false;
     if(userFilter==='pro'&&d.plan!=='pro'&&d.plan!=='institution')return false;
+    if(userFilter==='ai_pro'&&d.plan!=='ai_pro'&&d.plan!=='institution')return false;
     if(userFilter==='locked'&&!d.locked)return false;
     return !q||[d.email,d.full_name,d.referrer,d.university].join(' ').toLowerCase().includes(q);
   });
@@ -671,7 +684,7 @@ function renderUsers(){
   $('usersBody').innerHTML=L.map(d=>`<tr>
     <td><div class="user-cell"><div class="avatar">${esc((d.full_name||d.email||'U')[0].toUpperCase())}</div><div><b>${esc(d.full_name||'—')}</b><div style="font-size:11.5px;color:var(--muted)" dir="ltr">${esc(d.email)}</div></div></div></td>
     <td><span class="chip ${d.role==='doctor'?'c-vi':(d.role==='assistant'?'c-sky':'c-mu')}">${esc(d.role)}</span></td>
-    <td><span class="chip ${d.plan==='pro'?'c-em':'c-mu'}">${esc(d.plan)}</span></td>
+    <td><span class="chip ${d.plan==='ai_pro'?'c-vi':(d.plan==='pro'?'c-em':(d.plan==='institution'?'c-sky':'c-mu'))}">${d.plan==='ai_pro'?'AI Pro':esc(d.plan)}</span></td>
     <td>${d.locked?'<span class="chip c-ro">مقفول</span>':`<span class="chip ${d.status==='active'?'c-em':'c-am'}">${esc(d.status)}</span>`}</td>
     <td style="font-variant-numeric:tabular-nums">${d.subjects} مواد • ${d.students} طالب • ${d.sessions} محاضرة</td>
     <td>${Number(d.paid_egp||0).toLocaleString()} ج.م</td>
@@ -687,7 +700,7 @@ function openDrawer(id){
     <div style="display:flex;justify-content:space-between;align-items:center"><h2 style="margin:0">إدارة المستخدم</h2><button class="btn btn-ghost" onclick="closeDrawer()">✕</button></div>
     <div class="card" style="padding:14px;background:var(--surface2)"><b>${esc(d.full_name||'—')}</b><div style="color:var(--muted);font-size:12.5px" dir="ltr">${esc(d.email)}</div></div>
     <div class="field"><label>الدور</label><select id="dr_role" class="inp"><option ${d.role==='student'?'selected':''} value="student">student</option><option ${d.role==='assistant'?'selected':''} value="assistant">assistant</option><option ${d.role==='doctor'?'selected':''} value="doctor">doctor</option></select></div>
-    <div class="field"><label>الخطة</label><select id="dr_plan" class="inp"><option ${d.plan==='free'?'selected':''} value="free">free</option><option ${d.plan==='pro'?'selected':''} value="pro">pro</option><option ${d.plan==='institution'?'selected':''} value="institution">institution</option></select></div>
+    <div class="field"><label>الخطة</label><select id="dr_plan" class="inp"><option ${d.plan==='free'?'selected':''} value="free">free (مجاني)</option><option ${d.plan==='pro'?'selected':''} value="pro">pro (الاحترافي + AI عادي)</option><option ${d.plan==='ai_pro'?'selected':''} value="ai_pro">ai_pro (تحكم ذكي كامل)</option><option ${d.plan==='institution'?'selected':''} value="institution">institution (كلية/جامعة)</option></select></div>
     <div class="field"><label>الحالة</label><select id="dr_status" class="inp"><option ${d.status==='active'?'selected':''} value="active">active</option><option ${d.status==='suspended'?'selected':''} value="suspended">suspended</option></select></div>
     <div class="field"><label>تاريخ الانتهاء</label><input id="dr_until" type="date" class="inp" value="${esc(d.free_until||'')}"></div>
     <div class="field"><label>المسوّق / Referrer</label><input id="dr_ref" class="inp" value="${esc(d.referrer||'')}"></div>
@@ -717,7 +730,7 @@ async function exportDoctorArchive(id,safeMail){
 }
 function closeDrawer(){$('drawerBg').classList.remove('on')}
 async function saveDrawer(id){
-  const ov={};for(const p of $('dr_ov').value.split(/[,\s]+/)){const [k,v]=p.split('=');if(FEATS.includes(k)&&['free','pro','off'].includes(v))ov[k]=v}
+  const ov={};for(const p of $('dr_ov').value.split(/[,\s]+/)){const [k,v]=p.split('=');if(FEATS.includes(k)&&['free','pro','ai_pro','off'].includes(v))ov[k]=v}
   try{
     await call('admin_set_doctor',{p_id:id,p_plan:$('dr_plan').value,p_status:$('dr_status').value,p_until:$('dr_until').value||null,
       p_locked:$('dr_lock').checked,p_note:$('dr_note').value.trim(),p_overrides:ov,p_referrer:$('dr_ref').value.trim(),p_admin_note:$('dr_adm').value.trim(),p_role:$('dr_role').value});
@@ -743,12 +756,14 @@ function renderBills(){
   $('bl_sb').value=sbPlan;$('bl_gpaid').checked=gemPaid;
   if(!$('bi_dt').value)$('bi_dt').value=new Date().toISOString().slice(0,10);
 
-  const proDocs=(D.docs||[]).filter(u=>(u.role==='doctor'||u.role==='assistant')&&(u.plan==='pro'||u.plan==='institution')).length;
+  const proOnlyDocs=(D.docs||[]).filter(u=>(u.role==='doctor'||u.role==='assistant')&&u.plan==='pro').length;
+  const aiProDocs=(D.docs||[]).filter(u=>(u.role==='doctor'||u.role==='assistant')&&(u.plan==='ai_pro'||u.plan==='institution')).length;
+  const proDocs=proOnlyDocs+aiProDocs;
   const payingDocs=(D.docs||[]).filter(u=>Number(u.paid_egp||0)>0).length;
   const totalBytes=(D.sto||[]).reduce((a,r)=>a+Number(r.bytes||0),0);
   const dbPct=(totalBytes/(500*1048576))*100;
 
-  const estAiUsd=Number((proDocs*perDocUsd).toFixed(2));
+  const estAiUsd=Number(((proOnlyDocs*(perDocUsd*0.25))+(aiProDocs*perDocUsd)).toFixed(2));
   const estAiEgp=Math.round(estAiUsd*rate);
   const sbMonthlyUsd=sbPlan==='pro'?25:0;
   const sbMonthlyEgp=Math.round(sbMonthlyUsd*rate);
@@ -775,7 +790,7 @@ function renderBills(){
   $('billsAlertBox').style.display=warns.length?'block':'none';
   $('billsAlertBox').innerHTML=warns.map(w=>`<div class="card" style="background:rgba(244,63,94,.1);border-color:rgba(244,63,94,.45);padding:12px 15px;margin-bottom:8px;font-size:13px">${w}</div>`).join('');
 
-  $('billGemSub').textContent=`المتوقع شهريًا: $${estAiUsd} (~${estAiEgp.toLocaleString()} ج.م) لـ ${proDocs} دكتور Pro • الرصيد المسجّل: $${gemCred}`;
+  $('billGemSub').textContent=`المتوقع شهريًا: $${estAiUsd} (~${estAiEgp.toLocaleString()} ج.م) [${proOnlyDocs} Pro + ${aiProDocs} AI Pro] • الرصيد المسجّل: $${gemCred}`;
   $('billSbSub').textContent=sbPlan==='pro'
     ?`مفعّل Pro ($25/ش ≈ ${sbMonthlyEgp.toLocaleString()} ج.م) • ${dbPct.toFixed(1)}% مستخدم`
     :`Free ($0) • ${payingDocs}/${trigDocs} دكتور دافع (باقي ${Math.max(0,trigDocs-payingDocs)} دكتور قبل الترقية)`;
@@ -872,7 +887,19 @@ function renderControl(){
   $('promoChip').textContent=pr.enabled?'مفعّل':'متوقف';
   $('promoChip').className='chip '+(pr.enabled?'c-em':'c-mu');
   $('promoStats').textContent=`عدد الدكاترة والمعيدين الحالي: ${docCnt} / ${Number(pr.max_doctors??0)} • المتبقي: ${pr.enabled?Math.max(0,Number(pr.max_doctors??0)-docCnt):0}`;
-  $('featGrid').innerHTML=FEATS.map(k=>`<div class="field" style="margin:0"><label>${k}</label><select id="ft_${k}" class="inp">${['free','pro','off'].map(v=>`<option ${(f[k]||'free')===v?'selected':''}>${v}</option>`).join('')}</select></div>`).join('');
+  const aq=c.ai_quota||{};
+  $('aq_pro').value=Number(aq.weekly_pro??40);$('aq_aipro').value=Number(aq.weekly_ai_pro??150);$('aq_burst').value=Number(aq.daily_burst_cap??80);$('aq_roll').checked=(aq.weekend_rollover!==false);
+  $('aiqChip').textContent=(aq.weekend_rollover!==false)?'Rollover ✓':'يومي ثابت';
+  $('featGrid').innerHTML=FEATS.map(k=>`<div class="field" style="margin:0"><label>${k}</label><select id="ft_${k}" class="inp">${['free','pro','ai_pro','off'].map(v=>`<option ${(f[k]||'free')===v?'selected':''}>${v}</option>`).join('')}</select></div>`).join('');
+}
+async function saveAiQuota(){
+  const val={
+    weekly_pro:Math.max(0,Number($('aq_pro').value)||0),
+    weekly_ai_pro:Math.max(0,Number($('aq_aipro').value)||0),
+    daily_burst_cap:Math.max(1,Number($('aq_burst').value)||80),
+    weekend_rollover:$('aq_roll').checked
+  };
+  try{await call('admin_set_config',{p_key:'ai_quota',p_value:val});toast('تم حفظ حصص الـ AI الأسبوعية ✓');loadAll()}catch(e){toast('خطأ: '+e.message,true)}
 }
 async function savePromo(){
   const val={

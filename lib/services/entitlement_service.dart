@@ -22,6 +22,7 @@ class EntitlementSnapshot {
   final bool locked;
   final String lockNote;
   final bool isProActive;
+  final bool isAiProActive;
   final bool promoEnabled;
   final int promoMaxDoctors;
   final int promoMonths;
@@ -41,6 +42,7 @@ class EntitlementSnapshot {
     this.locked = false,
     this.lockNote = '',
     this.isProActive = false,
+    this.isAiProActive = false,
     this.promoEnabled = false,
     this.promoMaxDoctors = 0,
     this.promoMonths = 0,
@@ -69,6 +71,7 @@ class EntitlementSnapshot {
       locked: m['locked'] == true,
       lockNote: '${m['lock_note'] ?? ''}',
       isProActive: m['is_pro_active'] == true,
+      isAiProActive: m['is_ai_pro_active'] == true,
       promoEnabled: promo['enabled'] == true,
       promoMaxDoctors: (promo['max_doctors'] is num) ? (promo['max_doctors'] as num).toInt() : 0,
       promoMonths: (promo['months'] is num) ? (promo['months'] as num).toInt() : 0,
@@ -144,6 +147,7 @@ class EntitlementService {
     final gate = featureGate(featureKey);
     if (gate == 'off') return false;
     if (gate == 'free') return true;
+    if (gate == 'ai_pro') return _cached.isAiProActive;
     return _cached.isProActive;
   }
 
