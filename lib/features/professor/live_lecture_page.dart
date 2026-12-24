@@ -295,9 +295,16 @@ class _LiveLecturePageState extends State<LiveLecturePage>
         return;
       }
       final merged = <Map<String, dynamic>>[...rows];
-      if (_brSessionId != widget.session.id) {
+      final pulledIds = <String>{_brSessionId};
+      if (pulledIds.add(widget.session.id)) {
         final r1 = await SupabaseService.pullLiveProofs(widget.session.id);
         if (r1 != null) merged.addAll(r1);
+      }
+      for (final rnd in _rounds) {
+        if (pulledIds.add(rnd.id)) {
+          final rr = await SupabaseService.pullLiveProofs(rnd.id);
+          if (rr != null) merged.addAll(rr);
+        }
       }
 
       final newlyAdded = <String>[];
@@ -760,13 +767,14 @@ class _LiveLecturePageState extends State<LiveLecturePage>
 
   @override
   Widget build(BuildContext context) {
+    final q = _search.toLowerCase();
     final presentStudents = _students
         .where((s) => _presentMap.containsKey(s.studentId))
-        .where((s) => _search.isEmpty || s.name.contains(_search) || s.studentId.contains(_search))
+        .where((s) => q.isEmpty || s.name.toLowerCase().contains(q) || s.studentId.contains(q))
         .toList();
     final absentStudents = _students
         .where((s) => !_presentMap.containsKey(s.studentId))
-        .where((s) => _search.isEmpty || s.name.contains(_search) || s.studentId.contains(_search))
+        .where((s) => q.isEmpty || s.name.toLowerCase().contains(q) || s.studentId.contains(q))
         .toList();
 
     return Scaffold(
@@ -775,7 +783,7 @@ class _LiveLecturePageState extends State<LiveLecturePage>
           children: [
             Flexible(
               child: Text(
-                '${widget.subject.name} • ${widget.session.code}',
+                '${widget.subject.name} • ${_activeMethod == 0 ? _brCode : widget.session.code}',
                 overflow: TextOverflow.ellipsis,
               ),
             ),
@@ -1368,17 +1376,196 @@ class _LiveLecturePageState extends State<LiveLecturePage>
     );
   }
 
+  Future<void> _bulkAdjustGroup({required bool isPresent}) async {
+    final ar = appLang.value == 'ar';
+    final targets = _students
+        .where((s) => isPresent ? _presentMap.containsKey(s.studentId) : !_presentMap.containsKey(s.studentId))
+        .toList();
+    if (targets.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            isPresent
+                ? (ar ? 'لا يوجد طلاب حاضرين بعد.' : 'No present students yet.')
+                : (ar ? 'ممتاز — لا يوجد غائبين!' : 'No absent students!'),
+          ),
+        ),
+      );
+      return;
+    }
+
+    int pts = isPresent ? 1 : -1;
+    final ptsCtrl = TextEditingController(text: isPresent ? '1' : '-1');
+    final rsnCtrl = TextEditingController(
+      text: isPresent
+          ? (ar ? 'بونص حضور محاضرة ${widget.session.code}' : 'Attendance bonus (${widget.session.code})')
+          : (ar ? 'غياب محاضرة ${widget.session.code}' : 'Absent (${widget.session.code})'),
+    );
+
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setD) => AlertDialog(
+          title: Text(
+            isPresent
+                ? (ar ? 'بونص / ماينص لكل الحاضرين (${targets.length})' : 'Adjust all present (${targets.length})')
+                : (ar ? 'ماينص / بونص لكل الغائبين (${targets.length})' : 'Adjust all absent (${targets.length})'),
+          ),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  ar
+                      ? 'اختياري بالكامل — هيتم تطبيق النقاط دي على ${targets.length} طالب ${isPresent ? "حاضر" : "غائب"} فقط.'
+                      : 'Optional — applies only to these ${targets.length} students.',
+                  style: const TextStyle(fontSize: 12.5, height: 1.4),
+                ),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  alignment: WrapAlignment.center,
+                  children: [-5, -2, -1, 1, 2, 5].map((v) {
+                    final sel = pts == v;
+                    final c = v > 0 ? SajjilTheme.emerald : SajjilTheme.crimson;
+                    return ChoiceChip(
+                      label: Text(v > 0 ? '+$v' : '$v', style: TextStyle(fontWeight: FontWeight.w800, color: sel ? Colors.white : c)),
+                      selected: sel,
+                      selectedColor: c,
+                      onSelected: (_) => setD(() {
+                        pts = v;
+                        ptsCtrl.text = '$v';
+                      }),
+                    );
+                  }).toList(),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: ptsCtrl,
+                  keyboardType: const TextInputType.numberWithOptions(signed: true),
+                  decoration: InputDecoration(labelText: ar ? 'قيمة النقاط (موجب بونص / سالب ماينص)' : 'Points (+ bonus / - minus)'),
+                  onChanged: (v) => pts = int.tryParse(normalizeDigits(v).trim()) ?? pts,
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: rsnCtrl,
+                  decoration: InputDecoration(labelText: tr('reason')),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('cancel'))),
+            FilledButton.icon(
+              style: FilledButton.styleFrom(
+                backgroundColor: pts >= 0 ? SajjilTheme.emeraldDark : SajjilTheme.crimson,
+                foregroundColor: Colors.white,
+              ),
+              onPressed: () => Navigator.pop(ctx, true),
+              icon: const Icon(Icons.check_rounded, size: 18),
+              label: Text(ar ? 'تطبيق على ${targets.length} طالب' : 'Apply to ${targets.length}'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (ok != true) return;
+    final cleanPts = int.tryParse(normalizeDigits(ptsCtrl.text).trim()) ?? 0;
+    if (cleanPts == 0) return;
+
+    final reason = rsnCtrl.text.trim();
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final items = <Map<String, dynamic>>[];
+    final batch = LocalDb.db.batch();
+    for (final st in targets) {
+      final newId = LocalDb.newId();
+      batch.insert('adjustments', {
+        'id': newId,
+        'subject_id': widget.subject.id,
+        'student_id': st.studentId,
+        'points': cleanPts,
+        'reason': reason,
+        'created_at': now,
+        'updated_at': now,
+        'deleted': 0,
+      });
+      items.add({
+        'id': newId,
+        'student_id': st.studentId,
+        'points': cleanPts,
+        'reason': reason,
+      });
+    }
+    await batch.commit(noResult: true);
+
+    int synced = 0;
+    if (SupabaseService.isSignedIn && items.isNotEmpty) {
+      synced = await SupabaseService.pushAdjustmentsBulk(
+        subjectId: widget.subject.id,
+        subjectName: widget.subject.name,
+        subjectCode: widget.subject.code,
+        items: items,
+      );
+    }
+
+    if (!mounted) return;
+    final tag = cleanPts > 0 ? '+$cleanPts' : '$cleanPts';
+    _pushAlert(
+      ar
+          ? 'تعديل جماعي ($tag) لـ ${targets.length} ${isPresent ? "حاضر" : "غائب"}: $reason'
+          : 'Bulk $tag for ${targets.length} ${isPresent ? "present" : "absent"}',
+    );
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        backgroundColor: cleanPts > 0 ? SajjilTheme.emeraldDark : SajjilTheme.crimson,
+        content: Text(
+          ar
+              ? 'تم تطبيق $tag نقطة على ${targets.length} ${isPresent ? "حاضر" : "غائب"} ✓${SupabaseService.isSignedIn ? " (اترفعت: $synced)" : " (محلي)"}'
+              : 'Applied $tag pts to ${targets.length} student(s) ✓',
+          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
+        ),
+      ),
+    );
+  }
+
   Widget _buildListTab(List<StudentRecord> list, {required bool isPresent}) {
+    final ar = appLang.value == 'ar';
+    final totalInGroup = _students
+        .where((s) => isPresent ? _presentMap.containsKey(s.studentId) : !_presentMap.containsKey(s.studentId))
+        .length;
     return Column(
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
-          child: TextField(
-            decoration: InputDecoration(
-              prefixIcon: const Icon(Icons.search_rounded),
-              hintText: appLang.value == 'ar' ? 'ابحث بالاسم أو الرقم' : 'Search by name or ID',
-            ),
-            onChanged: (v) => setState(() => _search = v.trim()),
+          child: Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  decoration: InputDecoration(
+                    prefixIcon: const Icon(Icons.search_rounded),
+                    hintText: ar ? 'ابحث بالاسم أو الرقم' : 'Search by name or ID',
+                    isDense: true,
+                  ),
+                  onChanged: (v) => setState(() => _search = v.trim()),
+                ),
+              ),
+              const SizedBox(width: 8),
+              FilledButton.tonalIcon(
+                onPressed: totalInGroup == 0 ? null : () => _bulkAdjustGroup(isPresent: isPresent),
+                style: FilledButton.styleFrom(
+                  backgroundColor: (isPresent ? SajjilTheme.emerald : SajjilTheme.crimson).withValues(alpha: 0.16),
+                  foregroundColor: isPresent ? SajjilTheme.emerald : SajjilTheme.crimson,
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+                ),
+                icon: Icon(isPresent ? Icons.stars_rounded : Icons.remove_circle_outline_rounded, size: 18),
+                label: Text(
+                  isPresent ? (ar ? 'بونص للكل' : 'Bonus All') : (ar ? 'ماينص للكل' : 'Adjust All'),
+                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
+                ),
+              ),
+            ],
           ),
         ),
         Expanded(

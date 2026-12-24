@@ -360,6 +360,45 @@ class SupabaseService {
     }
   }
 
+  /// Bulk-pushes bonus/minus adjustments in chunks of 200 (1 fast request instead of N!).
+  static Future<int> pushAdjustmentsBulk({
+    required String subjectId,
+    required String subjectName,
+    required String subjectCode,
+    required List<Map<String, dynamic>> items, // [{id, student_id, points, reason}]
+  }) async {
+    final c = client;
+    final u = currentUser;
+    if (c == null || u == null || items.isEmpty) return 0;
+    try {
+      await ensureSubjectSynced(subjectId: subjectId, name: subjectName, code: subjectCode);
+      final nowIso = DateTime.now().toUtc().toIso8601String();
+      int pushed = 0;
+      for (var i = 0; i < items.length; i += 200) {
+        final chunk = items.sublist(i, (i + 200).clamp(0, items.length));
+        final payload = chunk
+            .map((e) => {
+                  'id': '${e['id']}',
+                  'subject_id': subjectId,
+                  'student_id': '${e['student_id']}'.trim(),
+                  'created_by': u.id,
+                  'points': e['points'],
+                  'reason': '${e['reason'] ?? ''}'.trim(),
+                  'status': 'active',
+                  'deleted': false,
+                  'updated_at': nowIso,
+                })
+            .toList();
+        await c.from('adjustments').upsert(payload, onConflict: 'id').timeout(const Duration(seconds: 20));
+        pushed += payload.length;
+      }
+      return pushed;
+    } catch (e) {
+      debugPrint('pushAdjustmentsBulk deferred: $e');
+      return 0;
+    }
+  }
+
   static Future<bool> deleteAdjustmentRemote(String id) async {
     final c = client;
     if (c == null || !isSignedIn) return false;

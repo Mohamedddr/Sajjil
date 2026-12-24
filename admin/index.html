@@ -382,6 +382,17 @@ tbody tr:hover td{background:var(--surface2)}
             <button class="btn btn-pri" style="width:100%" onclick="saveIosAndPay()">حفظ iOS والدفع</button>
           </div>
         </div>
+        <div class="card" style="margin-bottom:14px">
+          <div class="sec-h"><h2>عرض الإطلاق والتجربة المجانية (تحكم كامل)</h2><span class="chip c-mu" id="promoChip">متوقف</span></div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:10px;align-items:end">
+            <div class="toggle-row" style="margin:0;height:40px"><span>تفعيل العرض للجدد</span><input type="checkbox" id="pr_on" class="switch"></div>
+            <div class="field" style="margin:0"><label>الحد الأقصى للدكاترة</label><input id="pr_max" type="number" min="0" value="50" class="inp"></div>
+            <div class="field" style="margin:0"><label>مدة الـ Pro (شهور)</label><input id="pr_months" type="number" min="0" value="6" class="inp"></div>
+            <div class="field" style="margin:0"><label>اسم العرض</label><input id="pr_label" class="inp" value="عرض الإطلاق للمؤسسين"></div>
+            <button class="btn btn-pri" style="height:40px" onclick="savePromo()">حفظ العرض</button>
+          </div>
+          <small id="promoStats" style="display:block;margin-top:8px;color:var(--muted)"></small>
+        </div>
         <div class="card">
           <div class="sec-h"><h2>بوابات الميزات (free / pro / off)</h2><button class="btn btn-pri" onclick="saveFeats()">حفظ الميزات</button></div>
           <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px" id="featGrid"></div>
@@ -462,7 +473,7 @@ tbody tr:hover td{background:var(--surface2)}
   <div class="ai-chips">
     <button class="ai-chip" onclick="admAiQuick('حلّل حالة المنصة اليوم باختصار وقولي أهم 3 أولويات')">📊 تحليل اليوم</button>
     <button class="ai-chip" onclick="admAiQuick('إيه حالة سعة الداتابيز دلوقتي وهل محتاج أنظف أو أرقي؟')">🗄️ السعة والتنظيف</button>
-    <button class="ai-chip" onclick="admAiQuick('لخّصلي الإيرادات ووضع أول 50 دكتور (Founding 50)')">💰 الإيرادات</button>
+    <button class="ai-chip" onclick="admAiQuick('لخّصلي الإيرادات ووضع عرض الإطلاق الحالي')">💰 الإيرادات</button>
     <button class="ai-chip" onclick="admAiQuick('إيه أولويات الدعم الفني والأعذار المعلّقة دلوقتي؟')">📩 الدعم والأعذار</button>
     <button class="ai-chip" onclick="admAiQuick('اكتبلي نص إعلان خفيف وجذاب للطالب ينفع بانر أو فيديو 10 ثواني')">✍️ نص إعلان</button>
   </div>
@@ -679,7 +690,22 @@ function renderControl(){
   $('adStatusChip').className='chip '+((a.enabled&&!expired)?'c-em':(expired?'c-am':'c-mu'));
   updateAdPreview();
   $('i_lock').checked=!!i.lock;$('i_msg').value=i.msg||'';$('p_vf').value=p.vodafone||'';$('p_ip').value=p.instapay||'';$('p_price').value=p.price||'';$('g_days').value=Number(c.grace_days??7);
+  const pr=c.promo||{};
+  const docCnt=(D.docs||[]).filter(u=>u.role==='doctor'||u.role==='assistant').length;
+  $('pr_on').checked=!!pr.enabled;$('pr_max').value=Number(pr.max_doctors??50);$('pr_months').value=Number(pr.months??6);$('pr_label').value=pr.label||'عرض الإطلاق للمؤسسين';
+  $('promoChip').textContent=pr.enabled?'مفعّل':'متوقف';
+  $('promoChip').className='chip '+(pr.enabled?'c-em':'c-mu');
+  $('promoStats').textContent=`عدد الدكاترة والمعيدين الحالي: ${docCnt} / ${Number(pr.max_doctors??0)} • المتبقي: ${pr.enabled?Math.max(0,Number(pr.max_doctors??0)-docCnt):0}`;
   $('featGrid').innerHTML=FEATS.map(k=>`<div class="field" style="margin:0"><label>${k}</label><select id="ft_${k}" class="inp">${['free','pro','off'].map(v=>`<option ${(f[k]||'free')===v?'selected':''}>${v}</option>`).join('')}</select></div>`).join('');
+}
+async function savePromo(){
+  const val={
+    enabled:$('pr_on').checked,
+    max_doctors:Math.max(0,Number($('pr_max').value)||0),
+    months:Math.max(0,Number($('pr_months').value)||0),
+    label:$('pr_label').value.trim()||'عرض الإطلاق'
+  };
+  try{await call('admin_set_config',{p_key:'promo',p_value:val});toast('تم حفظ عرض الإطلاق ✓');loadAll()}catch(e){toast('خطأ: '+e.message,true)}
 }
 function updateAdPreview(){
   const t=$('a_type').value,m=$('a_media').value.trim(),box=$('adPrev');
@@ -828,9 +854,13 @@ function buildAdminContext(){
   const proCount=docs.filter(u=>u.plan==='pro'||u.plan==='institution').length;
   const totalBytes=(D.sto||[]).reduce((a,r)=>a+Number(r.bytes||0),0);
   const dbMb=Number((totalBytes/1048576).toFixed(2));
+  const pr=(D.cfg||{}).promo||{};
+  const prMax=Number(pr.max_doctors??0);
+  const prOn=!!pr.enabled;
   return {
     overview:D.ov||{},
-    users:{total:docs.length,doctors_and_tas:docCount,students_with_accounts:stuCount,pro_active:proCount,founding_50_remaining:Math.max(0,50-docCount)},
+    users:{total:docs.length,doctors_and_tas:docCount,students_with_accounts:stuCount,pro_active:proCount},
+    promo:{enabled:prOn,label:pr.label||'',months:Number(pr.months??0),max_doctors:prMax,used_doctors:docCount,remaining:prOn?Math.max(0,prMax-docCount):0},
     db_mb:dbMb,
     db_limit_mb:500,
     db_pct:Number(((dbMb/500)*100).toFixed(1)),
@@ -840,14 +870,14 @@ function buildAdminContext(){
   };
 }
 function localAdminFallback(prompt){
-  const c=buildAdminContext(),o=c.overview||{};
+  const c=buildAdminContext(),o=c.overview||{},pr=c.promo||{};
   if(/سع|داتابيز|تنظيف|مساح/.test(prompt))
     return `حالة التخزين الآن:\n• المستخدم: ${c.db_mb} MB من 500 MB (${c.db_pct}%)\n• المتبقي: ${(500-c.db_mb).toFixed(1)} MB\n• النصيحة: ${c.db_pct>70?'اقتربنا من الحد — شغّل تنظيف الإثباتات المؤقتة أو فكّر في الترقية لـ Pro (8 GB).':'الوضع ممتاز ومريح جدًا — مش محتاج تنظيف أو ترقية دلوقتي!'}`;
-  if(/إيراد|ايراد|فلوس|founding|50/.test(prompt))
-    return `ملخص الإيرادات و Founding 50:\n• إجمالي الإيرادات: ${Number(o.revenue_total||0).toLocaleString()} ج.م\n• دكاترة ومعيدين: ${c.users.doctors_and_tas} (مشتركين Pro: ${c.users.pro_active})\n• أماكن Founding 50 المتبقية: ${c.users.founding_50_remaining}`;
+  if(/إيراد|ايراد|فلوس|عرض|إطلاق|founding|50/.test(prompt))
+    return `ملخص الإيرادات وعرض الإطلاق:\n• إجمالي الإيرادات: ${Number(o.revenue_total||0).toLocaleString()} ج.م\n• دكاترة ومعيدين: ${c.users.doctors_and_tas} (مشتركين Pro: ${c.users.pro_active})\n• عرض الإطلاق: ${pr.enabled?`مفعّل (${pr.months} شهور • متبقي ${pr.remaining}/${pr.max_doctors})`:'متوقف (بتتحكم فيه من التحكم عن بُعد)'}`;
   if(/دعم|عذر|أعذار|تذاكر/.test(prompt))
     return `أولويات الدعم والأعذار:\n• تذاكر دعم مفتوحة: ${o.open_tickets||0}\n• أعذار معلّقة: ${o.excuses_pending||0}\n• إثباتات أوفلاين مستنية الدكاترة: ${o.proofs_waiting||0}`;
-  return `ملخص Sajjil OS السريع:\n• دكاترة ومعيدين: ${c.users.doctors_and_tas} | متبقي Founding 50: ${c.users.founding_50_remaining}\n• الحضور المسجّل: ${o.backup_attendance||0} | إثباتات لايف: ${o.live_proofs||0}\n• التخزين: ${c.db_mb} MB / 500 MB (${c.db_pct}%)\n• الدعم المفتوح: ${o.open_tickets||0} | الأعذار المعلّقة: ${o.excuses_pending||0}`;
+  return `ملخص Sajjil OS السريع:\n• دكاترة ومعيدين: ${c.users.doctors_and_tas} | عرض الإطلاق: ${pr.enabled?'مفعّل':'متوقف'}\n• الحضور المسجّل: ${o.backup_attendance||0} | إثباتات لايف: ${o.live_proofs||0}\n• التخزين: ${c.db_mb} MB / 500 MB (${c.db_pct}%)\n• الدعم المفتوح: ${o.open_tickets||0} | الأعذار المعلّقة: ${o.excuses_pending||0}`;
 }
 function admAiQuick(q){
   toggleAdmAi(true);

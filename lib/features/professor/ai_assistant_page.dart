@@ -187,8 +187,8 @@ class _AiAssistantPageState extends State<AiAssistantPage> {
       return;
     }
     final total = (digest['total'] as num?)?.toInt() ?? 0;
-    final flagged = (digest['flagged_hidden'] as num?)?.toInt() ?? 0;
-    final rawClean = (digest['clean_notes'] as List?) ?? [];
+    final flagged = (digest['filtered_out'] as num?)?.toInt() ?? 0;
+    final rawClean = (digest['notes'] as List?) ?? [];
     final cleanNotes = rawClean.map((e) => '$e'.trim()).where((s) => s.isNotEmpty).toList();
 
     if (cleanNotes.isEmpty) {

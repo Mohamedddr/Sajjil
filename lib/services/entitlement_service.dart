@@ -22,7 +22,12 @@ class EntitlementSnapshot {
   final bool locked;
   final String lockNote;
   final bool isProActive;
-  final int foundingRemaining;
+  final bool promoEnabled;
+  final int promoMaxDoctors;
+  final int promoMonths;
+  final int promoUsedDoctors;
+  final int promoRemaining;
+  final String promoLabel;
   final Map<String, String> overrides;
   final Map<String, String> features;
 
@@ -36,7 +41,12 @@ class EntitlementSnapshot {
     this.locked = false,
     this.lockNote = '',
     this.isProActive = false,
-    this.foundingRemaining = 50,
+    this.promoEnabled = false,
+    this.promoMaxDoctors = 0,
+    this.promoMonths = 0,
+    this.promoUsedDoctors = 0,
+    this.promoRemaining = 0,
+    this.promoLabel = '',
     this.overrides = const {},
     this.features = const {'live': 'free', 'grades': 'free', 'alerts': 'free', 'ai': 'pro'},
   });
@@ -46,6 +56,8 @@ class EntitlementSnapshot {
       if (raw is! Map) return {};
       return raw.map((k, v) => MapEntry('$k', '$v'));
     }
+
+    final promo = m['promo'] is Map ? Map<String, dynamic>.from(m['promo'] as Map) : <String, dynamic>{};
 
     return EntitlementSnapshot(
       signedIn: m['signed_in'] == true,
@@ -57,7 +69,12 @@ class EntitlementSnapshot {
       locked: m['locked'] == true,
       lockNote: '${m['lock_note'] ?? ''}',
       isProActive: m['is_pro_active'] == true,
-      foundingRemaining: (m['founding_remaining'] is num) ? (m['founding_remaining'] as num).toInt() : 50,
+      promoEnabled: promo['enabled'] == true,
+      promoMaxDoctors: (promo['max_doctors'] is num) ? (promo['max_doctors'] as num).toInt() : 0,
+      promoMonths: (promo['months'] is num) ? (promo['months'] as num).toInt() : 0,
+      promoUsedDoctors: (promo['used_doctors'] is num) ? (promo['used_doctors'] as num).toInt() : 0,
+      promoRemaining: (promo['remaining'] is num) ? (promo['remaining'] as num).toInt() : 0,
+      promoLabel: '${promo['label'] ?? ''}',
       overrides: toStrMap(m['overrides']),
       features: toStrMap(m['features']),
     );
@@ -73,7 +90,14 @@ class EntitlementSnapshot {
         'locked': locked,
         'lock_note': lockNote,
         'is_pro_active': isProActive,
-        'founding_remaining': foundingRemaining,
+        'promo': {
+          'enabled': promoEnabled,
+          'max_doctors': promoMaxDoctors,
+          'months': promoMonths,
+          'used_doctors': promoUsedDoctors,
+          'remaining': promoRemaining,
+          'label': promoLabel,
+        },
         'overrides': overrides,
         'features': features,
       };
@@ -132,7 +156,7 @@ class EntitlementService {
     final ar = appLang.value == 'ar';
     final gate = featureGate(featureKey);
     final isOff = gate == 'off';
-    final remaining = _cached.foundingRemaining;
+    final promoActive = _cached.promoEnabled && _cached.promoRemaining > 0 && _cached.promoMonths > 0;
 
     await showModalBottomSheet<void>(
       context: context,
@@ -192,11 +216,18 @@ class EntitlementService {
                           ? 'تحضير الطلاب الأساسي (SB / QR / SA) شغّال ومجاني دائمًا.'
                           : 'Core attendance remains free and active forever.')
                       : (ar
-                          ? 'أول 50 دكتور على سجّل بيحصلوا على 6 شهور Pro مجانًا!\n'
-                              '${remaining > 0 ? "متبقي $remaining مكان متاح حاليًا." : "تواصل مع الدعم لتفعيل اشتراكك."}\n\n'
-                              'ملحوظة: التحضير الأساسي وتقارير الغياب مجانية مدى الحياة.'
-                          : 'First 50 Founding Doctors get 6 months of Pro free!\n'
-                              'Core attendance always stays free forever.'),
+                          ? (promoActive
+                              ? '${_cached.promoLabel.isNotEmpty ? _cached.promoLabel : "عرض الإطلاق"}: ${_cached.promoMonths} شهور Pro مجانًا!\n'
+                                  'متبقي ${_cached.promoRemaining} مكان متاح حاليًا.\n\n'
+                                  'ملحوظة: التحضير الأساسي وتقارير الغياب مجانية مدى الحياة.'
+                              : 'الميزة دي ضمن باقة سجّل Pro.\n'
+                                  'تواصل مع الدعم لتفعيل اشتراكك بسهولة.\n\n'
+                                  'ملحوظة: التحضير الأساسي وتقارير الغياب مجانية مدى الحياة.')
+                          : (promoActive
+                              ? 'Launch offer: ${_cached.promoMonths} months Pro free (${_cached.promoRemaining} spots left).\n'
+                                  'Core attendance always stays free forever.'
+                              : 'This feature is part of Sajjil Pro. Contact support to activate.\n'
+                                  'Core attendance always stays free forever.')),
                   style: const TextStyle(fontSize: 13, height: 1.5, fontWeight: FontWeight.w600),
                 ),
               ),

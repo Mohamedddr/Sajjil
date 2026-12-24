@@ -48,7 +48,6 @@ class _ProfHomePageState extends State<ProfHomePage> {
   List<Map<String, Object?>> _recentSessions = [];
   Map<String, int> _subCounts = {};
   int _totalStudents = 0;
-  int _totalLectures = 0;
   int _pendingExcuses = 0;
   int _unsyncedSessions = 0;
   int _waitingProofs = 0;
@@ -69,7 +68,6 @@ class _ProfHomePageState extends State<ProfHomePage> {
       final counts = await LocalDb.getSubjectCountsByUniversity();
       final allSubs = await LocalDb.getAllSubjects();
       final stuCounts = await LocalDb.getStudentCountsBySubject();
-      final lecCounts = await LocalDb.getSessionCountsBySubject();
       List<Map<String, Object?>> recent = [];
       int unsynced = 0;
       try {
@@ -79,12 +77,8 @@ class _ProfHomePageState extends State<ProfHomePage> {
       final name = (await LocalDb.getKv('prof_name')) ?? '';
 
       int totS = 0;
-      int totL = 0;
       for (final v in stuCounts.values) {
         totS += v;
-      }
-      for (final v in lecCounts.values) {
-        totL += v;
       }
 
       if (mounted) {
@@ -95,7 +89,6 @@ class _ProfHomePageState extends State<ProfHomePage> {
           _recentSessions = recent;
           _unsyncedSessions = unsynced;
           _totalStudents = totS;
-          _totalLectures = totL;
           _profName = name;
         });
       }
@@ -267,92 +260,6 @@ class _ProfHomePageState extends State<ProfHomePage> {
     await _load();
   }
 
-  Future<void> _sendLectureAlert() async {
-    final ar = appLang.value == 'ar';
-    if (!EntitlementService.canUse('alerts')) {
-      await EntitlementService.showProUpgradeSheet(
-        context,
-        featureName: ar ? 'إلغاء وتنبيه المحاضرات' : 'Lecture Alerts',
-        featureKey: 'alerts',
-      );
-      return;
-    }
-    if (!SupabaseService.isSignedIn) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(ar ? 'سجّل دخول الأول لإرسال إشعارات للطلاب.' : 'Sign in first to send alerts.')),
-      );
-      return;
-    }
-    final sub = await _pickSubjectIfNeeded();
-    if (sub == null || !mounted) return;
-    String kind = 'cancelled';
-    final msgC = TextEditingController(
-      text: ar ? 'تم إلغاء محاضرة اليوم — هنعوضها في أقرب وقت.' : 'Today\'s lecture is cancelled.',
-    );
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setD) => AlertDialog(
-          title: Text(ar ? 'إشعار سريع لطلاب ${sub.name}' : 'Alert for ${sub.name}'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              SegmentedButton<String>(
-                segments: [
-                  ButtonSegment(value: 'cancelled', label: Text(ar ? 'إلغاء' : 'Cancel', style: const TextStyle(fontSize: 11.5))),
-                  ButtonSegment(value: 'delayed', label: Text(ar ? 'تأجيل' : 'Delay', style: const TextStyle(fontSize: 11.5))),
-                  ButtonSegment(value: 'info', label: Text(ar ? 'تنبيه' : 'Info', style: const TextStyle(fontSize: 11.5))),
-                ],
-                selected: {kind},
-                showSelectedIcon: false,
-                onSelectionChanged: (s) => setD(() {
-                  kind = s.first;
-                  if (kind == 'cancelled') {
-                    msgC.text = ar ? 'تم إلغاء محاضرة اليوم — هنعوضها في أقرب وقت.' : 'Today\'s lecture is cancelled.';
-                  } else if (kind == 'delayed') {
-                    msgC.text = ar ? 'المحاضرة اتأجلت 30 دقيقة.' : 'Lecture delayed by 30 minutes.';
-                  } else {
-                    msgC.text = '';
-                  }
-                }),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: msgC,
-                maxLines: 3,
-                maxLength: 300,
-                decoration: InputDecoration(labelText: ar ? 'نص الرسالة' : 'Message'),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('cancel'))),
-            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(ar ? 'إرسال للكل' : 'Send')),
-          ],
-        ),
-      ),
-    );
-    if (ok != true || msgC.text.trim().isEmpty) return;
-    final sent = await SupabaseService.announceLectureAlert(
-      subjectId: sub.id,
-      subjectName: sub.name,
-      subjectCode: sub.code,
-      kind: kind,
-      message: msgC.text.trim(),
-    );
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            sent
-                ? (ar ? 'تم إرسال الإشعار لكل طلاب ${sub.name} ✓ (صالح 7 أيام)' : 'Alert sent ✓')
-                : (ar ? 'تعذّر الإرسال — تأكد من الإنترنت' : 'Send failed'),
-          ),
-        ),
-      );
-    }
-  }
-
   Future<void> _seedDemo() async {
     await LocalDb.seedDemoData();
     await _load();
@@ -444,8 +351,8 @@ class _ProfHomePageState extends State<ProfHomePage> {
                       ),
                       Text(
                         primarySub != null
-                            ? (ar ? 'آخر مادة نشطة: ${primarySub.name} (${primarySub.code})' : 'Active: ${primarySub.name} (${primarySub.code})')
-                            : (ar ? 'جاهز لبدء أول محاضرة ليك' : 'Ready for your first lecture'),
+                            ? (ar ? '${_unis.length} جامعات • ${_allSubjects.length} مواد • $_totalStudents طالب' : '${_unis.length} unis • ${_allSubjects.length} subjects • $_totalStudents students')
+                            : (ar ? 'اضغط «إضافة جامعة» أو ابدأ أول محاضرة' : 'Add a university to get started'),
                         style: TextStyle(fontSize: 12.5, color: Theme.of(context).colorScheme.onSurfaceVariant),
                       ),
                     ],
@@ -482,7 +389,7 @@ class _ProfHomePageState extends State<ProfHomePage> {
             ),
             const SizedBox(height: 12),
 
-            // 1.5 Instant Global Student Finder (reach ANY student in 1 tap!)
+            // 2. Global Student Finder (reach ANY student across all universities in 1 tap!)
             InkWell(
               borderRadius: BorderRadius.circular(14),
               onTap: () async {
@@ -492,7 +399,7 @@ class _ProfHomePageState extends State<ProfHomePage> {
                 await _load();
               },
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
                 decoration: BoxDecoration(
                   color: Theme.of(context).colorScheme.surfaceContainerHighest.withValues(alpha: 0.45),
                   borderRadius: BorderRadius.circular(14),
@@ -515,42 +422,36 @@ class _ProfHomePageState extends State<ProfHomePage> {
             ),
             const SizedBox(height: 12),
 
-            // 2. Hero Primary Action Card (Modern luxury Slate Obsidian + Electric Cobalt CTA)
+            // 3. Compact One-Tap Hero Launch Card
             Container(
-              padding: const EdgeInsets.all(20),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(24),
+                borderRadius: BorderRadius.circular(20),
                 gradient: SajjilTheme.heroGradient,
                 border: Border.all(color: SajjilTheme.cobalt.withValues(alpha: 0.42)),
-                boxShadow: [
-                  BoxShadow(
-                    color: SajjilTheme.cobalt.withValues(alpha: 0.14),
-                    blurRadius: 24,
-                    offset: const Offset(0, 8),
-                  ),
-                ],
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+              child: Row(
                 children: [
-                  Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(6),
-                        decoration: BoxDecoration(
-                          color: SajjilTheme.mint.withValues(alpha: 0.16),
-                          borderRadius: BorderRadius.circular(10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          ar ? 'جاهز للتحضير؟' : 'Ready to start?',
+                          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 15.5),
                         ),
-                        child: const Icon(Icons.bolt_rounded, color: SajjilTheme.mint, size: 18),
-                      ),
-                      const SizedBox(width: 8),
-                      Text(
-                        ar ? 'تحضير سريع بضغطة واحدة' : 'One-Tap Live Attendance',
-                        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 15.5),
-                      ),
-                    ],
+                        Text(
+                          primarySub != null
+                              ? (ar ? 'آخر مادة: ${primarySub.name}' : 'Last: ${primarySub.name}')
+                              : (ar ? 'ابدأ بإضافة جامعة ومادة' : 'Add a university first'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(color: Colors.white70, fontSize: 12),
+                        ),
+                      ],
+                    ),
                   ),
-                  const SizedBox(height: 14),
+                  const SizedBox(width: 10),
                   FilledButton.icon(
                     onPressed: () async {
                       final sub = await _pickSubjectIfNeeded();
@@ -561,21 +462,14 @@ class _ProfHomePageState extends State<ProfHomePage> {
                     style: FilledButton.styleFrom(
                       backgroundColor: SajjilTheme.cobalt,
                       foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(vertical: 15),
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                     ),
-                    icon: const Icon(Icons.play_circle_fill_rounded, size: 24),
-                    label: Text(
-                      ar ? 'ابدأ محاضرة الآن' : 'Start Lecture Now',
-                      style: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w900),
-                    ),
+                    icon: const Icon(Icons.play_arrow_rounded, size: 22),
+                    label: Text(ar ? 'ابدأ محاضرة' : 'Start', style: const TextStyle(fontWeight: FontWeight.w900)),
                   ),
                 ],
               ),
             ),
-            const SizedBox(height: 12),
-
-            // 3. Hardware Readiness Strip
-            const HardwareStatusBar(showCamera: false),
             if (_unsyncedSessions > 0 || _waitingProofs > 0) ...[
               const SizedBox(height: 10),
               Container(
@@ -603,212 +497,29 @@ class _ProfHomePageState extends State<ProfHomePage> {
                     ),
                     TextButton(
                       onPressed: _syncing ? null : _syncNow,
-                      child: Text(ar ? 'مزامنة الآن' : 'Sync'),
+                      child: Text(ar ? 'مزامنة' : 'Sync'),
                     ),
                   ],
                 ),
               ),
             ],
-            const SizedBox(height: 14),
+            const SizedBox(height: 16),
 
-            // 4. Lightweight 2x3 Quick-Action Shortcuts (NO shrinkWrap GridView lag!)
-            Text(ar ? 'اختصارات سريعة' : 'Quick Actions', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                Expanded(
-                  child: SizedBox(
-                    height: 92,
-                    child: _ShortcutCard(
-                      icon: Icons.mark_email_unread_rounded,
-                      label: tr('excuses'),
-                      color: SajjilTheme.amber,
-                      badge: _pendingExcuses > 0 ? '$_pendingExcuses' : null,
-                      onTap: () async {
-                        await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ExcusesInboxPage()));
-                        await _load();
-                      },
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: SizedBox(
-                    height: 92,
-                    child: _ShortcutCard(
-                      icon: Icons.stars_rounded,
-                      label: ar ? 'البونص والماينص' : 'Bonus/Minus',
-                      color: SajjilTheme.emerald,
-                      onTap: () async {
-                        final sub = await _pickSubjectIfNeeded();
-                        if (sub == null || !mounted) return;
-                        await Navigator.of(context).push(MaterialPageRoute(builder: (_) => BonusPage(subject: sub)));
-                        await _load();
-                      },
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: SizedBox(
-                    height: 92,
-                    child: _ShortcutCard(
-                      icon: Icons.poll_rounded,
-                      label: ar ? 'الاستبيانات' : 'Surveys',
-                      color: SajjilTheme.violet,
-                      onTap: () async {
-                        final sub = await _pickSubjectIfNeeded();
-                        if (sub == null || !mounted) return;
-                        await Navigator.of(context).push(MaterialPageRoute(builder: (_) => ProfSurveysPage(subject: sub)));
-                        await _load();
-                      },
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                Expanded(
-                  child: SizedBox(
-                    height: 92,
-                    child: _ShortcutCard(
-                      icon: _syncing ? Icons.hourglass_top_rounded : Icons.sync_rounded,
-                      label: ar ? 'مزامنة الآن' : 'Sync Now',
-                      color: SajjilTheme.cobaltSky,
-                      onTap: _syncing ? () {} : _syncNow,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: SizedBox(
-                    height: 92,
-                    child: _ShortcutCard(
-                      icon: Icons.qr_code_2_rounded,
-                      label: ar ? 'كود / QR' : 'Quick QR',
-                      color: SajjilTheme.mint,
-                      onTap: () async {
-                        final sub = await _pickSubjectIfNeeded();
-                        if (sub == null || !mounted) return;
-                        await _quickLaunchLecture(context, sub, openQr: true);
-                        await _load();
-                      },
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: SizedBox(
-                    height: 92,
-                    child: _ShortcutCard(
-                      icon: Icons.download_rounded,
-                      label: ar ? 'تصدير Excel' : 'Export Excel',
-                      color: SajjilTheme.cobalt,
-                      onTap: () async {
-                        final sub = await _pickSubjectIfNeeded();
-                        if (sub == null) return;
-                        try {
-                          await ReportService.exportSubjectExcel(sub);
-                        } catch (e) {
-                          if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
-                        }
-                      },
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                Expanded(
-                  child: SizedBox(
-                    height: 84,
-                    child: _ShortcutCard(
-                      icon: Icons.lock_outline_rounded,
-                      label: ar ? 'الدرجات السرية (Excel)' : 'Private Grades',
-                      color: SajjilTheme.emerald,
-                      onTap: () async {
-                        final sub = await _pickSubjectIfNeeded();
-                        if (sub == null || !mounted) return;
-                        await Navigator.of(context).push(MaterialPageRoute(builder: (_) => GradesPage(subject: sub)));
-                        await _load();
-                      },
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: SizedBox(
-                    height: 84,
-                    child: _ShortcutCard(
-                      icon: Icons.campaign_rounded,
-                      label: ar ? 'إلغاء / تنبيه محاضرة' : 'Cancel / Alert',
-                      color: SajjilTheme.crimson,
-                      onTap: _sendLectureAlert,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            Card(
-              color: SajjilTheme.cobalt.withValues(alpha: 0.14),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
-                side: BorderSide(color: SajjilTheme.cobaltSky.withValues(alpha: 0.45)),
-              ),
-              child: ListTile(
-                leading: const CircleAvatar(
-                  backgroundColor: Color(0x3338BDF8),
-                  child: Icon(Icons.auto_awesome_rounded, color: SajjilTheme.cobaltSky),
-                ),
-                title: Text(
-                  ar ? 'مساعد سجّل الذكي ✨' : 'Sajjil Smart Assistant',
-                  style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 14.5),
-                ),
-                subtitle: Text(
-                  ar
-                      ? 'طلاب في خطر الغياب، ملخص المحاضرة وآراء الطلبة بدون ألفاظ مسيئة'
-                      : 'At-risk students, lecture summaries & clean student feedback',
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 12),
-                ),
-                trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 15),
-                onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => AiAssistantPage(subjects: _allSubjects)),
-                ),
-              ),
-            ),
-            const SizedBox(height: 14),
-
-            // 5. Compact Live KPIs Row
-            Row(
-              children: [
-                Expanded(child: _MiniStat('${_unis.length}', tr('universities'))),
-                const SizedBox(width: 8),
-                Expanded(child: _MiniStat('${_allSubjects.length}', tr('subjects'))),
-                const SizedBox(width: 8),
-                Expanded(child: _MiniStat('$_totalStudents', tr('students'))),
-                const SizedBox(width: 8),
-                Expanded(child: _MiniStat('$_totalLectures', tr('lectures'))),
-              ],
-            ),
-            const SizedBox(height: 18),
-
-            // 6. Universities Section (placed ABOVE Recent Lectures so Doctor opens Uni -> Subject in 1 tap!)
+            // 4. UNIVERSITIES — Front & Center! (University -> Subjects -> Lectures/Students/Tools)
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(tr('universities'), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+                Text(tr('universities'), style: const TextStyle(fontSize: 17.5, fontWeight: FontWeight.w900)),
                 if (_unis.isEmpty)
                   TextButton.icon(
                     onPressed: _seedDemo,
                     icon: const Icon(Icons.auto_fix_high_rounded, size: 17),
                     label: Text(ar ? 'تحميل بيانات تجريبية' : 'Load Demo'),
+                  )
+                else
+                  Text(
+                    ar ? 'ادخل الجامعة للوصول للمواد وكل مميزاتها' : 'Open a university for subjects & tools',
+                    style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant),
                   ),
               ],
             ),
@@ -816,7 +527,7 @@ class _ProfHomePageState extends State<ProfHomePage> {
             if (_unis.isEmpty)
               Card(
                 child: Padding(
-                  padding: const EdgeInsets.all(20),
+                  padding: const EdgeInsets.all(22),
                   child: Text(tr('no_universities'), textAlign: TextAlign.center),
                 ),
               )
@@ -827,12 +538,17 @@ class _ProfHomePageState extends State<ProfHomePage> {
                   padding: const EdgeInsets.only(bottom: 10),
                   child: Card(
                     child: ListTile(
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
                       leading: CircleAvatar(
+                        radius: 24,
                         backgroundColor: SajjilTheme.emerald.withValues(alpha: 0.16),
-                        child: const Icon(Icons.account_balance_rounded, color: SajjilTheme.emerald),
+                        child: const Icon(Icons.account_balance_rounded, color: SajjilTheme.emerald, size: 24),
                       ),
-                      title: Text(u.name, style: const TextStyle(fontWeight: FontWeight.w800)),
-                      subtitle: Text(ar ? '$subs مواد' : '$subs subjects'),
+                      title: Text(u.name, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15.5)),
+                      subtitle: Text(
+                        ar ? '$subs مواد • اضغط لفتح المواد والأدوات' : '$subs subjects • Tap to open',
+                        style: const TextStyle(fontSize: 12),
+                      ),
                       trailing: PopupMenuButton<String>(
                         onSelected: (v) {
                           if (v == 'rename') _renameUniversity(u);
@@ -854,11 +570,53 @@ class _ProfHomePageState extends State<ProfHomePage> {
                 );
               }),
 
+            const SizedBox(height: 12),
+            // 5. Minimal Utilities Strip (only global cross-university actions!)
+            Row(
+              children: [
+                Expanded(
+                  child: Card(
+                    child: ListTile(
+                      dense: true,
+                      leading: Icon(Icons.mark_email_unread_rounded, color: _pendingExcuses > 0 ? SajjilTheme.amber : SajjilTheme.emerald),
+                      title: Text(tr('excuses'), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
+                      trailing: _pendingExcuses > 0
+                          ? Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                              decoration: BoxDecoration(color: SajjilTheme.crimson, borderRadius: BorderRadius.circular(99)),
+                              child: Text('$_pendingExcuses', style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w900)),
+                            )
+                          : const Icon(Icons.arrow_forward_ios_rounded, size: 13),
+                      onTap: () async {
+                        await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ExcusesInboxPage()));
+                        await _load();
+                      },
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Card(
+                    child: ListTile(
+                      dense: true,
+                      leading: Icon(_syncing ? Icons.hourglass_top_rounded : Icons.sync_rounded, color: SajjilTheme.cobaltSky),
+                      title: Text(ar ? 'مزامنة الكل' : 'Sync All', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
+                      trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 13),
+                      onTap: _syncing ? null : _syncNow,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+
+            const SizedBox(height: 12),
+            const HardwareStatusBar(showCamera: false),
+
             if (_recentSessions.isNotEmpty) ...[
-              const SizedBox(height: 14),
-              Text(ar ? 'آخر المحاضرات' : 'Recent Lectures', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+              const SizedBox(height: 16),
+              Text(ar ? 'آخر المحاضرات' : 'Recent Lectures', style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800)),
               const SizedBox(height: 8),
-              ..._recentSessions.map((r) {
+              ..._recentSessions.take(3).map((r) {
                 final mode = (r['mode'] as String?) ?? 'br';
                 final isSynced = ((r['is_synced'] as int?) ?? 1) == 1;
                 final present = (r['present_count'] as int?) ?? 0;
@@ -950,93 +708,6 @@ Future<void> _quickLaunchLecture(BuildContext context, Subject subject, {bool op
   await Navigator.of(context).push(
     MaterialPageRoute(builder: (_) => LiveLecturePage(subject: subject, session: s)),
   );
-}
-
-class _ShortcutCard extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final Color color;
-  final String? badge;
-  final VoidCallback onTap;
-
-  const _ShortcutCard({
-    required this.icon,
-    required this.label,
-    required this.color,
-    this.badge,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Card(
-      child: InkWell(
-        borderRadius: BorderRadius.circular(18),
-        onTap: onTap,
-        child: Stack(
-          children: [
-            Center(
-              child: Padding(
-                padding: const EdgeInsets.all(8),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        color: color.withValues(alpha: 0.16),
-                        borderRadius: BorderRadius.circular(13),
-                      ),
-                      child: Icon(icon, color: color, size: 22),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(fontSize: 11.2, fontWeight: FontWeight.w700),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            if (badge != null)
-              Positioned(
-                top: 6,
-                right: 6,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                  decoration: BoxDecoration(color: SajjilTheme.crimson, borderRadius: BorderRadius.circular(99)),
-                  child: Text(badge!, style: const TextStyle(color: Colors.white, fontSize: 10.5, fontWeight: FontWeight.w900)),
-                ),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _MiniStat extends StatelessWidget {
-  final String value;
-  final String label;
-  const _MiniStat(this.value, this.label);
-
-  @override
-  Widget build(BuildContext context) {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
-        child: Column(
-          children: [
-            Text(value, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: SajjilTheme.emerald)),
-            Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 10.5)),
-          ],
-        ),
-      ),
-    );
-  }
 }
 
 class _SubjectsPage extends StatefulWidget {
@@ -1177,14 +848,27 @@ class _SubjectsPageState extends State<_SubjectsPage> {
                     ),
                     title: Text(s.name, style: const TextStyle(fontWeight: FontWeight.w800)),
                     subtitle: Text(ar ? '${s.code} • ${_stuCounts[s.id] ?? 0} طالب • ${_lecCounts[s.id] ?? 0} محاضرة' : '${s.code} • ${_stuCounts[s.id] ?? 0} students'),
-                    trailing: PopupMenuButton<String>(
-                      onSelected: (v) {
-                        if (v == 'rename') _renameSubject(s);
-                        if (v == 'delete') _deleteSubject(s);
-                      },
-                      itemBuilder: (_) => [
-                        PopupMenuItem(value: 'rename', child: Text(ar ? 'تعديل' : 'Edit')),
-                        PopupMenuItem(value: 'delete', child: Text(tr('delete'), style: const TextStyle(color: SajjilTheme.crimson))),
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        IconButton(
+                          tooltip: ar ? 'ابدأ محاضرة الآن' : 'Start Lecture',
+                          icon: const Icon(Icons.play_circle_fill_rounded, color: SajjilTheme.cobaltSky, size: 30),
+                          onPressed: () async {
+                            await _quickLaunchLecture(context, s);
+                            await _load();
+                          },
+                        ),
+                        PopupMenuButton<String>(
+                          onSelected: (v) {
+                            if (v == 'rename') _renameSubject(s);
+                            if (v == 'delete') _deleteSubject(s);
+                          },
+                          itemBuilder: (_) => [
+                            PopupMenuItem(value: 'rename', child: Text(ar ? 'تعديل' : 'Edit')),
+                            PopupMenuItem(value: 'delete', child: Text(tr('delete'), style: const TextStyle(color: SajjilTheme.crimson))),
+                          ],
+                        ),
                       ],
                     ),
                     onTap: () async {
@@ -1220,7 +904,7 @@ class _SubjectDetailPageState extends State<_SubjectDetailPage>
   @override
   void initState() {
     super.initState();
-    _tabs = TabController(length: 2, vsync: this);
+    _tabs = TabController(length: 3, vsync: this);
     _load();
   }
 
@@ -1395,36 +1079,217 @@ class _SubjectDetailPageState extends State<_SubjectDetailPage>
     }
   }
 
+  Future<void> _sendSubjectAlert() async {
+    final ar = appLang.value == 'ar';
+    if (!EntitlementService.canUse('alerts')) {
+      await EntitlementService.showProUpgradeSheet(
+        context,
+        featureName: ar ? 'إلغاء وتنبيه المحاضرات' : 'Lecture Alerts',
+        featureKey: 'alerts',
+      );
+      return;
+    }
+    if (!SupabaseService.isSignedIn) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(ar ? 'سجّل دخول الأول لإرسال إشعارات للطلاب.' : 'Sign in first to send alerts.')),
+      );
+      return;
+    }
+    String kind = 'cancelled';
+    final msgC = TextEditingController(
+      text: ar ? 'تم إلغاء محاضرة اليوم — هنعوضها في أقرب وقت.' : 'Today\'s lecture is cancelled.',
+    );
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setD) => AlertDialog(
+          title: Text(ar ? 'إشعار لطلاب ${widget.subject.name}' : 'Alert for ${widget.subject.name}'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SegmentedButton<String>(
+                segments: [
+                  ButtonSegment(value: 'cancelled', label: Text(ar ? 'إلغاء' : 'Cancel', style: const TextStyle(fontSize: 11.5))),
+                  ButtonSegment(value: 'delayed', label: Text(ar ? 'تأجيل' : 'Delay', style: const TextStyle(fontSize: 11.5))),
+                  ButtonSegment(value: 'info', label: Text(ar ? 'تنبيه' : 'Info', style: const TextStyle(fontSize: 11.5))),
+                ],
+                selected: {kind},
+                showSelectedIcon: false,
+                onSelectionChanged: (s) => setD(() {
+                  kind = s.first;
+                  if (kind == 'cancelled') {
+                    msgC.text = ar ? 'تم إلغاء محاضرة اليوم — هنعوضها في أقرب وقت.' : 'Today\'s lecture is cancelled.';
+                  } else if (kind == 'delayed') {
+                    msgC.text = ar ? 'المحاضرة اتأجلت 30 دقيقة.' : 'Lecture delayed by 30 minutes.';
+                  } else {
+                    msgC.text = '';
+                  }
+                }),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: msgC,
+                maxLines: 3,
+                maxLength: 300,
+                decoration: InputDecoration(labelText: ar ? 'نص الرسالة' : 'Message'),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('cancel'))),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(ar ? 'إرسال للكل' : 'Send')),
+          ],
+        ),
+      ),
+    );
+    if (ok != true || msgC.text.trim().isEmpty) return;
+    final sent = await SupabaseService.announceLectureAlert(
+      subjectId: widget.subject.id,
+      subjectName: widget.subject.name,
+      subjectCode: widget.subject.code,
+      kind: kind,
+      message: msgC.text.trim(),
+    );
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            sent
+                ? (ar ? 'تم إرسال الإشعار لكل طلاب ${widget.subject.name} ✓ (صالح 7 أيام)' : 'Alert sent ✓')
+                : (ar ? 'تعذّر الإرسال — تأكد من الإنترنت' : 'Send failed'),
+          ),
+        ),
+      );
+    }
+  }
+
+  Widget _buildToolsTab() {
+    final ar = appLang.value == 'ar';
+    final tools = [
+      (
+        Icons.stars_rounded,
+        SajjilTheme.emerald,
+        ar ? 'البونص والماينص' : 'Bonus / Minus',
+        ar ? 'فردي أو جماعي للمادة' : 'Individual or bulk',
+        () async {
+          await Navigator.of(context).push(MaterialPageRoute(builder: (_) => BonusPage(subject: widget.subject)));
+          await _load();
+        }
+      ),
+      (
+        Icons.lock_outline_rounded,
+        SajjilTheme.cobaltSky,
+        ar ? 'الدرجات السرية' : 'Private Grades',
+        ar ? 'رفع Excel لكل طالب لوحده' : 'Upload private Excel',
+        () async {
+          await Navigator.of(context).push(MaterialPageRoute(builder: (_) => GradesPage(subject: widget.subject)));
+        }
+      ),
+      (
+        Icons.poll_rounded,
+        SajjilTheme.violet,
+        ar ? 'الاستبيانات' : 'Surveys',
+        ar ? 'تصويت وآراء طلاب المادة' : 'Course polls',
+        () async {
+          await Navigator.of(context).push(MaterialPageRoute(builder: (_) => ProfSurveysPage(subject: widget.subject)));
+        }
+      ),
+      (
+        Icons.table_view_rounded,
+        SajjilTheme.mint,
+        ar ? 'ملف Excel شامل' : 'Export Excel',
+        ar ? 'تقرير الحضور والنسب' : 'Full attendance sheet',
+        () async {
+          try {
+            await ReportService.exportSubjectExcel(widget.subject);
+          } catch (e) {
+            if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+          }
+        }
+      ),
+      (
+        Icons.campaign_rounded,
+        SajjilTheme.crimson,
+        ar ? 'إلغاء / تنبيه' : 'Cancel / Alert',
+        ar ? 'إشعار فوري لطلاب المادة' : 'Alert enrolled students',
+        _sendSubjectAlert
+      ),
+      (
+        Icons.qr_code_2_rounded,
+        SajjilTheme.amber,
+        ar ? 'كود / QR المادة' : 'Share QR',
+        ar ? 'انضمام الطلاب للمادة' : 'Student join code',
+        _showShareQr
+      ),
+      (
+        Icons.mark_email_unread_rounded,
+        SajjilTheme.amber,
+        tr('excuses'),
+        ar ? 'مراجعة الأعذار الواردة' : 'Review excuses',
+        () async {
+          await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ExcusesInboxPage()));
+        }
+      ),
+      (
+        Icons.auto_awesome_rounded,
+        SajjilTheme.cobaltSky,
+        ar ? 'مساعد المادة الذكي' : 'Subject AI',
+        ar ? 'ملخصات وخطر الغياب' : 'Insights & summaries',
+        () async {
+          await Navigator.of(context).push(MaterialPageRoute(builder: (_) => AiAssistantPage(subjects: [widget.subject])));
+        }
+      ),
+    ];
+
+    return GridView.builder(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 2,
+        mainAxisSpacing: 10,
+        crossAxisSpacing: 10,
+        childAspectRatio: 1.25,
+      ),
+      itemCount: tools.length,
+      itemBuilder: (_, i) {
+        final t = tools[i];
+        return Card(
+          child: InkWell(
+            borderRadius: BorderRadius.circular(16),
+            onTap: t.$5,
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(9),
+                    decoration: BoxDecoration(
+                      color: t.$2.withValues(alpha: 0.16),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Icon(t.$1, color: t.$2, size: 22),
+                  ),
+                  const Spacer(),
+                  Text(t.$3, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 13.5)),
+                  Text(t.$4, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant)),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final ar = appLang.value == 'ar';
     return Scaffold(
       appBar: AppBar(
-        title: Text('${widget.subject.name} (${widget.subject.code})'),
+        title: Text('${widget.subject.name} (${widget.subject.code})', overflow: TextOverflow.ellipsis),
         actions: [
-          IconButton(
-            tooltip: appLang.value == 'ar' ? 'الاستبيانات' : 'Surveys',
-            onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => ProfSurveysPage(subject: widget.subject))),
-            icon: const Icon(Icons.poll_outlined),
-          ),
           IconButton(tooltip: 'Share QR', onPressed: _showShareQr, icon: const Icon(Icons.qr_code_2_rounded)),
-          IconButton(
-            tooltip: appLang.value == 'ar' ? 'الدرجات السرية' : 'Private Grades',
-            onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => GradesPage(subject: widget.subject))),
-            icon: const Icon(Icons.lock_outline_rounded),
-          ),
-          IconButton(
-            tooltip: tr('bonus'),
-            onPressed: () async {
-              await Navigator.of(context).push(MaterialPageRoute(builder: (_) => BonusPage(subject: widget.subject)));
-              await _load();
-            },
-            icon: const Icon(Icons.stars_rounded),
-          ),
-          IconButton(
-            tooltip: tr('export_excel'),
-            onPressed: () => ReportService.exportSubjectExcel(widget.subject),
-            icon: const Icon(Icons.download_rounded),
-          ),
         ],
         bottom: TabBar(
           controller: _tabs,
@@ -1434,6 +1299,7 @@ class _SubjectDetailPageState extends State<_SubjectDetailPage>
           tabs: [
             Tab(text: '${tr('lectures')} (${_sessions.length})'),
             Tab(text: '${tr('students')} (${_students.length})'),
+            Tab(text: ar ? 'الأدوات والملفات' : 'Tools & Files'),
           ],
         ),
       ),
@@ -1465,11 +1331,30 @@ class _SubjectDetailPageState extends State<_SubjectDetailPage>
                           child: Icon(s.mode == 'br' ? Icons.cell_tower_rounded : Icons.radar_rounded, color: SajjilTheme.emerald),
                         ),
                         title: Text('${tr('lecture_code')}: ${s.code} • ${s.mode.toUpperCase()}', style: const TextStyle(fontWeight: FontWeight.w800)),
-                        subtitle: Text('${fmtDateTime(s.startedAt)} • ${_lecCounts[s.id] ?? 0} / ${_students.length}'),
-                        trailing: IconButton(
-                          tooltip: tr('delete'),
-                          icon: const Icon(Icons.delete_outline_rounded, color: SajjilTheme.crimson, size: 20),
-                          onPressed: () async {
+                        subtitle: Text(
+                          '${fmtDateTime(s.startedAt)} • ${_lecCounts[s.id] ?? 0} / ${_students.length}'
+                          '${s.note.trim().isNotEmpty ? "\n📝 ${s.note.trim()}" : ""}',
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            IconButton(
+                              tooltip: appLang.value == 'ar' ? 'تصدير Excel للمحاضرة' : 'Export Excel',
+                              icon: const Icon(Icons.table_view_rounded, color: SajjilTheme.emerald, size: 20),
+                              onPressed: () async {
+                                try {
+                                  await ReportService.exportSessionExcel(subject: widget.subject, session: s);
+                                } catch (e) {
+                                  if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+                                }
+                              },
+                            ),
+                            IconButton(
+                              tooltip: tr('delete'),
+                              icon: const Icon(Icons.delete_outline_rounded, color: SajjilTheme.crimson, size: 20),
+                              onPressed: () async {
                             final ar = appLang.value == 'ar';
                             final ok = await showDialog<bool>(
                               context: context,
@@ -1491,6 +1376,8 @@ class _SubjectDetailPageState extends State<_SubjectDetailPage>
                               await _load();
                             }
                           },
+                        ),
+                          ],
                         ),
                         onTap: () async {
                           await Navigator.of(context).push(MaterialPageRoute(builder: (_) => LiveLecturePage(subject: widget.subject, session: s)));
@@ -1624,6 +1511,7 @@ class _SubjectDetailPageState extends State<_SubjectDetailPage>
               ),
             ],
           ),
+          _buildToolsTab(),
         ],
       ),
     );

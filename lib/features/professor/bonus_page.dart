@@ -123,32 +123,39 @@ class _BonusPageState extends State<BonusPage>
     if (cleanPts == 0) return;
 
     final targets = bulk ? _students : (student != null ? [student] : <StudentRecord>[]);
-    int synced = 0;
+    final reasonText = rsnCtrl.text.trim();
     final now = DateTime.now().millisecondsSinceEpoch;
+    final batchItems = <Map<String, dynamic>>[];
+    final batch = LocalDb.db.batch();
     for (final st in targets) {
       final newId = LocalDb.newId();
-      await LocalDb.db.insert('adjustments', {
+      batch.insert('adjustments', {
         'id': newId,
         'subject_id': widget.subject.id,
         'student_id': st.studentId,
         'points': cleanPts,
-        'reason': rsnCtrl.text.trim(),
+        'reason': reasonText,
         'created_at': now,
         'updated_at': now,
         'deleted': 0,
       });
-      if (SupabaseService.isSignedIn) {
-        final okRemote = await SupabaseService.pushAdjustment(
-          id: newId,
-          subjectId: widget.subject.id,
-          subjectName: widget.subject.name,
-          subjectCode: widget.subject.code,
-          studentId: st.studentId,
-          points: cleanPts,
-          reason: rsnCtrl.text.trim(),
-        );
-        if (okRemote) synced++;
-      }
+      batchItems.add({
+        'id': newId,
+        'student_id': st.studentId,
+        'points': cleanPts,
+        'reason': reasonText,
+      });
+    }
+    await batch.commit(noResult: true);
+
+    int synced = 0;
+    if (SupabaseService.isSignedIn && batchItems.isNotEmpty) {
+      synced = await SupabaseService.pushAdjustmentsBulk(
+        subjectId: widget.subject.id,
+        subjectName: widget.subject.name,
+        subjectCode: widget.subject.code,
+        items: batchItems,
+      );
     }
 
     await _load();
@@ -157,8 +164,8 @@ class _BonusPageState extends State<BonusPage>
         SnackBar(
           content: Text(
             ar
-                ? 'تم حفظ ${cleanPts > 0 ? "+$cleanPts" : "$cleanPts"} نقطة${SupabaseService.isSignedIn ? " (اترفعت على Supabase: $synced ✓)" : " (محلي)"}'
-                : 'Saved $cleanPts pts',
+                ? 'تم حفظ ${cleanPts > 0 ? "+$cleanPts" : "$cleanPts"} نقطة لـ ${targets.length} طالب${SupabaseService.isSignedIn ? " (اترفعت على السيرفر: $synced ✓)" : " (محلي)"}'
+                : 'Saved $cleanPts pts for ${targets.length} student(s)',
           ),
         ),
       );
@@ -181,8 +188,9 @@ class _BonusPageState extends State<BonusPage>
   @override
   Widget build(BuildContext context) {
     final ar = appLang.value == 'ar';
+    final q = _search.toLowerCase();
     final filtered = _students
-        .where((s) => _search.isEmpty || s.name.contains(_search) || s.studentId.contains(_search))
+        .where((s) => q.isEmpty || s.name.toLowerCase().contains(q) || s.studentId.contains(q))
         .toList();
 
     return Scaffold(
