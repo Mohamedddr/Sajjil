@@ -558,6 +558,36 @@ class SupabaseService {
     return [];
   }
 
+  /// Fetches EVERY bonus/minus entry across ALL courses by University ID (no manual QR join needed!).
+  static Future<List<Map<String, dynamic>>> fetchAllStudentAdjustments(String studentId) async {
+    final c = client;
+    if (c == null) return [];
+    final clean = studentId.replaceAll(RegExp(r'\D'), '');
+    if (clean.length < 4) return [];
+    try {
+      final res = await c.rpc('student_all_my_adjustments', params: {
+        'p_student_id': clean,
+      }).timeout(const Duration(seconds: 12));
+      if (res is List) return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+    } catch (_) {}
+    return [];
+  }
+
+  /// Fetches live status & doctor reply for every excuse submitted by [studentId].
+  static Future<List<Map<String, dynamic>>> fetchStudentMyExcuses(String studentId) async {
+    final c = client;
+    if (c == null) return [];
+    final clean = studentId.replaceAll(RegExp(r'\D'), '');
+    if (clean.length < 4) return [];
+    try {
+      final res = await c.rpc('student_my_excuses', params: {
+        'p_student_id': clean,
+      }).timeout(const Duration(seconds: 12));
+      if (res is List) return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+    } catch (_) {}
+    return [];
+  }
+
   static Future<bool> submitStudentExcuse({
     required String shareCode,
     required String studentId,

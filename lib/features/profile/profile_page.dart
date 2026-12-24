@@ -170,7 +170,7 @@ class _ProfilePageState extends State<ProfilePage> {
                       ),
                       Chip(
                         avatar: const Icon(Icons.phonelink_lock_rounded, size: 16),
-                        label: Text('Device: $_deviceTag'),
+                        label: Text(isAr ? 'بصمة الحماية: $_deviceTag' : 'Security Tag: $_deviceTag'),
                       ),
                     ],
                   ),

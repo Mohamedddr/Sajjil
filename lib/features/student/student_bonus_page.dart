@@ -30,19 +30,25 @@ class _StudentBonusPageState extends State<StudentBonusPage> {
 
   Future<void> _load() async {
     setState(() => _loading = true);
-    final courses = await LocalDb.getStudentCourses();
-    final all = <Map<String, dynamic>>[];
+    // Fetch across ALL subjects enrolled by University ID (no manual QR join required!)
+    final all = await SupabaseService.fetchAllStudentAdjustments(widget.studentId);
     double sum = 0;
-
-    for (final c in courses) {
-      if (c.hall.trim().isEmpty) continue; // store share_code cleanly in course.hall when joined via QR
-      final rows = await SupabaseService.fetchStudentAdjustments(
-        shareCode: c.hall.trim(),
-        studentId: widget.studentId,
-      );
-      for (final r in rows) {
-        sum += (r['points'] as num?)?.toDouble() ?? 0;
-        all.add(r);
+    for (final r in all) {
+      sum += (r['points'] as num?)?.toDouble() ?? 0;
+    }
+    if (all.isEmpty) {
+      // Fallback for legacy share-code lookup if offline/migrating
+      final courses = await LocalDb.getStudentCourses();
+      for (final c in courses) {
+        if (c.hall.trim().isEmpty) continue;
+        final rows = await SupabaseService.fetchStudentAdjustments(
+          shareCode: c.hall.trim(),
+          studentId: widget.studentId,
+        );
+        for (final r in rows) {
+          sum += (r['points'] as num?)?.toDouble() ?? 0;
+          all.add(r);
+        }
       }
     }
     if (mounted) {

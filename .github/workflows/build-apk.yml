@@ -58,6 +58,9 @@ jobs:
       - name: Analyze lib
         run: flutter analyze lib --no-pub --no-fatal-infos
 
+      - name: Run core unit tests
+        run: flutter test test/sajjil_core_test.dart --no-pub
+
       - name: Build signed release APK (auto-incremented build number)
         run: |
           BUILD_NUM=$((100 + ${{ github.run_number }}))

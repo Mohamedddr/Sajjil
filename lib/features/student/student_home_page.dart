@@ -19,6 +19,7 @@ import '../../widgets/live_widgets.dart';
 import '../profile/profile_page.dart';
 import '../settings/settings_page.dart';
 import '../shared/surveys_pages.dart';
+import 'student_alerts_page.dart';
 import 'student_bonus_page.dart';
 import 'student_grades_page.dart';
 
@@ -73,7 +74,9 @@ class _StudentHomePageState extends State<StudentHomePage> {
   List<StudentCourse> _courses = [];
   List<StudentHistoryItem> _history = [];
   List<StudentExcuse> _excuses = [];
+  List<Map<String, dynamic>> _remoteExcuses = [];
   List<Map<String, Object?>> _proofQueue = [];
+  int _unreadAlerts = 0;
   bool _syncingProofs = false;
   bool _syncingSubjects = false;
   bool _didAutoSync = false;
@@ -160,10 +163,25 @@ class _StudentHomePageState extends State<StudentHomePage> {
 
     if (!_didAutoSync && sid.isNotEmpty) {
       _didAutoSync = true;
-      // Silently link subjects enrolled by University ID + check cached non-intrusive ad!
+      // Silently link subjects enrolled by University ID + check new Bonus/Grade/Lecture alerts + ad!
       _syncEnrolledSubjects(silent: true);
+      _refreshAlerts(notifyPhone: true);
       _maybeShowGentleAd();
     }
+  }
+
+  Future<void> _refreshAlerts({bool notifyPhone = false}) async {
+    if (_studentId.length < 4) return;
+    try {
+      final res = await StudentAlertsEngine.check(studentId: _studentId, notifyPhone: notifyPhone);
+      final rex = await SupabaseService.fetchStudentMyExcuses(_studentId);
+      if (mounted) {
+        setState(() {
+          _unreadAlerts = res.unreadCount;
+          _remoteExcuses = rex;
+        });
+      }
+    } catch (_) {}
   }
 
   Future<void> _maybeShowGentleAd() async {
@@ -719,6 +737,37 @@ class _StudentHomePageState extends State<StudentHomePage> {
         ),
         actions: [
           IconButton(
+            tooltip: appLang.value == 'ar' ? 'التنبيهات والإشعارات' : 'Notifications',
+            onPressed: () async {
+              await Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => StudentAlertsPage(studentId: _studentId)),
+              );
+              await _refreshAlerts(notifyPhone: false);
+            },
+            icon: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                const Icon(Icons.notifications_outlined),
+                if (_unreadAlerts > 0)
+                  Positioned(
+                    top: -4,
+                    right: -4,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                      decoration: BoxDecoration(
+                        color: SajjilTheme.crimson,
+                        borderRadius: BorderRadius.circular(99),
+                      ),
+                      child: Text(
+                        _unreadAlerts > 9 ? '9+' : '$_unreadAlerts',
+                        style: const TextStyle(color: Colors.white, fontSize: 9.5, fontWeight: FontWeight.w900),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          IconButton(
             tooltip: tr('profile'),
             onPressed: () => Navigator.of(context).push(
               MaterialPageRoute(
@@ -764,7 +813,6 @@ class _StudentHomePageState extends State<StudentHomePage> {
 
   Widget _buildCheckInTab() {
     final ar = appLang.value == 'ar';
-    final tag = SajjilSecurity.shortDeviceTag(_deviceId);
     final isRunning = _active || _relaying;
 
     final String detectedHint;
@@ -801,7 +849,7 @@ class _StudentHomePageState extends State<StudentHomePage> {
               child: const Icon(Icons.school_rounded, color: SajjilTheme.emerald),
             ),
             title: Text(_name, style: const TextStyle(fontWeight: FontWeight.w800)),
-            subtitle: Text('ID: $_studentId • Device: $tag'),
+            subtitle: Text(ar ? 'الرقم الجامعي: $_studentId' : 'University ID: $_studentId'),
             trailing: _pendingProofs > 0
                 ? Chip(
                     label: Text('$_pendingProofs ${ar ? "معلّق" : "queued"}', style: const TextStyle(fontSize: 11)),
@@ -1397,36 +1445,73 @@ class _StudentHomePageState extends State<StudentHomePage> {
         icon: const Icon(Icons.add_rounded),
         label: Text(tr('add_excuse')),
       ),
-      body: _excuses.isEmpty
+      body: (_excuses.isEmpty && _remoteExcuses.isEmpty)
           ? Center(child: Text(tr('no_excuses')))
-          : ListView.separated(
-              padding: const EdgeInsets.all(16),
-              itemCount: _excuses.length,
-              separatorBuilder: (_, __) => const SizedBox(height: 8),
-              itemBuilder: (ctx, i) {
-                final ar = appLang.value == 'ar';
-                final ex = _excuses[i];
-                final isSent = ex.status == 'sent';
-                final chipColor = isSent ? SajjilTheme.emerald : SajjilTheme.amber;
-                return Card(
-                  child: ListTile(
-                    title: Row(
-                      children: [
-                        Expanded(child: Text(ex.subjectName, style: const TextStyle(fontWeight: FontWeight.w700))),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                          decoration: BoxDecoration(color: chipColor.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(99)),
-                          child: Text(
-                            isSent ? (ar ? 'اترسل ✓' : 'Sent ✓') : (ar ? 'محلي' : 'Local'),
-                            style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: chipColor),
+          : RefreshIndicator(
+              onRefresh: () => _refreshAlerts(notifyPhone: false),
+              child: ListView(
+                padding: const EdgeInsets.all(16),
+                children: [
+                  if (_remoteExcuses.isNotEmpty) ...[
+                    Text(appLang.value == 'ar' ? 'ردود الدكاترة على الأعذار' : 'Doctor Decisions',
+                        style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+                    const SizedBox(height: 8),
+                    ..._remoteExcuses.map((rx) {
+                      final ar = appLang.value == 'ar';
+                      final st = '${rx['status'] ?? 'pending'}';
+                      final reply = '${rx['reply'] ?? ''}'.trim();
+                      final c = st == 'approved' ? SajjilTheme.emerald : (st == 'rejected' ? SajjilTheme.crimson : SajjilTheme.amber);
+                      final lbl = st == 'approved' ? (ar ? 'مقبول ✓' : 'Approved ✓') : (st == 'rejected' ? (ar ? 'مرفوض' : 'Rejected') : (ar ? 'قيد المراجعة' : 'Pending'));
+                      return Card(
+                        margin: const EdgeInsets.only(bottom: 8),
+                        child: ListTile(
+                          title: Row(
+                            children: [
+                              Expanded(child: Text('${rx['subject_name'] ?? ''}', style: const TextStyle(fontWeight: FontWeight.w800))),
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                decoration: BoxDecoration(color: c.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(99)),
+                                child: Text(lbl, style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: c)),
+                              ),
+                            ],
                           ),
+                          subtitle: Text('[${rx['excuse_type'] ?? ''}] ${rx['details'] ?? ''}${reply.isNotEmpty ? "\n${ar ? "رد الدكتور:" : "Reply:"} $reply" : ""}'),
                         ),
-                      ],
-                    ),
-                    subtitle: Text(ex.details),
-                  ),
-                );
-              },
+                      );
+                    }),
+                    const SizedBox(height: 14),
+                  ],
+                  if (_excuses.isNotEmpty) ...[
+                    Text(appLang.value == 'ar' ? 'الأعذار المرسلة من جهازك' : 'Sent from this device',
+                        style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+                    const SizedBox(height: 8),
+                    ..._excuses.map((ex) {
+                      final ar = appLang.value == 'ar';
+                      final isSent = ex.status == 'sent';
+                      final chipColor = isSent ? SajjilTheme.emerald : SajjilTheme.amber;
+                      return Card(
+                        margin: const EdgeInsets.only(bottom: 8),
+                        child: ListTile(
+                          title: Row(
+                            children: [
+                              Expanded(child: Text(ex.subjectName, style: const TextStyle(fontWeight: FontWeight.w700))),
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                decoration: BoxDecoration(color: chipColor.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(99)),
+                                child: Text(
+                                  isSent ? (ar ? 'اترسل ✓' : 'Sent ✓') : (ar ? 'محلي' : 'Local'),
+                                  style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: chipColor),
+                                ),
+                              ),
+                            ],
+                          ),
+                          subtitle: Text(ex.details),
+                        ),
+                      );
+                    }),
+                  ],
+                ],
+              ),
             ),
     );
   }

@@ -289,9 +289,13 @@ class _SettingsPageState extends State<SettingsPage> {
           const SizedBox(height: 12),
           Card(
             child: ListTile(
-              leading: const Icon(Icons.phonelink_lock_rounded),
-              title: Text(tr('device_id')),
-              subtitle: Text('Tag: $tag\n${tr('sync_ready')}'),
+              leading: const Icon(Icons.phonelink_lock_rounded, color: SajjilTheme.cobaltSky),
+              title: Text(ar ? 'بصمة حماية الجهاز (ليست رقمك الجامعي)' : 'Device Security Tag (not Student ID)'),
+              subtitle: Text(
+                ar
+                    ? 'الكود: $tag\nيُستخدم داخليًا فقط لمنع تسجيل الحضور نيابةً عن زميل.'
+                    : 'Tag: $tag\nUsed internally to prevent proxy check-ins.',
+              ),
             ),
           ),
         ],

@@ -225,6 +225,32 @@ class OfflineSyncService {
     } catch (_) {}
   }
 
+  /// Fires a crisp local phone notification for student updates (new bonus/minus, grade, lecture alert, excuse reply!).
+  static Future<void> notifyStudentUpdate({
+    required String title,
+    required String body,
+    int notifId = 950,
+  }) async {
+    await _initNotifications();
+    if (!_notifReady) return;
+    try {
+      await _notif.show(
+        notifId,
+        title.trim(),
+        body.trim(),
+        const NotificationDetails(
+          android: AndroidNotificationDetails(
+            'sajjil_student_alerts',
+            'Student Alerts',
+            importance: Importance.high,
+            priority: Priority.high,
+          ),
+          iOS: DarwinNotificationDetails(),
+        ),
+      );
+    } catch (_) {}
+  }
+
   /// Schedules a real local notification reminder on the doctor's phone (used by AI Pro `schedule_reminder`!).
   static Future<bool> scheduleCustomReminder({
     required String title,
