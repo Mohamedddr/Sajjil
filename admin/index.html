@@ -226,7 +226,7 @@ tbody tr:hover td{background:var(--surface2)}
     <button class="nav-btn" data-v="excuses"><span class="nav-l">📩 الأعذار الـ 10</span><span class="sb-badge" id="bdgExc" style="display:none"></span></button>
 
     <div class="sb-sec">العمليات</div>
-    <button class="nav-btn" data-v="finance"><span class="nav-l">💳 المالية والعمولات</span></button>
+    <button class="nav-btn" data-v="finance"><span class="nav-l">💳 المالية والفواتير</span><span class="sb-badge" id="bdgBills" style="display:none">!</span></button>
     <button class="nav-btn" data-v="control"><span class="nav-l">🎛️ التحكم والإعلانات</span></button>
     <button class="nav-btn" data-v="support"><span class="nav-l">💬 مكتب الدعم</span><span class="sb-badge" id="bdgSup" style="display:none"></span></button>
 
@@ -261,6 +261,7 @@ tbody tr:hover td{background:var(--surface2)}
         <div class="page-head">
           <div><h1>نظرة عامة تنفيذية</h1><p>مؤشرات الحضور، بث BR، الأوفلاين من الطرفين، وصحة السيرفر في مكان واحد.</p></div>
         </div>
+        <div id="ovBillAlert" style="display:none;margin-bottom:14px"></div>
         <div class="bento-4" id="kpiTop"></div>
 
         <div class="card" style="margin-bottom:14px">
@@ -317,11 +318,68 @@ tbody tr:hover td{background:var(--surface2)}
         </div>
       </section>
 
-      <!-- 4. FINANCE -->
+      <!-- 4. FINANCE & BILLS -->
       <section id="v_finance" hidden>
-        <div class="page-head"><div><h1>المالية والاشتراكات والعمولات</h1><p>سجّل دفعات فودافون كاش وإنستاباي وتابع الإيراد الشهري وعمولات المسوّقين.</p></div></div>
+        <div class="page-head"><div><h1>المالية والفواتير والعمولات</h1><p>تابع اللي ليك (اشتراكات الدكاترة) واللي عليك أول بأول (Gemini وSupabase) قبل ما أي ميزة تقفل.</p></div></div>
+
+        <!-- LIVE BILLS & OBLIGATIONS CENTER -->
+        <div id="billsAlertBox" style="display:none;margin-bottom:14px"></div>
+        <div class="bento-3" id="billsKpis" style="margin-bottom:14px"></div>
+
+        <div class="bento-2" style="margin-bottom:14px">
+          <div class="card">
+            <div class="sec-h"><h2>روابط الدفع والمتابعة المباشرة</h2><span class="chip c-sky">Pre-Flight</span></div>
+            <div style="display:grid;gap:9px">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 12px;border-radius:12px;background:var(--surface2);border:1px solid var(--border);flex-wrap:wrap">
+                <div><b>🤖 Gemini AI (Google AI Studio)</b><div style="font-size:11.5px;color:var(--muted)" id="billGemSub">مطلوب ربط Billing قبل الاستخدام التجاري</div></div>
+                <div style="display:flex;gap:6px;flex-wrap:wrap">
+                  <a class="btn btn-pri" href="https://aistudio.google.com/billing" target="_blank" rel="noopener">💳 دفع / ربط</a>
+                  <a class="btn btn-ghost" href="https://aistudio.google.com/usage" target="_blank" rel="noopener">الاستهلاك</a>
+                  <a class="btn btn-ghost" href="https://aistudio.google.com/rate-limit" target="_blank" rel="noopener">الليميت</a>
+                </div>
+              </div>
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 12px;border-radius:12px;background:var(--surface2);border:1px solid var(--border);flex-wrap:wrap">
+                <div><b>🗄️ Supabase (`Sajjil` — ewnvyqsmrxtvszhogjtm)</b><div style="font-size:11.5px;color:var(--muted)" id="billSbSub">Free ($0) — الترقية فقط بعد 10–20 دكتور دافع</div></div>
+                <div style="display:flex;gap:6px;flex-wrap:wrap">
+                  <a class="btn btn-pri" href="https://supabase.com/dashboard/project/ewnvyqsmrxtvszhogjtm/settings/billing" target="_blank" rel="noopener">💳 دفع / ترقية</a>
+                  <a class="btn btn-ghost" href="https://supabase.com/dashboard/org/_/billing" target="_blank" rel="noopener">الفواتير</a>
+                </div>
+              </div>
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 12px;border-radius:12px;background:var(--surface2);border:1px solid var(--border);flex-wrap:wrap">
+                <div><b>☁️ Google Drive (400 GB) + GitHub Actions</b><div style="font-size:11.5px;color:var(--muted)">أرشيف الدكاترة + بناء APK سحابي مجاني</div></div>
+                <span class="chip c-em">$0 إضافي</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="sec-h"><h2>إعدادات حساب الفواتير</h2><button class="btn btn-pri" onclick="saveBillsCfg()">حفظ الإعدادات</button></div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+              <div class="field" style="margin:0"><label>سعر الدولار (ج.م)</label><input id="bl_rate" type="number" min="1" value="50" class="inp"></div>
+              <div class="field" style="margin:0"><label>ترقية Supabase عند كام دافع</label><input id="bl_trig" type="number" min="1" value="10" class="inp"></div>
+              <div class="field" style="margin:0"><label>رصيد Gemini المشحون ($)</label><input id="bl_cred" type="number" step="0.5" min="0" value="0" class="inp"></div>
+              <div class="field" style="margin:0"><label>تكلفة AI لكل دكتور ($/ش)</label><input id="bl_doc" type="number" step="0.05" min="0.05" value="0.6" class="inp"></div>
+              <div class="field" style="margin:0"><label>باقة Supabase الحالية</label><select id="bl_sb" class="inp"><option value="free">Free ($0)</option><option value="pro">Pro ($25/ش)</option></select></div>
+              <div class="toggle-row" style="margin:0;align-self:end;height:40px"><span style="font-size:12px">فيزا Gemini مربوطة؟</span><input type="checkbox" id="bl_gpaid" class="switch"></div>
+            </div>
+          </div>
+        </div>
+
         <div class="card" style="margin-bottom:14px">
-          <div class="sec-h"><h2>تسجيل دفعة جديدة</h2></div>
+          <div class="sec-h"><h2>تسجيل فاتورة دفعتها (مصاريف تشغيل عليك)</h2><span class="chip c-ro" id="billsTotalChip">0 ج.م</span></div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px;align-items:end;margin-bottom:12px">
+            <div class="field" style="margin:0"><label>الخدمة</label><select id="bi_svc" class="inp"><option value="Gemini AI">Gemini AI</option><option value="Supabase Pro">Supabase Pro</option><option value="Domain">Domain / دومين</option><option value="أخرى">أخرى</option></select></div>
+            <div class="field" style="margin:0"><label>المبلغ</label><input id="bi_amt" type="number" step="0.01" class="inp" placeholder="10"></div>
+            <div class="field" style="margin:0"><label>العملة</label><select id="bi_cur" class="inp"><option value="USD">USD ($)</option><option value="EGP">EGP (ج.م)</option></select></div>
+            <div class="field" style="margin:0"><label>التاريخ</label><input id="bi_dt" type="date" class="inp"></div>
+            <div class="field" style="margin:0"><label>ملاحظة</label><input id="bi_nt" class="inp" placeholder="شحن رصيد / شهر 12"></div>
+            <button class="btn btn-pri" style="height:40px" onclick="addBillEntry()">+ إضافة فاتورة</button>
+          </div>
+          <div class="tw"><table><thead><tr><th>التاريخ</th><th>الخدمة</th><th>المبلغ</th><th>بالمصري</th><th>ملاحظة</th><th></th></tr></thead><tbody id="billsBody"></tbody></table></div>
+        </div>
+
+        <div class="card" style="margin-bottom:14px">
+          <div class="sec-h"><h2>تسجيل دفعة واردة من دكتور (إيراد ليك)</h2></div>
           <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;align-items:end">
             <div class="field" style="margin:0"><label>المستخدم</label><select id="payUser" class="inp"></select></div>
             <div class="field" style="margin:0"><label>المبلغ (ج.م)</label><input id="payAmt" type="number" class="inp" placeholder="500"></div>
@@ -671,7 +729,109 @@ function renderExcuses(){
   $('excBody').innerHTML=(D.exc||[]).map(r=>`<tr><td><b>${esc(r.kind)}</b></td><td>${r.total}</td><td><span class="chip c-am">${r.pending}</span></td><td><span class="chip c-em">${r.accepted}</span></td><td><span class="chip c-ro">${r.rejected}</span></td></tr>`).join('')||'<tr><td colspan="5" class="empty">لا توجد أعذار بعد</td></tr>';
 }
 
+function renderBills(){
+  const cfg=(D.cfg||{}).ops_bills||{};
+  const rate=Math.max(1,Number(cfg.usd_rate)||50);
+  const gemPaid=!!cfg.gemini_paid;
+  const gemCred=Number(cfg.gemini_credit_usd)||0;
+  const perDocUsd=Math.max(0.05,Number(cfg.gemini_per_doc_usd)||0.6);
+  const sbPlan=cfg.supabase_plan==='pro'?'pro':'free';
+  const trigDocs=Math.max(1,Number(cfg.supabase_trigger_docs)||10);
+  const entries=Array.isArray(cfg.entries)?cfg.entries:[];
+
+  $('bl_rate').value=rate;$('bl_trig').value=trigDocs;$('bl_cred').value=gemCred;$('bl_doc').value=perDocUsd;
+  $('bl_sb').value=sbPlan;$('bl_gpaid').checked=gemPaid;
+  if(!$('bi_dt').value)$('bi_dt').value=new Date().toISOString().slice(0,10);
+
+  const proDocs=(D.docs||[]).filter(u=>(u.role==='doctor'||u.role==='assistant')&&(u.plan==='pro'||u.plan==='institution')).length;
+  const payingDocs=(D.docs||[]).filter(u=>Number(u.paid_egp||0)>0).length;
+  const totalBytes=(D.sto||[]).reduce((a,r)=>a+Number(r.bytes||0),0);
+  const dbPct=(totalBytes/(500*1048576))*100;
+
+  const estAiUsd=Number((proDocs*perDocUsd).toFixed(2));
+  const estAiEgp=Math.round(estAiUsd*rate);
+  const sbMonthlyUsd=sbPlan==='pro'?25:0;
+  const sbMonthlyEgp=Math.round(sbMonthlyUsd*rate);
+  const paidBillsEgp=entries.reduce((s,e)=>s+(e.cur==='USD'?Number(e.amt||0)*rate:Number(e.amt||0)),0);
+  const revEgp=Number((D.ov||{}).revenue_total||0);
+  const netEgp=Math.round(revEgp-paidBillsEgp);
+
+  // Action alerts
+  const warns=[];
+  if(proDocs>0&&!gemPaid)
+    warns.push(`⚠️ عندك <b>${proDocs}</b> دكتور على باقة Pro/AI ولسه ما ربطتش فيزا <b>Gemini AI Studio</b> — اربطها واشحن على الأقل <b>$${Math.max(5,Math.ceil(estAiUsd))}</b> قبل ما الليمت يقف عليهم!`);
+  else if(gemPaid&&gemCred<estAiUsd)
+    warns.push(`⚠️ رصيد Gemini المشحون (<b>$${gemCred}</b>) أقل من الاحتياج المتوقع للشهر (<b>$${estAiUsd}</b>) — اشحن الفرق (<b>$${(estAiUsd-gemCred).toFixed(2)}</b>) عشان الـ AI ما يقفش!`);
+  if(sbPlan==='free'&&payingDocs>=trigDocs)
+    warns.push(`🚀 وصلت لـ <b>${payingDocs}</b> دكتور دافع (الهدف ${trigDocs}) — جاهز ترقّي <b>Supabase Pro ($25/ش ≈ ${Math.round(25*rate)} ج.م)</b>!`);
+  if(sbPlan==='free'&&dbPct>=70)
+    warns.push(`🗄️ قاعدة البيانات وصلت <b>${dbPct.toFixed(1)}%</b> من 500 MB — نظّف المؤقت أو رقّي لـ Supabase Pro!`);
+
+  $('bdgBills').style.display=warns.length?'':'none';
+  if($('ovBillAlert')){
+    $('ovBillAlert').style.display=warns.length?'block':'none';
+    $('ovBillAlert').innerHTML=warns.length?`<div class="card" style="background:rgba(245,158,11,.12);border-color:rgba(245,158,11,.5);display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><div style="font-size:13px">${warns[0]}</div><button class="btn btn-pri" onclick="goTab('finance')">افتح الفواتير ←</button></div>`:'';
+  }
+  $('billsAlertBox').style.display=warns.length?'block':'none';
+  $('billsAlertBox').innerHTML=warns.map(w=>`<div class="card" style="background:rgba(244,63,94,.1);border-color:rgba(244,63,94,.45);padding:12px 15px;margin-bottom:8px;font-size:13px">${w}</div>`).join('');
+
+  $('billGemSub').textContent=`المتوقع شهريًا: $${estAiUsd} (~${estAiEgp.toLocaleString()} ج.م) لـ ${proDocs} دكتور Pro • الرصيد المسجّل: $${gemCred}`;
+  $('billSbSub').textContent=sbPlan==='pro'
+    ?`مفعّل Pro ($25/ش ≈ ${sbMonthlyEgp.toLocaleString()} ج.م) • ${dbPct.toFixed(1)}% مستخدم`
+    :`Free ($0) • ${payingDocs}/${trigDocs} دكتور دافع (باقي ${Math.max(0,trigDocs-payingDocs)} دكتور قبل الترقية)`;
+
+  $('billsKpis').innerHTML=[
+    ['المفروض شحنه للـ AI شهريًا',`$${estAiUsd} (~${estAiEgp.toLocaleString()} ج.م)`,`لـ ${proDocs} دكتور Pro/AI · رصيدك المسجّل $${gemCred}`,'#8b5cf6'],
+    ['التزام Supabase شهريًا',sbPlan==='pro'?`$25 (~${sbMonthlyEgp.toLocaleString()} ج.م)`:`$0 (Free)`,`${payingDocs}/${trigDocs} دكتور دافع • ${dbPct.toFixed(1)}% من 500 MB`,sbPlan==='pro'?'#38bdf8':'#10b981'],
+    ['الصافي بعد الفواتير المدفوعة',`${netEgp.toLocaleString()} ج.م`,`إيراد ${revEgp.toLocaleString()} − مصاريف ${Math.round(paidBillsEgp).toLocaleString()} ج.م`,netEgp>=0?'#10b981':'#f43f5e']
+  ].map(([l,v,s,c])=>`<div class="card kpi"><div class="kpi-top"><span style="color:var(--muted);font-size:12px;font-weight:700">${l}</span></div><b style="font-size:21px">${v}</b><small style="color:var(--muted);font-size:11.5px;display:block;margin-top:4px">${s}</small><div class="kpi-bar" style="background:${c}"></div></div>`).join('');
+
+  $('billsTotalChip').textContent=`${Math.round(paidBillsEgp).toLocaleString()} ج.م مصاريف`;
+  $('billsBody').innerHTML=entries.map((e,idx)=>{
+    const egp=Math.round(e.cur==='USD'?Number(e.amt||0)*rate:Number(e.amt||0));
+    return `<tr><td>${esc(e.dt||'—')}</td><td><b>${esc(e.svc)}</b></td><td dir="ltr">${Number(e.amt).toLocaleString()} ${esc(e.cur)}</td><td>${egp.toLocaleString()} ج.م</td><td>${esc(e.nt||'—')}</td><td><button class="btn btn-danger" style="padding:4px 9px;font-size:11.5px" onclick="delBillEntry(${idx})">حذف</button></td></tr>`;
+  }).join('')||'<tr><td colspan="6" class="empty">لا توجد فواتير مدفوعة مسجلة بعد</td></tr>';
+}
+async function saveBillsCfg(){
+  const cur=(D.cfg||{}).ops_bills||{};
+  const next={
+    usd_rate:Math.max(1,Number($('bl_rate').value)||50),
+    supabase_trigger_docs:Math.max(1,Number($('bl_trig').value)||10),
+    gemini_credit_usd:Math.max(0,Number($('bl_cred').value)||0),
+    gemini_per_doc_usd:Math.max(0.05,Number($('bl_doc').value)||0.6),
+    supabase_plan:$('bl_sb').value==='pro'?'pro':'free',
+    gemini_paid:$('bl_gpaid').checked,
+    entries:Array.isArray(cur.entries)?cur.entries:[]
+  };
+  try{
+    await call('admin_set_config',{p_key:'ops_bills',p_value:next});
+    D.cfg.ops_bills=next;renderBills();toast('تم حفظ إعدادات الفواتير ✓');
+  }catch(e){toast('خطأ: '+e.message,true)}
+}
+async function addBillEntry(){
+  const amt=Number($('bi_amt').value);if(!(amt>0)){toast('أدخل مبلغ صحيح',true);return}
+  const cur=(D.cfg||{}).ops_bills||{usd_rate:50,gemini_paid:false,gemini_credit_usd:0,gemini_per_doc_usd:0.6,supabase_plan:'free',supabase_trigger_docs:10,entries:[]};
+  const entries=[{svc:$('bi_svc').value,amt,cur:$('bi_cur').value,dt:$('bi_dt').value||new Date().toISOString().slice(0,10),nt:$('bi_nt').value.trim()},...(Array.isArray(cur.entries)?cur.entries:[])];
+  const next={...cur,entries};
+  if($('bi_svc').value==='Gemini AI'&&$('bi_cur').value==='USD')next.gemini_credit_usd=Number((Number(cur.gemini_credit_usd||0)+amt).toFixed(2));
+  try{
+    await call('admin_set_config',{p_key:'ops_bills',p_value:next});
+    D.cfg.ops_bills=next;$('bi_amt').value='';$('bi_nt').value='';renderBills();toast('تم تسجيل الفاتورة ✓');
+  }catch(e){toast('خطأ: '+e.message,true)}
+}
+async function delBillEntry(idx){
+  if(!confirm('حذف الفاتورة من السجل؟'))return;
+  const cur=(D.cfg||{}).ops_bills||{};
+  const entries=(Array.isArray(cur.entries)?cur.entries:[]).filter((_,i)=>i!==idx);
+  const next={...cur,entries};
+  try{
+    await call('admin_set_config',{p_key:'ops_bills',p_value:next});
+    D.cfg.ops_bills=next;renderBills();toast('تم حذف الفاتورة');
+  }catch(e){toast('خطأ: '+e.message,true)}
+}
+
 function renderFinance(){
+  renderBills();
   const ctx=$('revChart');if(revChart)revChart.destroy();
   const rows=[...(D.rev||[])].reverse();
   revChart=new Chart(ctx,{type:'bar',data:{labels:rows.length?rows.map(r=>r.month.slice(0,7)):['—'],datasets:[{label:'الإيراد (ج.م)',data:rows.length?rows.map(r=>Number(r.total)):[0],backgroundColor:'#10b981',borderRadius:8}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}}}});
