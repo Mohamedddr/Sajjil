@@ -857,7 +857,7 @@ class SupabaseService {
     return null;
   }
 
-  /// Fetches live doctor/user entitlements (Founding 50 Pro trial, grace days, overrides).
+  /// Fetches live doctor/user entitlements (promo, grace days, overrides, AI Pro status).
   static Future<Map<String, dynamic>?> fetchMyEntitlements() async {
     final c = client;
     if (c == null || !isSignedIn) return null;
@@ -867,6 +867,17 @@ class SupabaseService {
     } catch (e) {
       debugPrint('fetchMyEntitlements deferred: $e');
     }
+    return null;
+  }
+
+  /// Fetches live weighted AI credit quota (capped weekly rollover tranches!).
+  static Future<Map<String, dynamic>?> fetchMyAiQuota() async {
+    final c = client;
+    if (c == null || !isSignedIn) return null;
+    try {
+      final res = await c.rpc('ai_get_my_quota').timeout(const Duration(seconds: 10));
+      if (res is Map) return Map<String, dynamic>.from(res);
+    } catch (_) {}
     return null;
   }
 
