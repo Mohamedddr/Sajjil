@@ -1,0 +1,692 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../core/supabase_config.dart';
+
+/// Complete live Supabase client wrapper for Sajjil (`ewnvyqsmrxtvszhogjtm`).
+/// Every method fails gracefully offline so local SQLite always keeps working!
+class SupabaseService {
+  static bool _ready = false;
+
+  static bool get isReady => _ready;
+  static SupabaseClient? get client => _ready ? Supabase.instance.client : null;
+  static User? get currentUser => client?.auth.currentUser;
+  static bool get isSignedIn => currentUser != null;
+
+  static Future<void> init() async {
+    if (_ready) return;
+    try {
+      await Supabase.initialize(
+        url: SajjilSupabaseConfig.url,
+        publishableKey: SajjilSupabaseConfig.publishableKey,
+      );
+      _ready = true;
+    } catch (e) {
+      debugPrint('Supabase init deferred (offline?): $e');
+    }
+  }
+
+  // ---- Auth ----
+  static Future<AuthResponse> signIn(String email, String password) async {
+    final c = client;
+    if (c == null) throw StateError('لا يوجد اتصال بالسيرفر حاليًا');
+    return c.auth.signInWithPassword(email: email.trim(), password: password);
+  }
+
+  static Future<AuthResponse> signUp({
+    required String email,
+    required String password,
+    required String fullName,
+    String academicId = '',
+    String role = 'student', // 'doctor' | 'assistant' | 'student'
+  }) async {
+    final c = client;
+    if (c == null) throw StateError('لا يوجد اتصال بالسيرفر حاليًا');
+    final safeRole = (role == 'doctor' || role == 'assistant') ? role : 'student';
+    final res = await c.auth.signUp(
+      email: email.trim().toLowerCase(),
+      password: password,
+      data: {
+        'full_name': fullName.trim(),
+        'role': safeRole,
+      },
+    );
+    if (res.user != null && res.session != null) {
+      await updateMyProfile(fullName: fullName, academicId: academicId);
+    }
+    return res;
+  }
+
+  /// Validates email format AND catches common typos (e.g. `gmal.com`, `yaho.com`)
+  /// so real contactable emails are collected without forcing a slow confirmation email!
+  static String? validateEmailWithTypoHint(String email, {bool ar = true}) {
+    final clean = email.trim().toLowerCase();
+    final re = RegExp(r'^[a-z0-9._%+\-]+@[a-z0-9.\-]+\.[a-z]{2,}$');
+    if (!re.hasMatch(clean)) {
+      return ar
+          ? 'اكتب بريد إلكتروني حقيقي وصحيح (مثال: name@gmail.com)'
+          : 'Enter a valid email address (e.g. name@gmail.com)';
+    }
+    final domain = clean.split('@').last;
+    const typos = {
+      'gmal.com': 'gmail.com',
+      'gmial.com': 'gmail.com',
+      'gnail.com': 'gmail.com',
+      'gamil.com': 'gmail.com',
+      'gmail.co': 'gmail.com',
+      'gmail.con': 'gmail.com',
+      'gmai.com': 'gmail.com',
+      'yaho.com': 'yahoo.com',
+      'yahooo.com': 'yahoo.com',
+      'yahoo.co': 'yahoo.com',
+      'hotmal.com': 'hotmail.com',
+      'hotmial.com': 'hotmail.com',
+      'outlok.com': 'outlook.com',
+      'outlook.co': 'outlook.com',
+      'icloud.con': 'icloud.com',
+    };
+    final fix = typos[domain];
+    if (fix != null) {
+      return ar ? 'تأكد من كتابة الإيميل — هل تقصد @$fix ؟' : 'Check email spelling — did you mean @$fix?';
+    }
+    return null;
+  }
+
+  static Future<void> resetPassword(String email) async {
+    final c = client;
+    if (c == null) throw StateError('لا يوجد اتصال بالسيرفر حاليًا');
+    await c.auth.resetPasswordForEmail(email.trim());
+  }
+
+  static Future<void> resendSignupCode(String email) async {
+    final c = client;
+    if (c == null) throw StateError('لا يوجد اتصال بالسيرفر حاليًا');
+    await c.auth.resend(type: OtpType.signup, email: email.trim());
+  }
+
+  static Future<AuthResponse> verifyEmailOtp({
+    required String email,
+    required String token,
+    required OtpType type,
+  }) async {
+    final c = client;
+    if (c == null) throw StateError('لا يوجد اتصال بالسيرفر حاليًا');
+    return c.auth.verifyOTP(
+      email: email.trim(),
+      token: token.trim(),
+      type: type,
+    );
+  }
+
+  static Future<UserResponse> updatePassword(String newPassword) async {
+    final c = client;
+    if (c == null) throw StateError('لا يوجد اتصال بالسيرفر حاليًا');
+    return c.auth.updateUser(UserAttributes(password: newPassword));
+  }
+
+  /// Translates raw Supabase Auth errors into clear, human Egyptian Arabic / English.
+  static String friendlyAuthError(Object e, {bool ar = true}) {
+    final raw = e.toString().toLowerCase();
+    if (raw.contains('over_email_send_rate_limit') || raw.contains('rate limit') || raw.contains('429')) {
+      return ar
+          ? 'وصلنا للحد الأقصى لإرسال الإيميلات مؤقتًا من السيرفر المجاني. استنى شوية وجرب تاني (أو ركّب SMTP خاص في Supabase عشان يبعت بسرعة وبلا حدود).'
+          : 'Email send rate limit reached temporarily. Please wait a bit and try again.';
+    }
+    if (raw.contains('email_not_confirmed') || raw.contains('email not confirmed')) {
+      return ar
+          ? 'الإيميل ده متسجّل فعلًا بس لسه ما اتأكدش. اضغط «عندي كود تأكيد» عشان تدخله وتفعّل حسابك.'
+          : 'This email is not confirmed yet. Tap "Enter confirmation code" to verify it.';
+    }
+    if (raw.contains('invalid login credentials') || raw.contains('invalid_credentials')) {
+      return ar
+          ? 'الإيميل أو كلمة المرور غير صحيحة. راجعهم أو اضغط «نسيت كلمة المرور؟».'
+          : 'Invalid email or password.';
+    }
+    if (raw.contains('user already registered') || raw.contains('user_already_exists') || raw.contains('already exists')) {
+      return ar
+          ? 'الإيميل ده متسجّل قبل كده. ادخل من تبويب «تسجيل دخول» أو اعمل استعادة كلمة المرور.'
+          : 'Email already registered. Try signing in instead.';
+    }
+    if (raw.contains('otp_expired') || raw.contains('token has expired') || raw.contains('invalid otp') || raw.contains('token is expired')) {
+      return ar
+          ? 'الكود غير صحيح أو انتهت صلاحيته. اطلب كود جديد وجرب تاني.'
+          : 'Code is invalid or expired. Request a new one.';
+    }
+    if (raw.contains('weak_password') || raw.contains('password should be at least')) {
+      return ar
+          ? 'كلمة المرور ضعيفة — اكتب 6 حروف أو أرقام على الأقل.'
+          : 'Password is too weak (minimum 6 characters).';
+    }
+    if (raw.contains('socketexception') || raw.contains('failed host lookup') || raw.contains('timeout') || raw.contains('لا يوجد اتصال')) {
+      return ar
+          ? 'مفيش اتصال بالإنترنت حاليًا — تأكد من النت أو كمّل أوفلاين.'
+          : 'No internet connection right now.';
+    }
+    if (raw.contains('same_password') || raw.contains('should be different from the old password')) {
+      return ar
+          ? 'كلمة المرور الجديدة لازم تكون مختلفة عن القديمة.'
+          : 'New password must differ from the old password.';
+    }
+    return ar ? 'حصل خطأ غير متوقع، حاول تاني بعد شوية.' : e.toString();
+  }
+
+  static Future<void> signOut() async {
+    await client?.auth.signOut();
+  }
+
+  static Future<void> deleteMyAccount() async {
+    final c = client;
+    if (c == null) return;
+    await c.rpc('delete_my_account');
+    await c.auth.signOut();
+  }
+
+  // ---- User Profile ----
+  static Future<Map<String, dynamic>?> fetchMyProfile() async {
+    final c = client;
+    final u = currentUser;
+    if (c == null || u == null) return null;
+    try {
+      return await c.from('profiles').select().eq('id', u.id).maybeSingle().timeout(const Duration(seconds: 10));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<bool> updateMyProfile({
+    String? fullName,
+    String? academicId,
+    String? bio,
+    String? phone,
+    String? deviceTag,
+  }) async {
+    final c = client;
+    final u = currentUser;
+    if (c == null || u == null) return false;
+    final data = <String, dynamic>{};
+    if (fullName != null) data['full_name'] = fullName.trim();
+    if (academicId != null) data['academic_id'] = academicId.trim();
+    if (bio != null) data['bio'] = bio.trim();
+    if (phone != null) data['phone'] = phone.trim();
+    if (deviceTag != null) data['device_tag'] = deviceTag.trim();
+    if (data.isEmpty) return true;
+    try {
+      await c.from('profiles').update(data).eq('id', u.id).timeout(const Duration(seconds: 10));
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  // ---- Professor Cloud Sync: Subjects, Share Codes, Adjustments, Surveys, Excuses ----
+  /// Mirrors a local subject into `public.subjects` using the exact same UUID
+  /// and returns its real `share_code` so students can scan QR & receive Bonus/Surveys/Excuses!
+  static Future<String?> ensureSubjectSynced({
+    required String subjectId,
+    required String name,
+    required String code,
+  }) async {
+    final c = client;
+    final u = currentUser;
+    if (c == null || u == null) return null;
+    try {
+      await c.from('subjects').upsert({
+        'id': subjectId,
+        'owner': u.id,
+        'name': name.trim(),
+        'code': code.trim().toUpperCase(),
+        'deleted': false,
+        'updated_at': DateTime.now().toUtc().toIso8601String(),
+      }, onConflict: 'id').timeout(const Duration(seconds: 12));
+      final row = await c.from('subjects').select('share_code').eq('id', subjectId).maybeSingle();
+      return row?['share_code'] as String?;
+    } catch (e) {
+      debugPrint('ensureSubjectSynced error: $e');
+      return null;
+    }
+  }
+
+  static Future<bool> pushEnrollment({
+    required String subjectId,
+    required String studentId,
+    required String name,
+  }) async {
+    final c = client;
+    if (c == null || !isSignedIn) return false;
+    try {
+      await c.from('enrollments').upsert({
+        'subject_id': subjectId,
+        'student_id': studentId.trim(),
+        'name': name.trim(),
+        'deleted': false,
+        'updated_at': DateTime.now().toUtc().toIso8601String(),
+      }, onConflict: 'subject_id,student_id').timeout(const Duration(seconds: 12));
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Bulk-pushes an imported Excel roster in chunks so students automatically see
+  /// the subject by their University ID!
+  static Future<int> pushEnrollmentsBulk({
+    required String subjectId,
+    required String subjectName,
+    required String subjectCode,
+    required List<Map<String, String>> students,
+  }) async {
+    final c = client;
+    if (c == null || !isSignedIn || students.isEmpty) return 0;
+    try {
+      await ensureSubjectSynced(subjectId: subjectId, name: subjectName, code: subjectCode);
+      final nowIso = DateTime.now().toUtc().toIso8601String();
+      int pushed = 0;
+      for (var i = 0; i < students.length; i += 200) {
+        final chunk = students.sublist(i, (i + 200).clamp(0, students.length));
+        final payload = chunk
+            .map((s) => {
+                  'subject_id': subjectId,
+                  'student_id': (s['id'] ?? '').trim(),
+                  'name': (s['name'] ?? '').trim(),
+                  'deleted': false,
+                  'updated_at': nowIso,
+                })
+            .where((r) => '${r['student_id']}'.length >= 4)
+            .toList();
+        if (payload.isEmpty) continue;
+        await c
+            .from('enrollments')
+            .upsert(payload, onConflict: 'subject_id,student_id')
+            .timeout(const Duration(seconds: 25));
+        pushed += payload.length;
+      }
+      return pushed;
+    } catch (e) {
+      debugPrint('pushEnrollmentsBulk deferred: $e');
+      return 0;
+    }
+  }
+
+  /// Anonymous student RPC: fetches every subject where the professor enrolled [studentId].
+  static Future<List<Map<String, dynamic>>> fetchStudentEnrolledSubjects(String studentId) async {
+    final c = client;
+    if (c == null) return [];
+    final clean = studentId.replaceAll(RegExp(r'\D'), '');
+    if (clean.length < 4) return [];
+    try {
+      final res = await c.rpc('student_my_subjects', params: {
+        'p_student_id': clean,
+      }).timeout(const Duration(seconds: 12));
+      if (res is List) {
+        return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      }
+    } catch (e) {
+      debugPrint('fetchStudentEnrolledSubjects error: $e');
+    }
+    return [];
+  }
+
+  static Future<bool> pushAdjustment({
+    required String id,
+    required String subjectId,
+    required String subjectName,
+    required String subjectCode,
+    required String studentId,
+    required num points,
+    required String reason,
+  }) async {
+    final c = client;
+    final u = currentUser;
+    if (c == null || u == null) return false;
+    try {
+      await ensureSubjectSynced(subjectId: subjectId, name: subjectName, code: subjectCode);
+      await c.from('adjustments').upsert({
+        'id': id,
+        'subject_id': subjectId,
+        'student_id': studentId.trim(),
+        'created_by': u.id,
+        'points': points,
+        'reason': reason.trim(),
+        'status': 'active',
+        'deleted': false,
+        'updated_at': DateTime.now().toUtc().toIso8601String(),
+      }, onConflict: 'id').timeout(const Duration(seconds: 12));
+      return true;
+    } catch (e) {
+      debugPrint('pushAdjustment error: $e');
+      return false;
+    }
+  }
+
+  static Future<bool> deleteAdjustmentRemote(String id) async {
+    final c = client;
+    if (c == null || !isSignedIn) return false;
+    try {
+      await c.from('adjustments').update({
+        'deleted': true,
+        'updated_at': DateTime.now().toUtc().toIso8601String(),
+      }).eq('id', id);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<List<Map<String, dynamic>>> fetchProfSurveys(String subjectId) async {
+    final c = client;
+    if (c == null || !isSignedIn) return [];
+    try {
+      final rows = await c
+          .from('surveys')
+          .select('id,title,questions,active,created_at')
+          .eq('subject_id', subjectId)
+          .order('created_at', ascending: false)
+          .timeout(const Duration(seconds: 12));
+      return (rows as List).map((e) => Map<String, dynamic>.from(e as Map)).toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  static Future<bool> createSurveyRemote({
+    required String subjectId,
+    required String subjectName,
+    required String subjectCode,
+    required String title,
+    required List<String> options,
+  }) async {
+    final c = client;
+    final u = currentUser;
+    if (c == null || u == null) return false;
+    try {
+      await ensureSubjectSynced(subjectId: subjectId, name: subjectName, code: subjectCode);
+      await c.from('surveys').insert({
+        'subject_id': subjectId,
+        'owner': u.id,
+        'title': title.trim(),
+        'questions': [
+          {'q': title.trim(), 'options': options},
+        ],
+        'active': true,
+      }).timeout(const Duration(seconds: 12));
+      return true;
+    } catch (e) {
+      debugPrint('createSurveyRemote error: $e');
+      return false;
+    }
+  }
+
+  static Future<void> toggleSurveyActive(String surveyId, bool active) async {
+    final c = client;
+    if (c == null || !isSignedIn) return;
+    try {
+      await c.from('surveys').update({'active': active}).eq('id', surveyId);
+    } catch (_) {}
+  }
+
+  static Future<Map<String, int>> fetchSurveyResults(String surveyId) async {
+    final c = client;
+    if (c == null || !isSignedIn) return {};
+    try {
+      final rows = await c.from('survey_responses').select('answers').eq('survey_id', surveyId);
+      final counts = <String, int>{};
+      for (final r in (rows as List)) {
+        final ans = (r as Map)['answers'];
+        if (ans is Map && ans['choice'] != null) {
+          final key = '${ans['choice']}';
+          counts[key] = (counts[key] ?? 0) + 1;
+        }
+      }
+      return counts;
+    } catch (_) {
+      return {};
+    }
+  }
+
+  static Future<int> fetchPendingExcusesCount() async {
+    final c = client;
+    if (c == null || !isSignedIn) return 0;
+    try {
+      final res = await c.from('excuses').select('id').eq('status', 'pending').timeout(const Duration(seconds: 8));
+      return (res as List).length;
+    } catch (_) {
+      return 0;
+    }
+  }
+
+  // ---- Anonymous Student RPCs (ZERO Auth MAU burn!) ----
+  static Future<Map<String, dynamic>?> submitProofAnywhere({
+    required String lectureCode,
+    required String studentId,
+    required String studentName,
+    required int slot,
+    required String token,
+    required int hop,
+    required String deviceTag,
+  }) async {
+    final c = client;
+    if (c == null) return null;
+    try {
+      final res = await c.rpc('submit_proof_anywhere', params: {
+        'p_lecture_code': lectureCode,
+        'p_student_id': studentId,
+        'p_student_name': studentName,
+        'p_slot': slot,
+        'p_token': token,
+        'p_hop': hop,
+        'p_device_tag': deviceTag,
+      }).timeout(const Duration(seconds: 15));
+      if (res is Map) return Map<String, dynamic>.from(res);
+    } catch (_) {}
+    return null;
+  }
+
+  static Future<Map<String, dynamic>?> joinSubjectByShareCode({
+    required String shareCode,
+    required String studentId,
+    required String studentName,
+  }) async {
+    final c = client;
+    if (c == null) return null;
+    try {
+      final res = await c.rpc('student_join_share', params: {
+        'p_share_code': shareCode.trim(),
+        'p_student_id': studentId.trim(),
+        'p_name': studentName.trim(),
+      }).timeout(const Duration(seconds: 15));
+      if (res is Map) return Map<String, dynamic>.from(res);
+    } catch (_) {}
+    return null;
+  }
+
+  static Future<List<Map<String, dynamic>>> fetchStudentAdjustments({
+    required String shareCode,
+    required String studentId,
+  }) async {
+    final c = client;
+    if (c == null) return [];
+    try {
+      final res = await c.rpc('student_my_adjustments', params: {
+        'p_share_code': shareCode,
+        'p_student_id': studentId,
+      }).timeout(const Duration(seconds: 15));
+      if (res is List) {
+        return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      }
+    } catch (_) {}
+    return [];
+  }
+
+  static Future<bool> submitStudentExcuse({
+    required String shareCode,
+    required String studentId,
+    required String studentName,
+    required String excuseType,
+    required String details,
+  }) async {
+    final c = client;
+    if (c == null) return false;
+    try {
+      final res = await c.rpc('student_submit_excuse', params: {
+        'p_share_code': shareCode,
+        'p_student_id': studentId,
+        'p_student_name': studentName,
+        'p_excuse_type': excuseType,
+        'p_details': details,
+      }).timeout(const Duration(seconds: 15));
+      return res is Map && res['ok'] == true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<List<Map<String, dynamic>>> fetchStudentSurveys({
+    required List<String> shareCodes,
+    required String studentId,
+  }) async {
+    final c = client;
+    if (c == null || shareCodes.isEmpty) return [];
+    try {
+      final res = await c.rpc('student_list_surveys', params: {
+        'p_share_codes': shareCodes,
+        'p_student_id': studentId,
+      }).timeout(const Duration(seconds: 15));
+      if (res is List) {
+        return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      }
+    } catch (_) {}
+    return [];
+  }
+
+  static Future<bool> answerSurvey({
+    required String surveyId,
+    required String studentId,
+    required Map<String, dynamic> answers,
+  }) async {
+    final c = client;
+    if (c == null) return false;
+    try {
+      final res = await c.rpc('student_answer_survey', params: {
+        'p_survey_id': surveyId,
+        'p_student_id': studentId,
+        'p_answers': answers,
+      }).timeout(const Duration(seconds: 15));
+      return res is Map && res['ok'] == true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<Map<String, dynamic>?> syncOfflineSession({
+    required String remoteSubjectId,
+    required String code,
+    required String secret,
+    required DateTime startedAt,
+    DateTime? endedAt,
+    required int maxHops,
+    required int windowHours,
+  }) async {
+    final c = client;
+    if (c == null || !isSignedIn) return null;
+    try {
+      final res = await c.rpc('sync_offline_session', params: {
+        'p_subject_id': remoteSubjectId,
+        'p_code': code,
+        'p_secret': secret,
+        'p_started_at': startedAt.toUtc().toIso8601String(),
+        'p_ended_at': endedAt?.toUtc().toIso8601String(),
+        'p_max_hops': maxHops,
+        'p_proof_window_hours': windowHours,
+      }).timeout(const Duration(seconds: 25));
+      if (res is Map) return Map<String, dynamic>.from(res);
+    } catch (_) {}
+    return null;
+  }
+
+  /// Idempotent live/offline session upsert + retroactive matching of waiting proofs!
+  static Future<Map<String, dynamic>?> upsertLiveSession({
+    required String sessionId,
+    required String subjectId,
+    required String subjectName,
+    required String subjectCode,
+    required String code,
+    required String secret,
+    required DateTime startedAt,
+    DateTime? endedAt,
+    required int maxHops,
+    required int windowHours,
+    required bool liveActive,
+  }) async {
+    final c = client;
+    if (c == null || !isSignedIn) return null;
+    try {
+      await ensureSubjectSynced(subjectId: subjectId, name: subjectName, code: subjectCode);
+      final res = await c.rpc('upsert_live_session', params: {
+        'p_session_id': sessionId,
+        'p_subject_id': subjectId,
+        'p_code': code,
+        'p_secret': secret,
+        'p_started_at': startedAt.toUtc().toIso8601String(),
+        'p_ended_at': endedAt?.toUtc().toIso8601String(),
+        'p_max_hops': maxHops,
+        'p_proof_window_hours': windowHours,
+        'p_live_active': liveActive,
+      }).timeout(const Duration(seconds: 15));
+      if (res is Map) return Map<String, dynamic>.from(res);
+    } catch (e) {
+      debugPrint('upsertLiveSession deferred: $e');
+    }
+    return null;
+  }
+
+  /// Real-time doctor pull of every verified student proof for [sessionId].
+  static Future<List<Map<String, dynamic>>?> pullLiveProofs(String sessionId) async {
+    final c = client;
+    if (c == null || !isSignedIn) return null;
+    try {
+      final res = await c.rpc('pull_live_proofs', params: {
+        'p_session_id': sessionId,
+      }).timeout(const Duration(seconds: 10));
+      if (res is List) {
+        return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      }
+      return [];
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Returns count of student proofs parked in `pending_offline_proofs` waiting for this doctor.
+  static Future<int> fetchDoctorWaitingProofsCount() async {
+    final c = client;
+    if (c == null || !isSignedIn) return 0;
+    try {
+      final res = await c.rpc('doctor_waiting_proofs_summary').timeout(const Duration(seconds: 8));
+      if (res is List) {
+        int sum = 0;
+        for (final row in res) {
+          if (row is Map) {
+            sum += ((row['waiting'] ?? row['count'] ?? row['waiting_count'] ?? 0) as num).toInt();
+          }
+        }
+        return sum;
+      }
+      if (res is Map) {
+        return ((res['total'] ?? res['waiting'] ?? 0) as num).toInt();
+      }
+    } catch (_) {}
+    return 0;
+  }
+
+  static Future<Map<String, dynamic>?> fetchAppConfig() async {
+    final c = client;
+    if (c == null) return null;
+    try {
+      final res = await c.rpc('get_app_config').timeout(const Duration(seconds: 10));
+      if (res is Map) return Map<String, dynamic>.from(res);
+    } catch (_) {}
+    return null;
+  }
+}

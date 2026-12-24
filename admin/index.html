@@ -1,0 +1,728 @@
+<!doctype html>
+<html lang="ar" dir="rtl" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sajjil OS — مركز القيادة والإدارة</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='18' fill='%2310b981'/%3E%3Ctext x='50%25' y='56%25' dominant-baseline='middle' text-anchor='middle' font-family='Segoe UI,sans-serif' font-size='36' font-weight='900' fill='%2304120c'%3E%D8%B3%3C/text%3E%3C/svg%3E">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+:root{
+  --bg:#f4f6fa;--surface:#ffffff;--surface2:#f8fafc;--border:#e5e9f0;
+  --ink:#0b1220;--muted:#64748b;--subtle:#94a3b8;
+  --brand:#10b981;--brand-soft:rgba(16,185,129,.12);--brand-dark:#059669;
+  --sky:#38bdf8;--amber:#f59e0b;--rose:#f43f5e;--violet:#8b5cf6;
+  --sidebar:#0a1220;--sidebar-ink:#cbd5e1;
+  --radius:16px;--shadow:0 1px 2px rgba(15,23,42,.04),0 8px 24px rgba(15,23,42,.05);
+}
+[data-theme="dark"]{
+  --bg:#050911;--surface:#0b1220;--surface2:#0f192b;--border:#1a273e;
+  --ink:#f1f5f9;--muted:#94a3b8;--subtle:#64748b;
+  --sidebar:#04070d;--shadow:none;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;font-family:"Inter","Segoe UI",system-ui,Tahoma,sans-serif;background:var(--bg);color:var(--ink);font-size:14px;line-height:1.5}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+
+/* Auth Gate */
+.auth-wrap{min-height:100vh;display:grid;place-items:center;padding:24px;
+  background:radial-gradient(900px 500px at 80% 10%,rgba(16,185,129,.14),transparent 60%),
+             radial-gradient(700px 450px at 10% 90%,rgba(56,189,248,.11),transparent 55%),var(--bg)}
+.auth-card{width:100%;max-width:410px;background:var(--surface);border:1px solid var(--border);border-radius:22px;padding:30px;box-shadow:var(--shadow)}
+.auth-brand{display:flex;align-items:center;gap:12px;margin-bottom:20px}
+.mark{width:42px;height:42px;border-radius:13px;background:linear-gradient(135deg,#10b981,#059669);display:grid;place-items:center;color:#04120c;font-weight:900;font-size:20px;box-shadow:0 8px 24px rgba(16,185,129,.35)}
+.field{display:flex;flex-direction:column;gap:5px;margin-bottom:12px}
+.field label{font-size:12px;font-weight:600;color:var(--muted)}
+.inp{width:100%;padding:10px 13px;border-radius:11px;border:1px solid var(--border);background:var(--surface2);outline:none;transition:.15s}
+.inp:focus{border-color:var(--brand);box-shadow:0 0 0 3px var(--brand-soft)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:9px 15px;border-radius:11px;border:1px solid transparent;font-weight:700;font-size:13px;transition:.15s}
+.btn-pri{background:linear-gradient(135deg,var(--brand),var(--brand-dark));color:#04160f}
+.btn-pri:hover{filter:brightness(1.07)}
+.btn-ghost{background:transparent;border-color:var(--border);color:var(--ink)}
+.btn-ghost:hover{background:var(--surface2)}
+.btn-danger{background:rgba(244,63,94,.14);color:var(--rose);border-color:rgba(244,63,94,.3)}
+.btn-danger:hover{background:var(--rose);color:#fff}
+
+/* Shell Layout */
+.shell{display:grid;grid-template-columns:248px 1fr;min-height:100vh}
+.sidebar{background:var(--sidebar);color:var(--sidebar-ink);border-left:1px solid var(--border);padding:18px 12px;display:flex;flex-direction:column;position:sticky;top:0;height:100vh;overflow-y:auto}
+.sb-head{display:flex;align-items:center;gap:10px;padding:6px 10px 20px}
+.sb-title b{display:block;color:#fff;font-size:15.5px;letter-spacing:-.2px}
+.sb-title span{font-size:11px;color:#64748b}
+.sb-sec{font-size:10.5px;font-weight:700;color:#475569;padding:14px 12px 6px;letter-spacing:.4px}
+.nav-btn{width:100%;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 12px;border-radius:11px;border:0;background:transparent;color:#94a3b8;font-weight:600;font-size:13.2px;margin-bottom:2px;transition:.15s}
+.nav-btn:hover{background:rgba(255,255,255,.05);color:#e2e8f0}
+.nav-btn.on{background:var(--brand-soft);color:var(--brand);box-shadow:inset 0 0 0 1px rgba(16,185,129,.25)}
+.nav-l{display:flex;align-items:center;gap:10px}
+.sb-badge{font-size:11px;padding:1px 7px;border-radius:99px;background:rgba(244,63,94,.2);color:var(--rose);font-weight:800}
+.sb-foot{margin-top:auto;padding:12px;border-top:1px solid rgba(255,255,255,.06);display:flex;align-items:center;gap:10px}
+.avatar{width:34px;height:34px;border-radius:10px;background:linear-gradient(135deg,#1e3a5f,#0f2544);color:#38bdf8;display:grid;place-items:center;font-weight:800;font-size:13px;flex:none}
+.sb-foot b{display:block;color:#fff;font-size:12.5px}
+.sb-foot small{color:#64748b;font-size:11px}
+
+/* Topbar + Main */
+.main-col{display:flex;flex-direction:column;min-width:0}
+.topbar{position:sticky;top:0;z-index:15;height:62px;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 22px;background:color-mix(in srgb,var(--bg) 85%,transparent);backdrop-filter:blur(12px);border-bottom:1px solid var(--border)}
+.search-box{position:relative;flex:1;max-width:380px}
+.search-box input{padding-right:36px}
+.search-box::before{content:"⌕";position:absolute;right:12px;top:50%;transform:translateY(-50%);color:var(--subtle);font-size:17px}
+.tb-actions{display:flex;align-items:center;gap:8px}
+.live-pill{display:inline-flex;align-items:center;gap:7px;padding:5px 11px;border-radius:99px;font-size:11.5px;font-weight:700;background:var(--brand-soft);color:var(--brand);border:1px solid rgba(16,185,129,.25)}
+.pulse{width:7px;height:7px;border-radius:50%;background:var(--brand);animation:pulse 1.8s infinite}
+@keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.4;transform:scale(1.4)}}
+
+.content{padding:22px;max-width:1380px;width:100%;margin:0 auto}
+.page-head{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin-bottom:18px;flex-wrap:wrap}
+.page-head h1{margin:0;font-size:22px;font-weight:800;letter-spacing:-.3px}
+.page-head p{margin:3px 0 0;color:var(--muted);font-size:13px}
+
+/* Bento Grid */
+.bento-4{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:14px}
+.bento-2{display:grid;grid-template-columns:1.45fr 1fr;gap:14px;margin-bottom:14px}
+.bento-3{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-bottom:14px}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:18px;box-shadow:var(--shadow)}
+.kpi{position:relative;overflow:hidden}
+.kpi-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+.kpi-ico{width:38px;height:38px;border-radius:11px;display:grid;place-items:center;font-size:18px}
+.kpi b{display:block;font-size:27px;font-weight:800;letter-spacing:-.6px;font-variant-numeric:tabular-nums}
+.kpi span{color:var(--muted);font-size:12.5px}
+.kpi-bar{position:absolute;bottom:0;right:0;left:0;height:3px}
+
+.sec-h{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px;flex-wrap:wrap}
+.sec-h h2{margin:0;font-size:15px;font-weight:800}
+
+/* 3-Scenario Flow Strip */
+.scenario-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.sc-box{padding:14px;border-radius:13px;border:1px solid var(--border);background:var(--surface2)}
+.sc-box b{display:block;font-size:22px;margin:4px 0 2px;font-variant-numeric:tabular-nums}
+.sc-box small{color:var(--muted);font-size:11.8px}
+
+/* Tables */
+.tw{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:13.2px}
+th{text-align:start;color:var(--muted);font-size:11.5px;font-weight:700;padding:10px 12px;border-bottom:1px solid var(--border);white-space:nowrap}
+td{padding:11px 12px;border-bottom:1px solid var(--border);vertical-align:middle}
+tr:last-child td{border-bottom:0}
+tbody tr:hover td{background:var(--surface2)}
+.user-cell{display:flex;align-items:center;gap:10px}
+.chip{display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:99px;font-size:11.5px;font-weight:700}
+.c-em{background:rgba(16,185,129,.14);color:#10b981}
+.c-sky{background:rgba(56,189,248,.14);color:#38bdf8}
+.c-am{background:rgba(245,158,11,.15);color:#f59e0b}
+.c-ro{background:rgba(244,63,94,.14);color:#f43f5e}
+.c-vi{background:rgba(139,92,246,.14);color:#8b5cf6}
+.c-mu{background:rgba(148,163,184,.14);color:#94a3b8}
+
+/* Progress bar */
+.prog{height:8px;border-radius:99px;background:var(--surface2);border:1px solid var(--border);overflow:hidden}
+.prog>i{display:block;height:100%;background:linear-gradient(90deg,var(--brand),var(--sky));border-radius:99px}
+
+/* Slide-over Drawer */
+.drawer-bg{position:fixed;inset:0;background:rgba(4,7,13,.65);backdrop-filter:blur(4px);display:none;justify-content:flex-end;z-index:50}
+.drawer-bg.on{display:flex}
+.drawer{width:100%;max-width:440px;background:var(--surface);border-right:1px solid var(--border);height:100%;overflow-y:auto;padding:24px;display:flex;flex-direction:column;gap:14px;animation:slide .2s ease}
+@keyframes slide{from{transform:translateX(-30px);opacity:0}to{transform:none;opacity:1}}
+
+/* Split Support Desk */
+.sup-split{display:grid;grid-template-columns:340px 1fr;gap:14px;min-height:520px}
+.ticket-item{padding:12px;border-radius:12px;border:1px solid var(--border);margin-bottom:8px;cursor:pointer;transition:.12s}
+.ticket-item:hover,.ticket-item.on{background:var(--brand-soft);border-color:rgba(16,185,129,.4)}
+.bubble{padding:10px 14px;border-radius:13px;max-width:80%;margin-bottom:8px}
+.b-user{background:var(--surface2);border:1px solid var(--border);margin-inline-end:auto}
+.b-staff{background:var(--brand-soft);border:1px solid rgba(16,185,129,.35);margin-inline-start:auto}
+
+/* Filter Chips */
+.filter-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.fchip{padding:6px 13px;border-radius:99px;border:1px solid var(--border);background:var(--surface);color:var(--muted);font-weight:700;font-size:12px;transition:.15s}
+.fchip:hover{color:var(--ink);border-color:var(--brand)}
+.fchip.on{background:var(--brand-soft);color:var(--brand);border-color:rgba(16,185,129,.45)}
+.kpi.clickable{cursor:pointer;transition:.15s}
+.kpi.clickable:hover{transform:translateY(-2px);border-color:rgba(16,185,129,.4)}
+
+/* Toast */
+.toast{position:fixed;bottom:22px;left:22px;background:#0f192b;color:#fff;border:1px solid var(--brand);padding:11px 18px;border-radius:12px;font-weight:700;font-size:13px;box-shadow:0 12px 30px rgba(0,0,0,.4);opacity:0;transform:translateY(12px);pointer-events:none;transition:.2s;z-index:99}
+.toast.err{border-color:var(--rose);background:#260d16}
+.toast.on{opacity:1;transform:none}
+
+.toggle-row{display:flex;align-items:center;justify-content:space-between;padding:11px 13px;border-radius:12px;border:1px solid var(--border);background:var(--surface2);margin-bottom:8px}
+.switch{width:40px;height:22px;accent-color:var(--brand);cursor:pointer}
+.err{color:var(--rose);font-size:12.5px}
+.empty{text-align:center;color:var(--muted);padding:28px}
+
+@media(max-width:1080px){
+  .bento-4{grid-template-columns:repeat(2,1fr)}
+  .bento-2,.bento-3,.scenario-grid,.sup-split{grid-template-columns:1fr}
+}
+@media(max-width:780px){
+  .shell{grid-template-columns:1fr}
+  .sidebar{position:static;height:auto;border-left:0;border-bottom:1px solid var(--border);flex-direction:row;flex-wrap:wrap;gap:6px;padding:10px}
+  .sb-head,.sb-sec,.sb-foot{width:100%}
+  .sb-sec{display:none}
+  .nav-btn{width:auto;padding:7px 11px;font-size:12px}
+  .topbar{flex-wrap:wrap;height:auto;padding:10px 14px}
+  .search-box{max-width:none;width:100%}
+}
+</style>
+</head>
+<body>
+
+<!-- AUTH -->
+<div id="authScreen" class="auth-wrap">
+  <div class="auth-card">
+    <div class="auth-brand">
+      <div class="mark">س</div>
+      <div>
+        <b style="font-size:19px">Sajjil Control Center</b>
+        <div style="font-size:12px;color:var(--muted)">مركز قيادة منصة سجّل المستقلة</div>
+      </div>
+    </div>
+    <div class="field"><label>البريد الإلكتروني</label><input id="em" class="inp" type="email" dir="ltr" placeholder="admin@sajjil.app" onkeydown="if(event.key==='Enter')$('pw').focus()"></div>
+    <div class="field"><label>كلمة المرور</label><input id="pw" class="inp" type="password" dir="ltr" placeholder="••••••••" onkeydown="if(event.key==='Enter')login()"></div>
+    <button class="btn btn-pri" style="width:100%;padding:12px;margin-top:6px" onclick="login()">دخول لوحة القيادة ←</button>
+    <p id="lerr" class="err" style="margin:10px 0 0;text-align:center"></p>
+  </div>
+</div>
+
+<!-- APP SHELL -->
+<div id="shell" class="shell" hidden>
+  <aside class="sidebar">
+    <div class="sb-head">
+      <div class="mark" style="width:36px;height:36px;font-size:17px">س</div>
+      <div class="sb-title"><b>Sajjil OS</b><span>ewnvyqsmrxtvszhogjtm</span></div>
+    </div>
+
+    <div class="sb-sec">القيادة</div>
+    <button class="nav-btn on" data-v="overview"><span class="nav-l">📊 نظرة عامة</span></button>
+    <button class="nav-btn" data-v="users"><span class="nav-l">👥 المستخدمين والدكاترة</span><span class="sb-badge" id="bdgUsers" style="display:none"></span></button>
+    <button class="nav-btn" data-v="excuses"><span class="nav-l">📩 الأعذار الـ 10</span><span class="sb-badge" id="bdgExc" style="display:none"></span></button>
+
+    <div class="sb-sec">العمليات</div>
+    <button class="nav-btn" data-v="finance"><span class="nav-l">💳 المالية والعمولات</span></button>
+    <button class="nav-btn" data-v="control"><span class="nav-l">🎛️ التحكم والإعلانات</span></button>
+    <button class="nav-btn" data-v="support"><span class="nav-l">💬 مكتب الدعم</span><span class="sb-badge" id="bdgSup" style="display:none"></span></button>
+
+    <div class="sb-sec">النظام</div>
+    <button class="nav-btn" data-v="team"><span class="nav-l">🛡️ الفريق والسجل</span></button>
+    <button class="nav-btn" data-v="storage"><span class="nav-l">🗄️ التخزين والصحة</span></button>
+
+    <div class="sb-foot">
+      <div class="avatar" id="admAv">A</div>
+      <div style="min-width:0;flex:1"><b id="admMail">Admin</b><small>Super Admin • Supabase</small></div>
+      <button class="btn btn-ghost" style="padding:6px 8px" title="خروج" onclick="logout()">⏻</button>
+    </div>
+  </aside>
+
+  <div class="main-col">
+    <header class="topbar">
+      <div class="search-box">
+        <input id="globalQ" class="inp" placeholder="ابحث عن دكتور، إيميل، مسوّق، أو تذكرة..." oninput="onSearch()">
+      </div>
+      <div class="tb-actions">
+        <button class="live-pill" id="liveToggle" style="cursor:pointer" onclick="toggleAutoRefresh()" title="اضغط لإيقاف/تشغيل التحديث التلقائي"><span class="pulse" id="liveDot"></span> <span id="liveTxt">لايف</span></button>
+        <span id="lastUpd" style="font-size:11px;color:var(--muted);white-space:nowrap"></span>
+        <button class="btn btn-ghost" onclick="toggleTheme()" title="تبديل المظهر">◐</button>
+        <button class="btn btn-ghost" onclick="loadAll()">↻ تحديث</button>
+        <button class="btn btn-pri" onclick="exportExcel()">⬇ Excel</button>
+      </div>
+    </header>
+
+    <div class="content">
+      <!-- 1. OVERVIEW -->
+      <section id="v_overview">
+        <div class="page-head">
+          <div><h1>نظرة عامة تنفيذية</h1><p>مؤشرات الحضور، بث BR، الأوفلاين من الطرفين، وصحة السيرفر في مكان واحد.</p></div>
+        </div>
+        <div class="bento-4" id="kpiTop"></div>
+
+        <div class="card" style="margin-bottom:14px">
+          <div class="sec-h"><h2>مراقبة الـ 3 حالات في البث المباشر (Signal v2)</h2><span class="chip c-em">تحديث تلقائي</span></div>
+          <div class="scenario-grid" id="scGrid"></div>
+        </div>
+
+        <div class="bento-2">
+          <div class="card">
+            <div class="sec-h"><h2>توزيع إثباتات الحضور</h2><span class="chip c-sky">Live Metrics</span></div>
+            <div style="height:240px;position:relative"><canvas id="proofChart"></canvas></div>
+          </div>
+          <div class="card">
+            <div class="sec-h"><h2>سعة قاعدة البيانات (Supabase)</h2><span class="chip c-am" id="dbPlanTag">Free 500 MB</span></div>
+            <div style="margin:14px 0">
+              <div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:6px">
+                <b id="dbUsedTxt">0 MB</b><span style="color:var(--muted)" id="dbPctTxt">0%</span>
+              </div>
+              <div class="prog"><i id="dbProg" style="width:2%"></i></div>
+            </div>
+            <div id="miniHealth" style="display:grid;gap:8px;margin-top:16px"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. USERS DIRECTORY + SLIDE-OVER DRAWER -->
+      <section id="v_users" hidden>
+        <div class="page-head">
+          <div><h1>المستخدمين والدكاترة <span class="chip c-sky" id="userCountChip">0</span></h1><p>اضغط على «إدارة» بجانب أي مستخدم لتعديل الدور، الخطة، القفل، الاستثناءات، أو الملاحظات الداخلية.</p></div>
+        </div>
+        <div class="filter-bar" id="userFilters">
+          <button class="fchip on" data-f="all" onclick="setUserFilter('all')">الكل</button>
+          <button class="fchip" data-f="doctor" onclick="setUserFilter('doctor')">دكاترة</button>
+          <button class="fchip" data-f="assistant" onclick="setUserFilter('assistant')">معيدين</button>
+          <button class="fchip" data-f="student" onclick="setUserFilter('student')">طلاب</button>
+          <button class="fchip" data-f="pro" onclick="setUserFilter('pro')">Pro</button>
+          <button class="fchip" data-f="locked" onclick="setUserFilter('locked')">مقفولين</button>
+        </div>
+        <div class="card" style="padding:0;overflow:hidden">
+          <div class="tw">
+            <table>
+              <thead><tr><th>المستخدم</th><th>الدور</th><th>الخطة</th><th>الحالة</th><th>النشاط</th><th>المدفوع</th><th></th></tr></thead>
+              <tbody id="usersBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. EXCUSES -->
+      <section id="v_excuses" hidden>
+        <div class="page-head"><div><h1>تحليل الأعذار (الـ 10 أنواع الرسمية)</h1><p>ملخص فوري لكل حالات الأعذار المرفوعة من تطبيق الطالب.</p></div></div>
+        <div class="card" style="padding:0;overflow:hidden">
+          <div class="tw"><table><thead><tr><th>النوع</th><th>الإجمالي</th><th>معلّق</th><th>مقبول</th><th>مرفوض</th></tr></thead><tbody id="excBody"></tbody></table></div>
+        </div>
+      </section>
+
+      <!-- 4. FINANCE -->
+      <section id="v_finance" hidden>
+        <div class="page-head"><div><h1>المالية والاشتراكات والعمولات</h1><p>سجّل دفعات فودافون كاش وإنستاباي وتابع الإيراد الشهري وعمولات المسوّقين.</p></div></div>
+        <div class="card" style="margin-bottom:14px">
+          <div class="sec-h"><h2>تسجيل دفعة جديدة</h2></div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;align-items:end">
+            <div class="field" style="margin:0"><label>المستخدم</label><select id="payUser" class="inp"></select></div>
+            <div class="field" style="margin:0"><label>المبلغ (ج.م)</label><input id="payAmt" type="number" class="inp" placeholder="500"></div>
+            <div class="field" style="margin:0"><label>الطريقة</label><select id="payMethod" class="inp"><option value="vodafone_cash">Vodafone Cash</option><option value="instapay">InstaPay</option><option value="bank">تحويل بنكي</option></select></div>
+            <div class="field" style="margin:0"><label>ملاحظة</label><input id="payNote" class="inp" placeholder="اشتراك ترم كامل"></div>
+            <button class="btn btn-pri" style="height:40px" onclick="addPayment()">حفظ الدفعة</button>
+          </div>
+        </div>
+        <div class="bento-2" style="margin-bottom:14px">
+          <div class="card"><div class="sec-h"><h2>الإيرادات الشهرية</h2></div><div style="height:220px"><canvas id="revChart"></canvas></div></div>
+          <div class="card">
+            <div class="sec-h"><h2>عمولات المسوّقين</h2><div style="display:flex;gap:6px;align-items:center"><input id="commRate" type="number" value="15" style="width:66px" class="inp" onchange="loadComm()"><span style="font-size:12px;color:var(--muted)">%</span></div></div>
+            <div class="tw"><table><thead><tr><th>المسوّق</th><th>دكاترة</th><th>دفعوا</th><th>العمولة</th></tr></thead><tbody id="commBody"></tbody></table></div>
+          </div>
+        </div>
+        <div class="card" style="padding:0;overflow:hidden">
+          <div class="sec-h" style="padding:16px 18px 0"><h2>سجل المدفوعات الأخيرة</h2><span class="chip c-em" id="payCountChip">0</span></div>
+          <div class="tw"><table><thead><tr><th>التاريخ</th><th>المستخدم</th><th>المبلغ</th><th>الطريقة</th><th>ملاحظة</th></tr></thead><tbody id="payHistBody"></tbody></table></div>
+        </div>
+      </section>
+
+      <!-- 5. REMOTE CONTROL -->
+      <section id="v_control" hidden>
+        <div class="page-head"><div><h1>التحكم عن بُعد والإعلانات وبوابات الميزات</h1><p>كل تعديل يتطبق تلقائيًا على الأجهزة أول ما تتصل بالإنترنت.</p></div></div>
+        <div class="bento-3">
+          <div class="card">
+            <div class="sec-h"><h2>تطبيق الدكتور</h2><span class="chip c-sky">Android / Win</span></div>
+            <div class="toggle-row"><span>قفل الصيانة المؤقت</span><input type="checkbox" id="d_lock" class="switch"></div>
+            <div class="field"><label>رسالة القفل</label><input id="d_msg" class="inp"></div>
+            <div class="field"><label>أقل build مسموح</label><input id="d_min" type="number" class="inp" value="1"></div>
+            <div class="field"><label>تنبيه يظهر في الرئيسية</label><input id="d_notice" class="inp"></div>
+            <button class="btn btn-pri" style="width:100%" onclick="saveCfg('doctor')">حفظ إعدادات الدكتور</button>
+          </div>
+          <div class="card">
+            <div class="sec-h"><h2>تطبيق الطالب والإعلانات</h2><span class="chip c-em" id="adStatusChip">مغلق</span></div>
+            <div class="toggle-row"><span>قفل الصيانة</span><input type="checkbox" id="s_lock" class="switch"></div>
+            <div class="toggle-row"><span>تفعيل الإعلان</span><input type="checkbox" id="a_on" class="switch"></div>
+            <div class="field"><label>معرّف الإعلان / النوع</label><div style="display:flex;gap:8px"><input id="a_id" class="inp" value="1" style="width:74px" title="غيّر الرقم لإعادة العرض للطلبة"><select id="a_type" class="inp" onchange="updateAdPreview()"><option value="text">نص</option><option value="image">صورة</option><option value="video">فيديو (≤ 10 ثواني)</option></select></div></div>
+            <div class="field"><label>رابط الصورة أو الفيديو (URL مباشر)</label><input id="a_media" class="inp" dir="ltr" placeholder="https://.../banner.jpg أو clip.mp4" oninput="updateAdPreview()"></div>
+            <div id="adPrev" style="margin-bottom:10px;border-radius:12px;overflow:hidden;border:1px dashed var(--border);display:none;background:var(--surface2);padding:8px;text-align:center"></div>
+            <div class="field"><label>مدة العرض (بالأيام) / أقصى ثواني للفيديو</label><div style="display:flex;gap:8px"><input id="a_days" type="number" min="1" max="90" value="3" class="inp" placeholder="أيام"><input id="a_sec" type="number" min="1" max="10" value="10" class="inp" placeholder="≤10ث"></div><small id="adExpTxt" style="color:var(--muted);font-size:11px"></small></div>
+            <div class="field"><label>نص الإعلان (اختياري مع الصورة/الفيديو)</label><input id="a_text" class="inp" placeholder="رسالة مختصرة للطالب..."></div>
+            <div class="field"><label>الرابط عند الضغط على الإعلان</label><input id="a_url" class="inp" dir="ltr" placeholder="https://..."></div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <button class="btn btn-pri" style="flex:1" onclick="saveCfg('student')">حفظ الإعلان</button>
+              <button class="btn btn-ghost" onclick="bumpNewAd()" title="إنشاء حملة جديدة برقم جديد">+ جديد</button>
+              <button class="btn btn-danger" onclick="deleteAd()" title="مسح وإيقاف الإعلان فورًا">حذف</button>
+            </div>
+          </div>
+          <div class="card">
+            <div class="sec-h"><h2>نسخة الآيفون (iOS) والدفع</h2><span class="chip c-vi">Remote Gate</span></div>
+            <div class="toggle-row"><span>قفل iOS فقط</span><input type="checkbox" id="i_lock" class="switch"></div>
+            <div class="field"><label>رسالة قفل iOS</label><input id="i_msg" class="inp"></div>
+            <div class="field"><label>فودافون كاش</label><input id="p_vf" class="inp" dir="ltr"></div>
+            <div class="field"><label>إنستاباي</label><input id="p_ip" class="inp" dir="ltr"></div>
+            <div class="field"><label>السعر</label><input id="p_price" class="inp"></div>
+            <div class="field"><label>فترة السماح (أيام)</label><input id="g_days" type="number" min="0" value="7" class="inp"></div>
+            <button class="btn btn-pri" style="width:100%" onclick="saveIosAndPay()">حفظ iOS والدفع</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="sec-h"><h2>بوابات الميزات (free / pro / off)</h2><button class="btn btn-pri" onclick="saveFeats()">حفظ الميزات</button></div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px" id="featGrid"></div>
+        </div>
+      </section>
+
+      <!-- 6. SUPPORT DESK -->
+      <section id="v_support" hidden>
+        <div class="page-head"><div><h1>مكتب الدعم الفني</h1><p>رد مباشر على تذاكر الطلاب والدكاترة في واجهة محادثة سريعة.</p></div></div>
+        <div class="sup-split">
+          <div class="card" style="padding:12px">
+            <select id="supF" class="inp" style="margin-bottom:10px" onchange="loadSupport()">
+              <option value="open">مفتوحة</option><option value="answered">تم الرد</option><option value="closed">مغلقة</option><option value="">الكل</option>
+            </select>
+            <div id="supList"></div>
+          </div>
+          <div class="card" id="supChat" style="display:flex;flex-direction:column">
+            <div class="empty">اختر محادثة من القائمة لبدء الرد</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 7. TEAM & AUDIT -->
+      <section id="v_team" hidden>
+        <div class="page-head"><div><h1>الفريق والصلاحيات وسجل العمليات</h1><p>إدارة المساعدين (RBAC) ومراقبة كل تعديل أمني في النظام.</p></div></div>
+        <div class="card" style="margin-bottom:14px">
+          <div class="sec-h"><h2>إضافة / تحديث مساعد</h2></div>
+          <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center">
+            <input id="st_em" class="inp" dir="ltr" placeholder="email@domain.com" style="max-width:240px">
+            <input id="st_nm" class="inp" placeholder="الاسم" style="max-width:170px">
+            <label><input type="checkbox" id="st_v" checked> عرض</label>
+            <label><input type="checkbox" id="st_m"> إدارة</label>
+            <label><input type="checkbox" id="st_f"> مالية</label>
+            <label><input type="checkbox" id="st_s"> دعم</label>
+            <button class="btn btn-pri" onclick="staffSave()">حفظ</button>
+          </div>
+        </div>
+        <div class="bento-2">
+          <div class="card" style="padding:0;overflow:hidden"><div class="tw"><table><thead><tr><th>البريد</th><th>الاسم</th><th>الصلاحيات</th><th></th></tr></thead><tbody id="stBody"></tbody></table></div></div>
+          <div class="card" style="padding:0;overflow:hidden"><div class="tw"><table><thead><tr><th>الوقت</th><th>بواسطة</th><th>العملية</th><th>الهدف</th></tr></thead><tbody id="auBody"></tbody></table></div></div>
+        </div>
+      </section>
+
+      <!-- 8. STORAGE & HEALTH -->
+      <section id="v_storage" hidden>
+        <div class="page-head"><div><h1>التخزين وصحة قاعدة البيانات</h1><p>حافظ على حجم Supabase صغيرًا بحذف إثباتات البث المؤقتة القديمة بأمان.</p></div></div>
+        <div class="card" style="margin-bottom:14px">
+          <div class="sec-h"><h2>تنظيف الإثباتات المؤقتة القديمة</h2><span class="chip c-am">لا يمس الحضور الدائم</span></div>
+          <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+            <input id="pdays" type="number" min="60" value="90" class="inp" style="width:110px">
+            <span style="color:var(--muted)">يوم فأقدم (الحد الأدنى 60 يوم)</span>
+            <button class="btn btn-danger" onclick="purgeOld()">تنظيف الآن</button>
+          </div>
+        </div>
+        <div class="card" style="padding:0;overflow:hidden">
+          <div class="tw"><table><thead><tr><th>الجدول</th><th>الصفوف</th><th>الحجم</th></tr></thead><tbody id="stoBody"></tbody></table></div>
+        </div>
+      </section>
+    </div>
+  </div>
+</div>
+
+<!-- SLIDE-OVER USER EDITOR DRAWER -->
+<div class="drawer-bg" id="drawerBg" onclick="if(event.target===this)closeDrawer()">
+  <div class="drawer" id="drawerContent"></div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const sb=supabase.createClient('https://ewnvyqsmrxtvszhogjtm.supabase.co','sb_publishable_0MtnRPuiE9r5GM57WfYezg_WcQ09JdO');
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const FEATS=['surveys','bonus','excuses','notes','live','report'];
+const D={};
+let proofChart=null,revChart=null,selTicket=null,userFilter='all',autoRefOn=true,autoRefTimer=null;
+
+function toast(msg,isErr=false){const t=$('toast');t.textContent=msg;t.classList.toggle('err',!!isErr);t.classList.add('on');setTimeout(()=>t.classList.remove('on'),isErr?3600:2600)}
+function goTab(v){
+  document.querySelectorAll('.nav-btn').forEach(x=>x.classList.toggle('on',x.dataset.v===v));
+  document.querySelectorAll('.content section').forEach(s=>s.hidden=(s.id!=='v_'+v));
+}
+function toggleTheme(){document.documentElement.dataset.theme=document.documentElement.dataset.theme==='dark'?'light':'dark'}
+function toggleAutoRefresh(){
+  autoRefOn=!autoRefOn;
+  $('liveTxt').textContent=autoRefOn?'لايف':'متوقف';
+  $('liveDot').style.animation=autoRefOn?'pulse 1.8s infinite':'none';
+  $('liveDot').style.background=autoRefOn?'var(--brand)':'var(--subtle)';
+  toast(autoRefOn?'تم تفعيل التحديث التلقائي كل 30 ثانية':'تم إيقاف التحديث التلقائي');
+}
+function setUserFilter(f){
+  userFilter=f;
+  document.querySelectorAll('#userFilters .fchip').forEach(b=>b.classList.toggle('on',b.dataset.f===f));
+  renderUsers();
+}
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeDrawer()});
+async function call(fn,args){const r=await sb.rpc(fn,args);if(r.error)throw new Error(r.error.message);return r.data}
+
+async function login(){
+  $('lerr').textContent='';
+  const {error}=await sb.auth.signInWithPassword({email:$('em').value.trim(),password:$('pw').value});
+  if(error){$('lerr').textContent=error.message;return}
+  boot();
+}
+async function logout(){await sb.auth.signOut();location.reload()}
+
+document.querySelectorAll('.nav-btn').forEach(b=>b.addEventListener('click',()=>{
+  const v=b.dataset.v;
+  document.querySelectorAll('.nav-btn').forEach(x=>x.classList.toggle('on',x===b));
+  document.querySelectorAll('.content section').forEach(s=>s.hidden=(s.id!=='v_'+v));
+}));
+
+async function boot(){
+  const {data:{session}}=await sb.auth.getSession();if(!session)return;
+  try{
+    const acc=await call('my_access');
+    if(!acc){$('lerr').textContent='هذا الحساب ليس Admin في مشروع Sajjil.';await sb.auth.signOut();return}
+    $('admMail').textContent=session.user.email;
+    $('admAv').textContent=(session.user.email||'A')[0].toUpperCase();
+    $('authScreen').hidden=true;$('shell').hidden=false;
+    loadAll();
+    if(autoRefTimer)clearInterval(autoRefTimer);
+    autoRefTimer=setInterval(()=>{if(autoRefOn&&!document.hidden)loadAll(true)},30000);
+  }catch(e){$('lerr').textContent=e.message}
+}
+
+async function loadAll(silent=false){
+  try{
+    const [ov,docs,exc,cfg,rev,sto,hl,pays]=await Promise.all([
+      call('admin_overview'),call('admin_list'),call('admin_excuses').catch(()=>[]),call('get_app_config').catch(()=>({})),
+      call('admin_revenue').catch(()=>[]),call('admin_storage').catch(()=>[]),call('admin_health').catch(()=>({})),
+      sb.from('payments').select('id,user_id,amount,currency,method,note,paid_at,created_at').order('created_at',{ascending:false}).limit(40).then(r=>r.data||[]).catch(()=>[])
+    ]);
+    D.ov=ov||{};D.docs=docs||[];D.exc=exc||[];D.cfg=cfg||{};D.rev=rev||[];D.sto=sto||[];D.hl=hl||{};D.pays=pays||[];
+    $('lastUpd').textContent='آخر تحديث '+new Date().toLocaleTimeString('ar-EG',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+    renderOverview();renderUsers();renderExcuses();renderFinance();renderControl();renderStorage();
+    loadComm();loadSupport();loadTeam();
+  }catch(e){if(!silent)toast('خطأ: '+e.message,true)}
+}
+
+function onSearch(){renderUsers()}
+
+function renderOverview(){
+  const O=D.ov;
+  const kpis=[
+    ['الدكاترة والمعيدين',O.doctors||0,'👨‍🏫','#38bdf8','users'],
+    ['الحضور المسجّل',O.backup_attendance||0,'✅','#10b981',''],
+    ['إثباتات البث المباشر',O.live_proofs||0,'📡','#8b5cf6',''],
+    ['إجمالي الإيرادات (ج.م)',O.revenue_total||0,'💰','#f59e0b','finance']
+  ];
+  $('kpiTop').innerHTML=kpis.map(([l,v,ic,c,tab])=>`<div class="card kpi ${tab?'clickable':''}" ${tab?`onclick="goTab('${tab}')"`:''}><div class="kpi-top"><span style="color:var(--muted);font-size:12.5px;font-weight:700">${l}</span><div class="kpi-ico" style="background:${c}1f">${ic}</div></div><b>${Number(v).toLocaleString()}</b><div class="kpi-bar" style="background:${c}"></div></div>`).join('');
+
+  $('scGrid').innerHTML=[
+    ['الاتنين معاهم نت (مباشر)',O.proofs_direct||0,'إثباتات وصلت فورًا من الطالب للدكتور','#10b981'],
+    ['الطالب أوفلاين (إعادة بث / متأخر)',(O.proofs_relay||0)+(O.proofs_late||0),'اتلقطت بالشبكة أو وصلت بعد المحاضرة','#38bdf8'],
+    ['الدكتور أوفلاين (بانتظار المطابقة)',O.proofs_waiting||0,'محفوظة مؤقتًا في السيرفر لحد ما الدكتور يتصل','#f59e0b']
+  ].map(([t,v,d,c])=>`<div class="sc-box" style="border-top:3px solid ${c}"><span style="font-size:12px;font-weight:700;color:${c}">${t}</span><b>${Number(v).toLocaleString()}</b><small>${d}</small></div>`).join('');
+
+  const ctx=$('proofChart');
+  if(proofChart)proofChart.destroy();
+  const dVals=[O.proofs_direct||0,O.proofs_relay||0,O.proofs_late||0,O.proofs_waiting||0];
+  proofChart=new Chart(ctx,{type:'doughnut',data:{labels:['مباشر','إعادة بث','متأخر','بانتظار الدكتور'],datasets:[{data:dVals.every(v=>v===0)?[1,0,0,0]:dVals,backgroundColor:['#10b981','#38bdf8','#8b5cf6','#f59e0b'],borderWidth:0}]},options:{responsive:true,maintainAspectRatio:false,cutout:'68%',plugins:{legend:{position:'bottom',labels:{color:'#94a3b8',font:{family:'Segoe UI'}}}}}});
+
+  const totalBytes=(D.sto||[]).reduce((a,r)=>a+Number(r.bytes||0),0);
+  const mb=(totalBytes/1048576).toFixed(2);
+  const pct=Math.min(100,Math.max(1,(totalBytes/(500*1048576))*100)).toFixed(1);
+  $('dbUsedTxt').textContent=mb+' MB / 500 MB';
+  $('dbPctTxt').textContent=pct+'%';
+  $('dbProg').style.width=pct+'%';
+  $('miniHealth').innerHTML=[
+    ['تذاكر دعم مفتوحة',O.open_tickets||0,'c-ro','support'],
+    ['أعذار معلّقة',O.excuses_pending||0,'c-am','excuses'],
+    ['أبحاث موثّقة (27/30)',O.research_verified||0,'c-em','']
+  ].map(([l,v,cls,tab])=>`<div ${tab?`onclick="goTab('${tab}')" style="cursor:pointer;display:flex;justify-content:space-between;align-items:center;padding:8px 10px;border-radius:10px;background:var(--surface2)"`:`style="display:flex;justify-content:space-between;align-items:center;padding:8px 10px;border-radius:10px;background:var(--surface2)"`}><span style="font-size:12.5px">${l}</span><span class="chip ${cls}">${v}</span></div>`).join('');
+
+  $('bdgSup').style.display=O.open_tickets?'':'none';
+  if(O.open_tickets)$('bdgSup').textContent=O.open_tickets;
+  $('bdgExc').style.display=O.excuses_pending?'':'none';
+  if(O.excuses_pending)$('bdgExc').textContent=O.excuses_pending;
+}
+
+function renderUsers(){
+  const q=($('globalQ').value||'').trim().toLowerCase();
+  const L=(D.docs||[]).filter(d=>{
+    if(userFilter==='doctor'&&d.role!=='doctor')return false;
+    if(userFilter==='assistant'&&d.role!=='assistant')return false;
+    if(userFilter==='student'&&d.role!=='student')return false;
+    if(userFilter==='pro'&&d.plan!=='pro'&&d.plan!=='institution')return false;
+    if(userFilter==='locked'&&!d.locked)return false;
+    return !q||[d.email,d.full_name,d.referrer,d.university].join(' ').toLowerCase().includes(q);
+  });
+  $('userCountChip').textContent=L.length;
+  $('usersBody').innerHTML=L.map(d=>`<tr>
+    <td><div class="user-cell"><div class="avatar">${esc((d.full_name||d.email||'U')[0].toUpperCase())}</div><div><b>${esc(d.full_name||'—')}</b><div style="font-size:11.5px;color:var(--muted)" dir="ltr">${esc(d.email)}</div></div></div></td>
+    <td><span class="chip ${d.role==='doctor'?'c-vi':(d.role==='assistant'?'c-sky':'c-mu')}">${esc(d.role)}</span></td>
+    <td><span class="chip ${d.plan==='pro'?'c-em':'c-mu'}">${esc(d.plan)}</span></td>
+    <td>${d.locked?'<span class="chip c-ro">مقفول</span>':`<span class="chip ${d.status==='active'?'c-em':'c-am'}">${esc(d.status)}</span>`}</td>
+    <td style="font-variant-numeric:tabular-nums">${d.subjects} مواد • ${d.students} طالب • ${d.sessions} محاضرة</td>
+    <td>${Number(d.paid_egp||0).toLocaleString()} ج.م</td>
+    <td><button class="btn btn-ghost" onclick="openDrawer('${d.id}')">إدارة ←</button></td>
+  </tr>`).join('')||'<tr><td colspan="7" class="empty">لا يوجد مستخدمين مطابقين</td></tr>';
+  $('payUser').innerHTML=(D.docs||[]).map(d=>`<option value="${d.id}">${esc(d.email)}</option>`).join('');
+}
+
+function openDrawer(id){
+  const d=(D.docs||[]).find(x=>x.id===id);if(!d)return;
+  const ovStr=Object.entries(d.overrides||{}).map(([k,v])=>k+'='+v).join(', ');
+  $('drawerContent').innerHTML=`
+    <div style="display:flex;justify-content:space-between;align-items:center"><h2 style="margin:0">إدارة المستخدم</h2><button class="btn btn-ghost" onclick="closeDrawer()">✕</button></div>
+    <div class="card" style="padding:14px;background:var(--surface2)"><b>${esc(d.full_name||'—')}</b><div style="color:var(--muted);font-size:12.5px" dir="ltr">${esc(d.email)}</div></div>
+    <div class="field"><label>الدور</label><select id="dr_role" class="inp"><option ${d.role==='student'?'selected':''} value="student">student</option><option ${d.role==='assistant'?'selected':''} value="assistant">assistant</option><option ${d.role==='doctor'?'selected':''} value="doctor">doctor</option></select></div>
+    <div class="field"><label>الخطة</label><select id="dr_plan" class="inp"><option ${d.plan==='free'?'selected':''} value="free">free</option><option ${d.plan==='pro'?'selected':''} value="pro">pro</option><option ${d.plan==='institution'?'selected':''} value="institution">institution</option></select></div>
+    <div class="field"><label>الحالة</label><select id="dr_status" class="inp"><option ${d.status==='active'?'selected':''} value="active">active</option><option ${d.status==='suspended'?'selected':''} value="suspended">suspended</option></select></div>
+    <div class="field"><label>تاريخ الانتهاء</label><input id="dr_until" type="date" class="inp" value="${esc(d.free_until||'')}"></div>
+    <div class="field"><label>المسوّق / Referrer</label><input id="dr_ref" class="inp" value="${esc(d.referrer||'')}"></div>
+    <div class="field"><label>استثناءات الميزات</label><input id="dr_ov" class="inp" dir="ltr" value="${esc(ovStr)}" placeholder="surveys=pro, bonus=free"></div>
+    <div class="toggle-row"><span>قفل هذا المستخدم فقط</span><input type="checkbox" id="dr_lock" class="switch" ${d.locked?'checked':''}></div>
+    <div class="field"><label>رسالة القفل</label><input id="dr_note" class="inp" value="${esc(d.lock_note||'')}"></div>
+    <div class="field"><label>ملاحظة إدارية داخلية (لا تظهر للمستخدم)</label><textarea id="dr_adm" rows="3" class="inp" placeholder="تفاصيل التعاقد أو سبب الاستثناء...">${esc(d.admin_note||'')}</textarea></div>
+    <button class="btn btn-pri" style="padding:12px" onclick="saveDrawer('${d.id}')">حفظ التغييرات ✓</button>
+  `;
+  $('drawerBg').classList.add('on');
+}
+function closeDrawer(){$('drawerBg').classList.remove('on')}
+async function saveDrawer(id){
+  const ov={};for(const p of $('dr_ov').value.split(/[,\s]+/)){const [k,v]=p.split('=');if(FEATS.includes(k)&&['free','pro','off'].includes(v))ov[k]=v}
+  try{
+    await call('admin_set_doctor',{p_id:id,p_plan:$('dr_plan').value,p_status:$('dr_status').value,p_until:$('dr_until').value||null,
+      p_locked:$('dr_lock').checked,p_note:$('dr_note').value.trim(),p_overrides:ov,p_referrer:$('dr_ref').value.trim(),p_admin_note:$('dr_adm').value.trim(),p_role:$('dr_role').value});
+    closeDrawer();toast('تم حفظ بيانات المستخدم ✓');loadAll();
+  }catch(e){toast('خطأ: '+e.message,true)}
+}
+
+function renderExcuses(){
+  $('excBody').innerHTML=(D.exc||[]).map(r=>`<tr><td><b>${esc(r.kind)}</b></td><td>${r.total}</td><td><span class="chip c-am">${r.pending}</span></td><td><span class="chip c-em">${r.accepted}</span></td><td><span class="chip c-ro">${r.rejected}</span></td></tr>`).join('')||'<tr><td colspan="5" class="empty">لا توجد أعذار بعد</td></tr>';
+}
+
+function renderFinance(){
+  const ctx=$('revChart');if(revChart)revChart.destroy();
+  const rows=[...(D.rev||[])].reverse();
+  revChart=new Chart(ctx,{type:'bar',data:{labels:rows.length?rows.map(r=>r.month.slice(0,7)):['—'],datasets:[{label:'الإيراد (ج.م)',data:rows.length?rows.map(r=>Number(r.total)):[0],backgroundColor:'#10b981',borderRadius:8}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}}}});
+  const byId=Object.fromEntries((D.docs||[]).map(u=>[u.id,u.full_name||u.email]));
+  const P=D.pays||[];
+  $('payCountChip').textContent=P.length;
+  $('payHistBody').innerHTML=P.map(p=>`<tr><td>${esc(p.paid_at||(p.created_at||'').slice(0,10))}</td><td>${esc(byId[p.user_id]||p.user_id.slice(0,8))}</td><td><b>${Number(p.amount).toLocaleString()} ${esc(p.currency||'EGP')}</b></td><td><span class="chip c-sky">${esc(p.method||'—')}</span></td><td>${esc(p.note||'—')}</td></tr>`).join('')||'<tr><td colspan="5" class="empty">لا توجد مدفوعات مسجلة بعد</td></tr>';
+}
+async function loadComm(){
+  try{
+    const rows=await call('admin_commissions',{p_rate:(Number($('commRate').value)||0)/100});
+    $('commBody').innerHTML=(rows||[]).map(r=>`<tr><td><b>${esc(r.referrer)}</b></td><td>${r.doctors}</td><td>${r.paying_doctors}</td><td>${r.commission} ج.م</td></tr>`).join('')||'<tr><td colspan="4" class="empty">لا يوجد مسوّقين</td></tr>';
+  }catch(e){}
+}
+async function addPayment(){
+  const amt=Number($('payAmt').value);if(!$('payUser').value||!(amt>0)){toast('أدخل مبلغ صحيح',true);return}
+  const {error}=await sb.from('payments').insert({user_id:$('payUser').value,amount:amt,currency:'EGP',method:$('payMethod').value,note:$('payNote').value.trim(),paid_at:new Date().toISOString().slice(0,10)});
+  if(error){toast(error.message,true);return}
+  $('payAmt').value='';$('payNote').value='';toast('تم تسجيل الدفعة ✓');loadAll();
+}
+
+function renderControl(){
+  const c=D.cfg||{},d=c.doctor||{},i=c.ios||{},s=c.student||{},a=s.ads||{},f=c.features||{},p=c.payment||{};
+  $('d_lock').checked=!!d.lock;$('d_msg').value=d.msg||'';$('d_min').value=d.min_build||1;$('d_notice').value=d.notice||'';
+  $('s_lock').checked=!!s.lock;$('a_on').checked=!!a.enabled;$('a_id').value=a.id||'1';$('a_type').value=a.type||'text';
+  $('a_media').value=a.media_url||'';$('a_days').value=Number(a.days)||3;$('a_sec').value=Math.min(10,Math.max(1,Number(a.max_sec)||10));
+  $('a_text').value=a.text||'';$('a_url').value=a.url||'';
+  const exp=a.expires_at?new Date(a.expires_at):null;
+  const expired=exp&&exp.getTime()<Date.now();
+  $('adExpTxt').textContent=exp?('ينتهي في: '+exp.toLocaleDateString('ar-EG')+(expired?' (منتهي)':'')):'';
+  $('adStatusChip').textContent=(a.enabled&&!expired)?'مفعّل':(expired?'منتهي':'مغلق');
+  $('adStatusChip').className='chip '+((a.enabled&&!expired)?'c-em':(expired?'c-am':'c-mu'));
+  updateAdPreview();
+  $('i_lock').checked=!!i.lock;$('i_msg').value=i.msg||'';$('p_vf').value=p.vodafone||'';$('p_ip').value=p.instapay||'';$('p_price').value=p.price||'';$('g_days').value=Number(c.grace_days??7);
+  $('featGrid').innerHTML=FEATS.map(k=>`<div class="field" style="margin:0"><label>${k}</label><select id="ft_${k}" class="inp">${['free','pro','off'].map(v=>`<option ${(f[k]||'free')===v?'selected':''}>${v}</option>`).join('')}</select></div>`).join('');
+}
+function updateAdPreview(){
+  const t=$('a_type').value,m=$('a_media').value.trim(),box=$('adPrev');
+  if(!m||t==='text'){box.style.display='none';box.innerHTML='';return}
+  box.style.display='block';
+  if(t==='image'){
+    box.innerHTML=`<img src="${esc(m)}" style="max-width:100%;max-height:150px;border-radius:8px;object-fit:cover" onerror="this.outerHTML='<small class=err>تعذّر تحميل الصورة</small>'">`;
+  }else{
+    box.innerHTML=`<video src="${esc(m)}" muted controls style="max-width:100%;max-height:150px;border-radius:8px" onloadedmetadata="if(this.duration>10.5){toast('تنبيه: الفيديو أطول من 10 ثواني ('+Math.round(this.duration)+'ث) — التطبيق هيوقفه عند 10ث',true)}"></video>`;
+  }
+}
+function bumpNewAd(){
+  const cur=Number($('a_id').value)||0;
+  $('a_id').value=String(cur+1);
+  $('a_on').checked=true;
+  toast('تم تجهيز رقم حملة جديد ('+$('a_id').value+') — اضغط حفظ الإعلان');
+}
+async function deleteAd(){
+  if(!confirm('حذف وإيقاف الإعلان الحالي فورًا من كل أجهزة الطلاب؟'))return;
+  $('a_on').checked=false;$('a_media').value='';$('a_text').value='';$('a_url').value='';
+  try{
+    await call('admin_set_config',{p_key:'student',p_value:{lock:$('s_lock').checked,ads:{enabled:false,id:String((Number($('a_id').value)||1)+1),type:'text',media_url:'',text:'',url:'',days:3,max_sec:10,expires_at:null}}});
+    toast('تم حذف الإعلان وإيقافه فورًا ✓');loadAll();
+  }catch(e){toast('خطأ: '+e.message,true)}
+}
+async function saveCfg(k){
+  let val;
+  if(k==='doctor'){
+    val={lock:$('d_lock').checked,msg:$('d_msg').value,min_build:Number($('d_min').value)||1,notice:$('d_notice').value};
+  }else{
+    const days=Math.max(1,Math.min(90,Number($('a_days').value)||3));
+    const maxSec=Math.max(1,Math.min(10,Number($('a_sec').value)||10));
+    const expIso=new Date(Date.now()+days*86400000).toISOString();
+    val={lock:$('s_lock').checked,ads:{enabled:$('a_on').checked,id:$('a_id').value.trim()||'1',type:$('a_type').value,media_url:$('a_media').value.trim(),text:$('a_text').value.trim(),url:$('a_url').value.trim(),days:days,max_sec:maxSec,expires_at:$('a_on').checked?expIso:null}};
+  }
+  try{await call('admin_set_config',{p_key:k,p_value:val});toast('تم الحفظ ✓');loadAll()}catch(e){toast('خطأ: '+e.message,true)}
+}
+async function saveIosAndPay(){
+  try{
+    await call('admin_set_config',{p_key:'ios',p_value:{lock:$('i_lock').checked,msg:$('i_msg').value}});
+    await call('admin_set_config',{p_key:'payment',p_value:{vodafone:$('p_vf').value,instapay:$('p_ip').value,price:$('p_price').value}});
+    await call('admin_set_config',{p_key:'grace_days',p_value:Math.max(0,Number($('g_days').value)||0)});
+    toast('تم حفظ إعدادات iOS والدفع وفترة السماح ✓');
+  }catch(e){toast('خطأ: '+e.message,true)}
+}
+async function saveFeats(){
+  const o={};FEATS.forEach(k=>o[k]=$('ft_'+k).value);
+  try{await call('admin_set_config',{p_key:'features',p_value:o});toast('تم حفظ بوابات الميزات ✓')}catch(e){toast('خطأ: '+e.message,true)}
+}
+
+async function loadSupport(){
+  try{
+    const L=await call('support_list',{p_status:$('supF').value||null});
+    $('supList').innerHTML=(L||[]).map(t=>`<div class="ticket-item ${selTicket===t.id?'on':''}" onclick="openTicket('${t.id}')"><b>${esc(t.subject)}</b><div style="font-size:11.5px;color:var(--muted)">${esc(t.role)} • ${esc(t.name||'مستخدم')} • ${t.msgs} رسالة</div></div>`).join('')||'<div class="empty">لا توجد تذاكر</div>';
+  }catch(e){}
+}
+async function openTicket(id){
+  selTicket=id;const r=await call('support_thread',{p_ticket:id});if(!r)return;
+  $('supChat').innerHTML=`<div class="sec-h"><div><h2 style="margin:0">${esc(r.ticket.subject)}</h2><small style="color:var(--muted)">${esc(r.ticket.name)} • ${esc(r.ticket.contact)}</small></div><span class="chip c-em">${esc(r.ticket.status)}</span></div>
+    <div style="flex:1;overflow-y:auto;margin-bottom:12px">${(r.messages||[]).map(m=>`<div class="bubble ${m.sender==='staff'?'b-staff':'b-user'}"><div style="font-size:11px;color:var(--muted);margin-bottom:3px">${m.sender==='staff'?'فريق سجّل':'المستخدم'}</div>${esc(m.body)}</div>`).join('')}</div>
+    <div style="display:flex;gap:8px"><input id="repIn" class="inp" placeholder="اكتب ردك..." onkeydown="if(event.key==='Enter')sendReply(false)"><button class="btn btn-pri" onclick="sendReply(false)">إرسال</button><button class="btn btn-ghost" onclick="sendReply(true)">إغلاق</button></div>`;
+  loadSupport();
+}
+async function sendReply(close){if(!selTicket||!$('repIn').value.trim())return;try{await call('support_reply',{p_ticket:selTicket,p_body:$('repIn').value.trim(),p_close:close});toast('تم إرسال الرد ✓');openTicket(selTicket)}catch(e){toast('خطأ: '+e.message,true)}}
+
+async function loadTeam(){
+  try{
+    const [L,A]=await Promise.all([call('staff_list'),call('staff_audit',{p_limit:50})]);
+    $('stBody').innerHTML=(L||[]).map(x=>`<tr><td dir="ltr">${esc(x.email)}</td><td>${esc(x.name)}</td><td>${esc((x.perms||[]).join(', '))}</td><td><button class="btn btn-danger" onclick="staffDel('${x.user_id}')">حذف</button></td></tr>`).join('')||'<tr><td colspan="4" class="empty">لا يوجد مساعدين</td></tr>';
+    $('auBody').innerHTML=(A||[]).map(a=>`<tr><td>${new Date(a.at).toLocaleString('ar-EG')}</td><td dir="ltr">${esc(a.actor_email)}</td><td><span class="chip c-sky">${esc(a.action)}</span></td><td dir="ltr">${esc(a.target)}</td></tr>`).join('')||'<tr><td colspan="4" class="empty">لا توجد عمليات</td></tr>';
+  }catch(e){}
+}
+async function staffSave(){
+  const perms=[['st_v','view'],['st_m','manage'],['st_f','finance'],['st_s','support']].filter(([i])=>$(i).checked).map(([,p])=>p);
+  try{await call('staff_save',{p_email:$('st_em').value.trim(),p_name:$('st_nm').value.trim(),p_perms:perms,p_active:true});toast('تم حفظ المساعد ✓');loadTeam()}catch(e){toast(e.message,true)}
+}
+async function staffDel(id){if(!confirm('حذف المساعد؟'))return;try{await call('staff_remove',{p_id:id});loadTeam()}catch(e){toast(e.message,true)}}
+
+function renderStorage(){
+  $('stoBody').innerHTML=(D.sto||[]).map(r=>`<tr><td dir="ltr"><b>${esc(r.name)}</b></td><td>${Number(r.rows).toLocaleString()}</td><td dir="ltr">${esc(r.size)}</td></tr>`).join('');
+}
+async function purgeOld(){
+  const d=Number($('pdays').value)||0;if(d<60){toast('الحد الأدنى 60 يوم',true);return}
+  if(!confirm(`تنظيف كل الإثباتات المؤقتة الأقدم من ${d} يوم؟`))return;
+  try{const n=await call('admin_purge_live',{p_days:d});toast(`تم تنظيف ${n} سجل ✓`);loadAll()}catch(e){toast('خطأ: '+e.message,true)}
+}
+function exportExcel(){
+  const wb=XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet([D.ov||{}]),'Overview');
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(D.docs||[]),'Users');
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(D.pays||[]),'Payments');
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(D.sto||[]),'Storage');
+  XLSX.writeFile(wb,'sajjil_os_report_'+new Date().toISOString().slice(0,10)+'.xlsx');
+}
+boot();
+</script>
+</body></html>

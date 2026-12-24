@@ -1,0 +1,53 @@
+name: sajjil
+description: "Sajjil (سجّل) — Unified Hybrid Offline-First University Attendance App (BLE + Dynamic QR + Device Binding)"
+publish_to: "none"
+version: 1.0.0+1
+
+environment:
+  sdk: ">=3.3.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  # Local storage (offline-first on Mobile + Windows)
+  sqflite: ^2.3.3+1
+  sqflite_common_ffi: ^2.3.3
+  path: ^1.9.0
+  path_provider: ^2.1.4
+  # Bluetooth Low Energy (Android / iOS)
+  flutter_blue_plus: ^1.32.12
+  flutter_ble_peripheral: ^1.2.6
+  permission_handler: ^11.3.1
+  # Dynamic QR (anti-proxy fallback & projector mode)
+  qr_flutter: ^4.1.0
+  mobile_scanner: ^5.2.3
+  # Security / tokens / device binding
+  crypto: ^3.0.5
+  uuid: ^4.5.1
+  # Screen wake lock during broadcast/scan
+  wakelock_plus: ^1.2.8
+  # Share / PDF / Excel
+  file_picker: ^8.1.2
+  excel: ^4.0.6
+  pdf: ^3.11.1
+  share_plus: ^10.0.2
+  intl: any
+  # Ads media cache + clickable external links
+  url_launcher: ^6.3.1
+  video_player: ^2.9.2
+  # Live Supabase Backend (dedicated Sajjil project)
+  supabase_flutter: ^2.8.0
+  # Background sync + Local reminders (works even when app is closed!)
+  flutter_local_notifications: ^17.2.4
+  timezone: ^0.9.4
+  workmanager: ^0.10.9
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+
+flutter:
+  uses-material-design: true
