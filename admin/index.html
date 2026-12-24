@@ -152,6 +152,32 @@ tbody tr:hover td{background:var(--surface2)}
 .err{color:var(--rose);font-size:12.5px}
 .empty{text-align:center;color:var(--muted);padding:28px}
 
+/* Floating Draggable AI Orb + Chat Panel */
+.ai-fab{position:fixed;bottom:24px;left:24px;width:58px;height:58px;border-radius:50%;border:2px solid rgba(255,255,255,.72);
+  background:linear-gradient(135deg,#38bdf8,#2563eb 52%,#10b981);color:#fff;font-size:25px;display:grid;place-items:center;
+  cursor:grab;z-index:60;box-shadow:0 10px 30px rgba(37,99,235,.45),0 0 0 0 rgba(56,189,248,.4);
+  animation:aiPulse 2.4s infinite;user-select:none;touch-action:none;transition:transform .15s}
+.ai-fab:active{cursor:grabbing;transform:scale(1.08)}
+.ai-fab .ai-dot{position:absolute;top:5px;right:5px;width:10px;height:10px;border-radius:50%;background:#5eead4;border:2px solid #0b1220}
+@keyframes aiPulse{0%,100%{box-shadow:0 10px 28px rgba(37,99,235,.42),0 0 0 0 rgba(56,189,248,.35)}50%{box-shadow:0 12px 34px rgba(16,185,129,.5),0 0 0 10px rgba(56,189,248,0)}}
+.ai-panel{position:fixed;bottom:94px;left:24px;width:390px;max-width:calc(100vw - 24px);height:540px;max-height:calc(100vh - 120px);
+  background:var(--surface);border:1px solid var(--border);border-radius:20px;box-shadow:0 24px 60px rgba(0,0,0,.5);
+  display:none;flex-direction:column;overflow:hidden;z-index:65;animation:aiOpen .18s ease}
+.ai-panel.on{display:flex}
+@keyframes aiOpen{from{opacity:0;transform:translateY(14px) scale(.97)}to{opacity:1;transform:none}}
+.ai-head{padding:13px 16px;background:linear-gradient(135deg,rgba(37,99,235,.18),rgba(16,185,129,.16));border-bottom:1px solid var(--border);
+  display:flex;align-items:center;justify-content:space-between;gap:10px}
+.ai-chips{display:flex;gap:6px;overflow-x:auto;padding:9px 12px;border-bottom:1px solid var(--border);scrollbar-width:none}
+.ai-chips::-webkit-scrollbar{display:none}
+.ai-chip{white-space:nowrap;padding:5px 10px;border-radius:99px;border:1px solid var(--border);background:var(--surface2);
+  font-size:11.5px;font-weight:700;color:var(--ink);transition:.12s}
+.ai-chip:hover{border-color:var(--brand);color:var(--brand)}
+.ai-msgs{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:9px}
+.ai-b{padding:10px 13px;border-radius:14px;font-size:13px;line-height:1.55;max-width:88%;white-space:pre-wrap}
+.ai-b.me{background:rgba(37,99,235,.2);border:1px solid rgba(56,189,248,.4);align-self:flex-start}
+.ai-b.bot{background:var(--surface2);border:1px solid var(--border);align-self:flex-end}
+.ai-foot{padding:10px;border-top:1px solid var(--border);display:flex;gap:8px;align-items:center}
+
 @media(max-width:1080px){
   .bento-4{grid-template-columns:repeat(2,1fr)}
   .bento-2,.bento-3,.scenario-grid,.sup-split{grid-template-columns:1fr}
@@ -423,6 +449,30 @@ tbody tr:hover td{background:var(--surface2)}
   <div class="drawer" id="drawerContent"></div>
 </div>
 
+<!-- FLOATING DRAGGABLE AI ORB + PANEL -->
+<button id="admAiFab" class="ai-fab" hidden title="مساعد إدارة سجّل OS (اسحبني لأي مكان)"><span class="ai-dot"></span>✨</button>
+<div id="admAiPanel" class="ai-panel">
+  <div class="ai-head">
+    <div style="display:flex;align-items:center;gap:9px">
+      <div class="mark" style="width:32px;height:32px;font-size:15px;border-radius:50%;background:linear-gradient(135deg,#38bdf8,#10b981);color:#fff">✨</div>
+      <div><b style="font-size:14px">مساعد إدارة سجّل OS</b><div style="font-size:10.5px;color:var(--muted)">Gemini 3.5 Flash-Lite • مرتبط بأرقامك الحية</div></div>
+    </div>
+    <button class="btn btn-ghost" style="padding:5px 9px" onclick="toggleAdmAi(false)">✕</button>
+  </div>
+  <div class="ai-chips">
+    <button class="ai-chip" onclick="admAiQuick('حلّل حالة المنصة اليوم باختصار وقولي أهم 3 أولويات')">📊 تحليل اليوم</button>
+    <button class="ai-chip" onclick="admAiQuick('إيه حالة سعة الداتابيز دلوقتي وهل محتاج أنظف أو أرقي؟')">🗄️ السعة والتنظيف</button>
+    <button class="ai-chip" onclick="admAiQuick('لخّصلي الإيرادات ووضع أول 50 دكتور (Founding 50)')">💰 الإيرادات</button>
+    <button class="ai-chip" onclick="admAiQuick('إيه أولويات الدعم الفني والأعذار المعلّقة دلوقتي؟')">📩 الدعم والأعذار</button>
+    <button class="ai-chip" onclick="admAiQuick('اكتبلي نص إعلان خفيف وجذاب للطالب ينفع بانر أو فيديو 10 ثواني')">✍️ نص إعلان</button>
+  </div>
+  <div class="ai-msgs" id="admAiMsgs"></div>
+  <div class="ai-foot">
+    <input id="admAiIn" class="inp" placeholder="اسأل عن المنصة أو اطلب مسودة رد..." onkeydown="if(event.key==='Enter')admAiSend()">
+    <button id="admAiSendBtn" class="btn btn-pri" onclick="admAiSend()">إرسال</button>
+  </div>
+</div>
+
 <div class="toast" id="toast"></div>
 
 <script>
@@ -475,7 +525,8 @@ async function boot(){
     if(!acc){$('lerr').textContent='هذا الحساب ليس Admin في مشروع Sajjil.';await sb.auth.signOut();return}
     $('admMail').textContent=session.user.email;
     $('admAv').textContent=(session.user.email||'A')[0].toUpperCase();
-    $('authScreen').hidden=true;$('shell').hidden=false;
+    $('authScreen').hidden=true;$('shell').hidden=false;$('admAiFab').hidden=false;
+    initAdmAiOrb();
     loadAll();
     if(autoRefTimer)clearInterval(autoRefTimer);
     autoRefTimer=setInterval(()=>{if(autoRefOn&&!document.hidden)loadAll(true)},30000);
@@ -722,6 +773,110 @@ function exportExcel(){
   XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(D.pays||[]),'Payments');
   XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(D.sto||[]),'Storage');
   XLSX.writeFile(wb,'sajjil_os_report_'+new Date().toISOString().slice(0,10)+'.xlsx');
+}
+// ---- Floating Draggable Admin AI Assistant (Gemini + local fallback) ----
+let admAiReady=false,admAiBusy=false,admAiDragMoved=false;
+function initAdmAiOrb(){
+  if(admAiReady)return;admAiReady=true;
+  const fab=$('admAiFab');
+  let dragging=false,sx=0,sy=0,ol=0,ot=0;
+  const down=(cx,cy)=>{dragging=true;admAiDragMoved=false;const r=fab.getBoundingClientRect();sx=cx;sy=cy;ol=r.left;ot=r.top;fab.style.transition='none'};
+  const move=(cx,cy)=>{
+    if(!dragging)return;
+    const dx=cx-sx,dy=cy-sy;
+    if(Math.abs(dx)+Math.abs(dy)>5)admAiDragMoved=true;
+    const nx=Math.max(8,Math.min(window.innerWidth-66,ol+dx));
+    const ny=Math.max(68,Math.min(window.innerHeight-66,ot+dy));
+    fab.style.left=nx+'px';fab.style.top=ny+'px';fab.style.bottom='auto';fab.style.right='auto';
+  };
+  const up=()=>{
+    if(!dragging)return;dragging=false;
+    fab.style.transition='left .22s ease,top .22s ease';
+    const r=fab.getBoundingClientRect();
+    const toRight=(r.left+r.width/2)>window.innerWidth/2;
+    fab.style.left=(toRight?(window.innerWidth-76):18)+'px';
+    const panel=$('admAiPanel');
+    panel.style.left=toRight?'auto':'20px';
+    panel.style.right=toRight?'20px':'auto';
+  };
+  fab.addEventListener('mousedown',e=>down(e.clientX,e.clientY));
+  window.addEventListener('mousemove',e=>move(e.clientX,e.clientY));
+  window.addEventListener('mouseup',up);
+  fab.addEventListener('touchstart',e=>{const t=e.touches[0];down(t.clientX,t.clientY)},{passive:true});
+  window.addEventListener('touchmove',e=>{if(!dragging)return;const t=e.touches[0];move(t.clientX,t.clientY)},{passive:true});
+  window.addEventListener('touchend',up);
+  fab.addEventListener('click',()=>{if(admAiDragMoved)return;toggleAdmAi(!$('admAiPanel').classList.contains('on'))});
+  appendAdmAi('bot','أهلاً يا مدير! أنا مساعد إدارة سجّل OS — شايف كل أرقام المنصة دلوقتي.\nاسألني أي سؤال أو اضغط على أي زر فوق.');
+}
+function toggleAdmAi(open){
+  $('admAiPanel').classList.toggle('on',!!open);
+  if(open)setTimeout(()=>$('admAiIn').focus(),60);
+}
+function appendAdmAi(who,text){
+  const box=$('admAiMsgs');
+  const d=document.createElement('div');
+  d.className='ai-b '+(who==='me'?'me':'bot');
+  d.textContent=text;
+  box.appendChild(d);
+  box.scrollTop=box.scrollHeight;
+  return d;
+}
+function buildAdminContext(){
+  const docs=D.docs||[];
+  const docCount=docs.filter(u=>u.role==='doctor'||u.role==='assistant').length;
+  const stuCount=docs.filter(u=>u.role==='student').length;
+  const proCount=docs.filter(u=>u.plan==='pro'||u.plan==='institution').length;
+  const totalBytes=(D.sto||[]).reduce((a,r)=>a+Number(r.bytes||0),0);
+  const dbMb=Number((totalBytes/1048576).toFixed(2));
+  return {
+    overview:D.ov||{},
+    users:{total:docs.length,doctors_and_tas:docCount,students_with_accounts:stuCount,pro_active:proCount,founding_50_remaining:Math.max(0,50-docCount)},
+    db_mb:dbMb,
+    db_limit_mb:500,
+    db_pct:Number(((dbMb/500)*100).toFixed(1)),
+    recent_revenue:D.rev||[],
+    excuses_summary:D.exc||[],
+    recent_payments_count:(D.pays||[]).length
+  };
+}
+function localAdminFallback(prompt){
+  const c=buildAdminContext(),o=c.overview||{};
+  if(/سع|داتابيز|تنظيف|مساح/.test(prompt))
+    return `حالة التخزين الآن:\n• المستخدم: ${c.db_mb} MB من 500 MB (${c.db_pct}%)\n• المتبقي: ${(500-c.db_mb).toFixed(1)} MB\n• النصيحة: ${c.db_pct>70?'اقتربنا من الحد — شغّل تنظيف الإثباتات المؤقتة أو فكّر في الترقية لـ Pro (8 GB).':'الوضع ممتاز ومريح جدًا — مش محتاج تنظيف أو ترقية دلوقتي!'}`;
+  if(/إيراد|ايراد|فلوس|founding|50/.test(prompt))
+    return `ملخص الإيرادات و Founding 50:\n• إجمالي الإيرادات: ${Number(o.revenue_total||0).toLocaleString()} ج.م\n• دكاترة ومعيدين: ${c.users.doctors_and_tas} (مشتركين Pro: ${c.users.pro_active})\n• أماكن Founding 50 المتبقية: ${c.users.founding_50_remaining}`;
+  if(/دعم|عذر|أعذار|تذاكر/.test(prompt))
+    return `أولويات الدعم والأعذار:\n• تذاكر دعم مفتوحة: ${o.open_tickets||0}\n• أعذار معلّقة: ${o.excuses_pending||0}\n• إثباتات أوفلاين مستنية الدكاترة: ${o.proofs_waiting||0}`;
+  return `ملخص Sajjil OS السريع:\n• دكاترة ومعيدين: ${c.users.doctors_and_tas} | متبقي Founding 50: ${c.users.founding_50_remaining}\n• الحضور المسجّل: ${o.backup_attendance||0} | إثباتات لايف: ${o.live_proofs||0}\n• التخزين: ${c.db_mb} MB / 500 MB (${c.db_pct}%)\n• الدعم المفتوح: ${o.open_tickets||0} | الأعذار المعلّقة: ${o.excuses_pending||0}`;
+}
+function admAiQuick(q){
+  toggleAdmAi(true);
+  $('admAiIn').value=q;
+  admAiSend();
+}
+async function admAiSend(){
+  if(admAiBusy)return;
+  const inp=$('admAiIn'),q=inp.value.trim();
+  if(!q)return;
+  inp.value='';
+  admAiBusy=true;$('admAiSendBtn').disabled=true;
+  appendAdmAi('me',q);
+  const wait=appendAdmAi('bot','جاري التحليل...');
+  try{
+    const {data,error}=await sb.functions.invoke('sajjil-assistant',{
+      body:{mode:'admin_ask',prompt:q,context:buildAdminContext()}
+    });
+    if(!error&&data&&data.ok&&data.reply){
+      wait.textContent=data.reply;
+    }else{
+      wait.textContent=(data&&data.reply)||localAdminFallback(q);
+    }
+  }catch(_){
+    wait.textContent=localAdminFallback(q);
+  }finally{
+    admAiBusy=false;$('admAiSendBtn').disabled=false;
+    $('admAiMsgs').scrollTop=$('admAiMsgs').scrollHeight;
+  }
 }
 boot();
 </script>

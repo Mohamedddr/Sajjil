@@ -23,6 +23,12 @@ const SYSTEM_PROMPT = `أنت "مساعد سجّل الذكي" داخل تطبي
 - عند تلخيص ملاحظات الطلبة: لا تعرض أي شتيمة أو لفظ غير لائق أو اسم طالب نهائيًا — لخّص الأفكار الإيجابية والملاحظات المفيدة فقط في نقاط واضحة ومؤدبة.
 - لو البيانات الممرّرة لا تكفي للإجابة، قل بصراحة إن المعلومة مش متوفرة واقترح الخطوة المناسبة داخل التطبيق.`;
 
+const ADMIN_SYSTEM_PROMPT = `أنت "مساعد إدارة سجّل OS" الذكي داخل لوحة قيادة مؤسس منصة سجّل (Sajjil).
+مهمتك مساعدة الأدمن فقط في تحليل أرقام المنصة (الدكاترة، الطلاب، السعة، الإيرادات، الأعذار، تذاكر الدعم، Founding 50)، وصياغة ردود الدعم أو نصوص الإعلانات القصيرة أو قرارات التشغيل.
+- أجب دائمًا باللهجة المصرية العملية والمختصرة في نقاط واضحة.
+- اعتمد فقط على الأرقام الحقيقية الممرّرة في السياق ولا تخترع أرقامًا من عندك.
+- عند صياغة إعلان للطالب: خليه خفيف وغير مزعج ومناسب لفيديو ≤ 10 ثواني أو بانر قصير.`;
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: CORS });
@@ -53,19 +59,33 @@ Deno.serve(async (req) => {
       });
     }
 
-    // Check Pro entitlement / Founding 50 status
-    const { data: ent } = await sb.rpc('get_my_entitlements');
-    const isPro = ent?.is_pro_active === true;
-    const role = ent?.role ?? 'student';
-    if (!isPro && role !== 'doctor' && role !== 'assistant') {
-      return new Response(
-        JSON.stringify({
-          ok: false,
-          error: 'pro_required',
-          reply: 'المساعد الذكي الكامل متاح لدكاترة سجّل Pro (أول 50 دكتور = 6 شهور مجانًا).',
-        }),
-        { status: 403, headers: CORS },
-      );
+    const body = await req.json();
+    const rawMode = String(body?.mode ?? 'ask');
+    const isAdminMode = rawMode === 'admin_ask';
+
+    if (isAdminMode) {
+      const { data: isAdm } = await sb.rpc('is_admin');
+      if (isAdm !== true) {
+        return new Response(
+          JSON.stringify({ ok: false, error: 'admin_only', reply: 'الوضع ده خاص بمدير النظام فقط.' }),
+          { status: 403, headers: CORS },
+        );
+      }
+    } else {
+      // Check Pro entitlement / Founding 50 status for doctors
+      const { data: ent } = await sb.rpc('get_my_entitlements');
+      const isPro = ent?.is_pro_active === true;
+      const role = ent?.role ?? 'student';
+      if (!isPro && role !== 'doctor' && role !== 'assistant') {
+        return new Response(
+          JSON.stringify({
+            ok: false,
+            error: 'pro_required',
+            reply: 'المساعد الذكي الكامل متاح لدكاترة سجّل Pro (أول 50 دكتور = 6 شهور مجانًا).',
+          }),
+          { status: 403, headers: CORS },
+        );
+      }
     }
 
     if (!geminiKey) {
@@ -79,15 +99,17 @@ Deno.serve(async (req) => {
       );
     }
 
-    const body = await req.json();
-    const mode = body?.mode === 'summarize_notes' ? 'summarize_notes' : 'ask';
+    const mode = isAdminMode ? 'admin_ask' : (rawMode === 'summarize_notes' ? 'summarize_notes' : 'ask');
     const userPrompt = String(body?.prompt ?? '').slice(0, 1200).trim();
     const ctxText = JSON.stringify(body?.context ?? {}).slice(0, 6000);
 
+    const activeSystemPrompt = isAdminMode ? ADMIN_SYSTEM_PROMPT : SYSTEM_PROMPT;
     const taskPrompt =
-      mode === 'summarize_notes'
-        ? `لخّص ملاحظات الطلاب التالية عن المحاضرة في 3 نقاط مهذبة وواضحة بدون ذكر أي ألفاظ سيئة أو سباب أو أسماء:\n${ctxText}`
-        : `سؤال الدكتور:\n${userPrompt}\n\nسياق المحاضرات الحالي (بيانات حقيقية من التطبيق):\n${ctxText}`;
+      mode === 'admin_ask'
+        ? `طلب مدير المنصة:\n${userPrompt}\n\nلقطة بيانات Sajjil OS الحالية:\n${ctxText}`
+        : mode === 'summarize_notes'
+          ? `لخّص ملاحظات الطلاب التالية عن المحاضرة في 3 نقاط مهذبة وواضحة بدون ذكر أي ألفاظ سيئة أو سباب أو أسماء:\n${ctxText}`
+          : `سؤال الدكتور:\n${userPrompt}\n\nسياق المحاضرات الحالي (بيانات حقيقية من التطبيق):\n${ctxText}`;
 
     const model = Deno.env.get('GEMINI_MODEL') ?? 'gemini-3.5-flash-lite';
     const gemRes = await fetch(
@@ -96,11 +118,11 @@ Deno.serve(async (req) => {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
+          systemInstruction: { parts: [{ text: activeSystemPrompt }] },
           contents: [{ role: 'user', parts: [{ text: taskPrompt }] }],
           generationConfig: {
             temperature: 0.35,
-            maxOutputTokens: 450,
+            maxOutputTokens: isAdminMode ? 650 : 450,
           },
         }),
       },
