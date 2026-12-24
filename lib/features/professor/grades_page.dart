@@ -4,6 +4,7 @@ import '../../core/i18n.dart';
 import '../../core/theme.dart';
 import '../../data/local_db.dart';
 import '../../data/models.dart';
+import '../../services/entitlement_service.dart';
 import '../../services/report_service.dart';
 import '../../services/supabase_service.dart';
 
@@ -43,6 +44,14 @@ class _GradesPageState extends State<GradesPage> {
 
   Future<void> _importAndPublish() async {
     final ar = appLang.value == 'ar';
+    if (!EntitlementService.canUse('grades')) {
+      await EntitlementService.showProUpgradeSheet(
+        context,
+        featureName: ar ? 'توزيع الدرجات السرية (Excel)' : 'Private Grades Drop',
+        featureKey: 'grades',
+      );
+      return;
+    }
     if (!SupabaseService.isSignedIn) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(ar ? 'سجّل دخول الأول عشان ترفع الدرجات السرية للطلبة.' : 'Sign in first to publish grades.')),

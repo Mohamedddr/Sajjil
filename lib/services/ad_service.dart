@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -81,15 +82,50 @@ class SajjilAd {
 ///   - Respects expiry date (`expires_at`) and permanent per-ID dismissal (`ad_dismissed_<id>`)
 ///   - Automatically deletes cached files when admin disables/deletes or replaces an ad!
 class AdService {
-  static const int _maxBytes = 15 * 1024 * 1024; // 15 MB safety cap
-  static const int _dataSaverImageMaxBytes = 1024 * 1024; // 1 MB max image in Data Saver!
+  static const int _maxBytes = 15 * 1024 * 1024; // 15 MB safety cap on Wi-Fi
+  static const int _mobileDailyMediaCap = 10 * 1024 * 1024; // 10 MB/day on Mobile Data!
+  static const int _dataSaverImageMaxBytes = 1024 * 1024; // 1 MB max image in Data Saver on mobile
   static const String _kvCacheKey = 'cached_student_ad';
   static bool _checkedThisSession = false;
 
   /// Egyptian Limited-Internet Data Saver (ON by default!):
-  /// Blocks downloading video ads and caps image downloads at 1 MB so students'
-  /// small mobile bundles (e.g. 400 MB) are protected!
+  ///   - On **Wi-Fi / Ethernet**: open media (images + ≤10s videos cache smoothly).
+  ///   - On **Mobile Data**: strict **10 MB/day** media cap (protects 400 MB / 25 EGP bundles),
+  ///     and when [dataSaver] is ON, video ads are skipped cleanly.
+  ///   - Attendance, grades, alerts, and notes NEVER use this cap (< 50 KB/hour!).
   static bool dataSaver = true;
+
+  static Future<bool> isOnWifi() async {
+    try {
+      final results = await Connectivity().checkConnectivity();
+      return results.contains(ConnectivityResult.wifi) || results.contains(ConnectivityResult.ethernet);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static String _todayQuotaKey() {
+    final now = DateTime.now();
+    final m = now.month.toString().padLeft(2, '0');
+    final d = now.day.toString().padLeft(2, '0');
+    return 'mobile_media_bytes_${now.year}$m$d';
+  }
+
+  static Future<int> mobileBytesUsedToday() async {
+    try {
+      return int.tryParse((await LocalDb.getKv(_todayQuotaKey())) ?? '0') ?? 0;
+    } catch (_) {
+      return 0;
+    }
+  }
+
+  static Future<void> _recordMobileBytes(int bytes) async {
+    if (bytes <= 0) return;
+    try {
+      final used = await mobileBytesUsedToday();
+      await LocalDb.setKv(_todayQuotaKey(), '${used + bytes}');
+    } catch (_) {}
+  }
 
   static Future<Directory> _cacheDir() async {
     final base = await getApplicationSupportDirectory();
@@ -208,9 +244,10 @@ class AdService {
     if (await isDismissed(candidate.id)) return null;
 
     // Cache media file locally so it plays instantly & works offline!
+    final onWifi = await isOnWifi();
     String localPath = candidate.localPath;
-    if (candidate.type == 'video' && dataSaver) {
-      // Data Saver protects Egyptian mobile bundles (skip video download, keep text/link if present!)
+    if (!onWifi && candidate.type == 'video' && dataSaver) {
+      // On Mobile Data + Data Saver: protect Egyptian bundles (skip video download, keep text/link!)
       if (candidate.text.isEmpty) return null;
       return SajjilAd(
         id: candidate.id,
@@ -225,7 +262,7 @@ class AdService {
     if (candidate.type == 'image' || candidate.type == 'video') {
       final alreadyOk = localPath.isNotEmpty && File(localPath).existsSync();
       if (!alreadyOk) {
-        localPath = await _downloadMedia(candidate);
+        localPath = await _downloadMedia(candidate, onWifi: onWifi);
       }
       if (localPath.isEmpty) {
         // If media couldn't download and no text fallback, skip silently (never annoy user!)
@@ -256,7 +293,7 @@ class AdService {
     return finalAd;
   }
 
-  static Future<String> _downloadMedia(SajjilAd ad) async {
+  static Future<String> _downloadMedia(SajjilAd ad, {required bool onWifi}) async {
     final uri = Uri.tryParse(ad.mediaUrl);
     if (uri == null || (!uri.scheme.startsWith('http'))) return '';
     try {
@@ -265,6 +302,14 @@ class AdService {
       final safeId = ad.id.replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_');
       final target = File(p.join(dir.path, 'ad_$safeId$ext'));
       if (target.existsSync() && target.lengthSync() > 0) return target.path;
+
+      // Enforce 10 MB/day Mobile Data media ceiling (Wi-Fi stays open!)
+      int remainingMobile = _mobileDailyMediaCap;
+      if (!onWifi) {
+        final usedToday = await mobileBytesUsedToday();
+        remainingMobile = _mobileDailyMediaCap - usedToday;
+        if (remainingMobile <= 0) return '';
+      }
 
       // Clean older cached files before downloading the new campaign
       for (final f in dir.listSync()) {
@@ -278,7 +323,13 @@ class AdService {
         final req = await client.getUrl(uri).timeout(const Duration(seconds: 12));
         final res = await req.close().timeout(const Duration(seconds: 15));
         if (res.statusCode != 200) return '';
-        final cap = (dataSaver && ad.type == 'image') ? _dataSaverImageMaxBytes : _maxBytes;
+        int cap = _maxBytes;
+        if (!onWifi) {
+          cap = remainingMobile < _maxBytes ? remainingMobile : _maxBytes;
+          if (dataSaver && ad.type == 'image' && _dataSaverImageMaxBytes < cap) {
+            cap = _dataSaverImageMaxBytes;
+          }
+        }
         if (res.contentLength > cap) return '';
 
         final sink = target.openWrite();
@@ -294,6 +345,7 @@ class AdService {
         }
         await sink.flush();
         await sink.close();
+        if (!onWifi) await _recordMobileBytes(total);
         return target.lengthSync() > 0 ? target.path : '';
       } finally {
         client.close();

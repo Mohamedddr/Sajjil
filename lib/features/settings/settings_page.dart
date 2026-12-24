@@ -167,8 +167,8 @@ class _SettingsPageState extends State<SettingsPage> {
               title: Text(ar ? 'توفير الباقة (للإنترنت المحدود)' : 'Data Saver Mode'),
               subtitle: Text(
                 ar
-                    ? 'بيمنع تحميل إعلانات الفيديو وبيحافظ على باقتك (كل المحاضرة بتستهلك أقل من 50 KB).'
-                    : 'Blocks video ad downloads and keeps mobile data usage tiny.',
+                    ? 'على Wi-Fi: مفتوح. على باقة الموبايل: حد أقصى 10 MB يوميًا للإعلانات (وحجب الفيديو عند التفعيل). الحضور أقل من 50 KB.'
+                    : 'Wi-Fi: open. Mobile Data: 10 MB/day media cap (videos skipped when ON). Attendance < 50 KB.',
               ),
               value: _dataSaver,
               onChanged: (v) async {

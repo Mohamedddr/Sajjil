@@ -34,9 +34,10 @@ dependencies:
   pdf: ^3.11.1
   share_plus: ^10.0.2
   intl: any
-  # Ads media cache + clickable external links
+  # Ads media cache + clickable external links + Wi-Fi vs Mobile Data awareness
   url_launcher: ^6.3.1
   video_player: ^2.9.2
+  connectivity_plus: ^6.1.0
   # Live Supabase Backend (dedicated Sajjil project)
   supabase_flutter: ^2.8.0
   # Background sync + Local reminders (works even when app is closed!)

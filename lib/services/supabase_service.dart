@@ -817,4 +817,42 @@ class SupabaseService {
     } catch (_) {}
     return null;
   }
+
+  /// Fetches live doctor/user entitlements (Founding 50 Pro trial, grace days, overrides).
+  static Future<Map<String, dynamic>?> fetchMyEntitlements() async {
+    final c = client;
+    if (c == null || !isSignedIn) return null;
+    try {
+      final res = await c.rpc('get_my_entitlements').timeout(const Duration(seconds: 10));
+      if (res is Map) return Map<String, dynamic>.from(res);
+    } catch (e) {
+      debugPrint('fetchMyEntitlements deferred: $e');
+    }
+    return null;
+  }
+
+  /// Optional live AI call via Supabase Edge Function `sajjil-assistant` (Gemini Flash).
+  /// Returns null cleanly if the Edge Function isn't deployed yet or user is offline.
+  static Future<Map<String, dynamic>?> invokeAiAssistant({
+    required String mode, // 'ask' | 'summarize_notes'
+    required String prompt,
+    Map<String, dynamic>? contextData,
+  }) async {
+    final c = client;
+    if (c == null || !isSignedIn) return null;
+    try {
+      final res = await c.functions.invoke(
+        'sajjil-assistant',
+        body: {
+          'mode': mode,
+          'prompt': prompt.trim(),
+          if (contextData != null) 'context': contextData,
+        },
+      ).timeout(const Duration(seconds: 20));
+      if (res.data is Map) return Map<String, dynamic>.from(res.data as Map);
+    } catch (e) {
+      debugPrint('AI Edge Function unavailable (using local mode): $e');
+    }
+    return null;
+  }
 }

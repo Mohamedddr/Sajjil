@@ -429,7 +429,7 @@ tbody tr:hover td{background:var(--surface2)}
 const sb=supabase.createClient('https://ewnvyqsmrxtvszhogjtm.supabase.co','sb_publishable_0MtnRPuiE9r5GM57WfYezg_WcQ09JdO');
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const FEATS=['surveys','bonus','excuses','notes','live','report'];
+const FEATS=['surveys','bonus','excuses','notes','live','report','grades','alerts','ai'];
 const D={};
 let proofChart=null,revChart=null,selTicket=null,userFilter='all',autoRefOn=true,autoRefTimer=null;
 

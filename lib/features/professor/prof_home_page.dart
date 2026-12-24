@@ -10,6 +10,7 @@ import '../../core/signal_v2.dart';
 import '../../core/theme.dart';
 import '../../data/local_db.dart';
 import '../../data/models.dart';
+import '../../services/entitlement_service.dart';
 import '../../services/offline_sync_service.dart';
 import '../../services/report_service.dart';
 import '../../services/supabase_service.dart';
@@ -19,6 +20,7 @@ import '../settings/settings_page.dart';
 import '../shared/account_page.dart';
 import '../shared/support_page.dart';
 import '../shared/surveys_pages.dart';
+import 'ai_assistant_page.dart';
 import 'bonus_page.dart';
 import 'excuses_inbox_page.dart';
 import 'grades_page.dart';
@@ -113,6 +115,7 @@ class _ProfHomePageState extends State<ProfHomePage> {
           setState(() => _waitingProofs = cnt);
         }
       }).catchError((_) {});
+      EntitlementService.load().catchError((_) => const EntitlementSnapshot());
     }
   }
 
@@ -266,6 +269,14 @@ class _ProfHomePageState extends State<ProfHomePage> {
 
   Future<void> _sendLectureAlert() async {
     final ar = appLang.value == 'ar';
+    if (!EntitlementService.canUse('alerts')) {
+      await EntitlementService.showProUpgradeSheet(
+        context,
+        featureName: ar ? 'إلغاء وتنبيه المحاضرات' : 'Lecture Alerts',
+        featureKey: 'alerts',
+      );
+      return;
+    }
     if (!SupabaseService.isSignedIn) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(ar ? 'سجّل دخول الأول لإرسال إشعارات للطلاب.' : 'Sign in first to send alerts.')),
@@ -741,6 +752,36 @@ class _ProfHomePageState extends State<ProfHomePage> {
                   ),
                 ),
               ],
+            ),
+            const SizedBox(height: 10),
+            Card(
+              color: SajjilTheme.cobalt.withValues(alpha: 0.14),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+                side: BorderSide(color: SajjilTheme.cobaltSky.withValues(alpha: 0.45)),
+              ),
+              child: ListTile(
+                leading: const CircleAvatar(
+                  backgroundColor: Color(0x3338BDF8),
+                  child: Icon(Icons.auto_awesome_rounded, color: SajjilTheme.cobaltSky),
+                ),
+                title: Text(
+                  ar ? 'مساعد سجّل الذكي ✨' : 'Sajjil Smart Assistant',
+                  style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 14.5),
+                ),
+                subtitle: Text(
+                  ar
+                      ? 'طلاب في خطر الغياب، ملخص المحاضرة وآراء الطلبة بدون ألفاظ مسيئة'
+                      : 'At-risk students, lecture summaries & clean student feedback',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 12),
+                ),
+                trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 15),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => AiAssistantPage(subjects: _allSubjects)),
+                ),
+              ),
             ),
             const SizedBox(height: 14),
 
