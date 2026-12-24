@@ -4,6 +4,7 @@ import '../../core/i18n.dart';
 import '../../core/theme.dart';
 import '../../services/supabase_service.dart';
 import '../onboarding/onboarding_pages.dart' show showEmailOtpDialog;
+import '../professor/backup_page.dart';
 import 'support_page.dart';
 
 /// Optional Account & Live Sajjil Supabase Sync Page.
@@ -162,6 +163,14 @@ class _AccountPageState extends State<AccountPage> {
                       style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
                     ),
                     const SizedBox(height: 16),
+                    FilledButton.tonalIcon(
+                      onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute(builder: (_) => const BackupPage()),
+                      ),
+                      icon: const Icon(Icons.backup_rounded),
+                      label: Text(ar ? 'النسخ الاحتياطي والاستعادة' : 'Backup & Restore'),
+                    ),
+                    const SizedBox(height: 10),
                     OutlinedButton.icon(
                       onPressed: () async {
                         await SupabaseService.signOut();

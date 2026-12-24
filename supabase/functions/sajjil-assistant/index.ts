@@ -1,7 +1,8 @@
-// Supabase Edge Function: `sajjil-assistant` (v4)
-// - Weighted token/cost-based credit ledger (`ai_get_my_quota` + `ai_record_usage`)
-// - Capped weekly rollover tranches (prevents burning the whole month in Week 1, preserves Fri/Sat!)
-// - Real `ai_pro_agent` mode returning strictly whitelisted structured actions for mandatory Confirm Cards!
+// Supabase Edge Function: `sajjil-assistant` (v5)
+// - Weighted real-cost credit ledger (`ai_get_my_quota` + `ai_record_usage`)
+// - True DAILY rollover (any unused day rolls forward automatically!)
+// - Expanded `ai_pro_agent` with 12 whitelisted real actions (Confirm Cards mandatory!)
+// - Rich multi-subject doctor analytics + custom phone reminders (`schedule_reminder`)
 // - Admin executive AI (`admin_ask`) protected by `is_admin()`.
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4';
@@ -13,36 +14,58 @@ const CORS = {
 };
 
 const SYSTEM_PROMPT = `أنت "مساعد سجّل الذكي" داخل تطبيق الحضور الجامعي سجّل (Sajjil).
-مهمتك محصورة تمامًا في مساعدة الدكتور في شؤون المحاضرات والحضور والمواعيد والأعذار والدرجات.
-- أجب دائمًا باللهجة المصرية المهذبة والمختصرة والواضحة.
-- عند تلخيص ملاحظات الطلبة: لا تعرض أي شتيمة أو لفظ غير لائق أو اسم طالب نهائيًا — لخّص الأفكار الإيجابية والملاحظات المفيدة فقط.
-- لو البيانات الممرّرة لا تكفي للإجابة، قل بصراحة إن المعلومة مش متوفرة.`;
+مهمتك مساعدة الدكتور في شؤون المحاضرات والحضور والمواعيد والسكاشن والأعذار والدرجات.
+- أجب دائمًا باللهجة المصرية المهذبة والمختصرة والعملية.
+- اعتمد على الأرقام الحقيقية الممررة في السياق فقط ولا تخترع بيانات.
+- عند تلخيص ملاحظات الطلبة: لا تعرض أي شتيمة أو لفظ غير لائق أو اسم طالب نهائيًا.`;
 
-const AGENT_PROMPT = `أنت "وكيل AI Pro" داخل تطبيق سجّل (Sajjil).
-تستطيع تجهيز أوامر حقيقية ينفذها التطبيق بعد أن يضغط الدكتور زر «تأكيد التنفيذ»!
-أجب **بصيغة JSON صالحة فقط** بدون markdown أو \`\`\` وبنفس هذا الشكل:
+const AGENT_PROMPT = `أنت "وكيل AI Pro" الذكي داخل تطبيق سجّل (Sajjil).
+تقدر تنفذ أوامر حقيقية ومعقدة للدكتور (أو تجيب عن أسئلته التحليلية عبر كل مواده) عبر كارت تأكيد يظهرله فورًا!
+أجب **بصيغة JSON صالحة فقط** بدون markdown أو \`\`\` وبنفس الشكل:
 {
-  "reply": "رد مصري مختصر وواضح يوضح ماذا ستجهز للتأكيد",
-  "action": null أو أحد الأفعال المسموحة أدناه
+  "reply": "رد مصري مختصر وواضح يوضح التحليل أو ما ستجهزه للتأكيد",
+  "action": null أو أحد الأفعال الـ 12 المسموحة أدناه
 }
 
-الأفعال المسموحة (Whitelist فقط):
-1) حذف مادة: {"type":"delete_subject","subject_query":"اسم أو كود المادة مثل OS"}
-2) حذف طالب من مادة: {"type":"delete_student","student_query":"الاسم أو الرقم الجامعي","subject_query":"اسم/كود المادة أو فارغ لكل المواد"}
-3) قاعدة بونص/ماينص ذكية عبر مادة أو كل المواد: {"type":"bulk_bonus_rule","min_attendance_pct":90,"points":5,"reason":"مكافأة التزام بالحضور","subject_query":"فارغ لكل المواد أو اسم/كود مادة محددة"}
-4) إرسال إشعار إلغاء/تأجيل/تنبيه لمادة: {"type":"send_lecture_alert","subject_query":"اسم أو كود المادة","kind":"cancelled|delayed|info","message":"نص الإشعار"}
-5) البحث عن طالب: {"type":"find_student","student_query":"الاسم أو الرقم الجامعي"}
-6) تصدير تقرير Excel لمادة: {"type":"export_subject_excel","subject_query":"اسم أو كود المادة"}
+الأفعال المسموحة (Whitelist):
+1) إضافة مادة جديدة: {"type":"add_subject","name":"اسم المادة","code":"كود مثل CS401","university_query":"اختياري اسم الجامعة"}
+2) حذف مادة: {"type":"delete_subject","subject_query":"اسم أو كود المادة مثل OS"}
+3) إضافة طالب لمادة: {"type":"add_student","student_id":"الرقم الجامعي","student_name":"الاسم","subject_query":"اسم أو كود المادة"}
+4) حذف طالب من مادة: {"type":"delete_student","student_query":"الاسم أو الرقم الجامعي","subject_query":"اسم/كود المادة أو فارغ لكل المواد"}
+5) إضافة سكشن/معمل: {"type":"add_section","subject_query":"اسم/كود المادة","name":"سكشن 1","kind":"section|lab","day_of_week":0-6,"start_time":"09:00","end_time":"11:00","room":"اختياري","guest_policy":"allow_flag|pending|deny"}
+   (أيام الأسبوع: 0=السبت، 1=الأحد، 2=الاثنين، 3=الثلاثاء، 4=الأربعاء، 5=الخميس، 6=الجمعة)
+6) بدء محاضرة جديدة فورًا: {"type":"start_lecture","subject_query":"اسم أو كود المادة","mode":"br|at"}
+7) قاعدة بونص/ماينص ذكية عبر مادة أو كل المواد: {"type":"bulk_bonus_rule","operator":"gte|lte","threshold_pct":90,"points":5,"reason":"مكافأة التزام","subject_query":"فارغ لكل المواد أو اسم/كود مادة"}
+8) بونص/ماينص لطالب محدد: {"type":"adjust_student","student_query":"الاسم أو الرقم","subject_query":"اسم/كود المادة","points":2,"reason":"مشاركة مميزة"}
+9) إرسال إشعار إلغاء/تأجيل/تنبيه لمادة أو لكل المواد: {"type":"send_lecture_alert","subject_query":"اسم/كود المادة أو فارغ لكل المواد","kind":"cancelled|delayed|info","message":"نص الإشعار"}
+10) جدولة إشعار تذكير على موبايل الدكتور: {"type":"schedule_reminder","title":"عنوان التذكير","body":"التفاصيل","delay_minutes":60}
+11) تصدير تقرير Excel لمادة: {"type":"export_subject_excel","subject_query":"اسم أو كود المادة"}
+12) البحث عن طالب: {"type":"find_student","student_query":"الاسم أو الرقم الجامعي"}
 
-قواعد أمان صارمة:
-- لو الدكتور طلب أي فعل من الـ 6 أفعال دي، ارجّع JSON فيه "action" مكتملة ودقيقة ولا تقل "لا أستطيع" أبدًا!
-- لو الدكتور مجرد بيسأل سؤال عادي أو سلام، خلي "action": null وأجب في "reply".
-- ممنوع أي فعل خارج القائمة الـ 6.`;
+قواعد أمان وجودة:
+- لو الدكتور طلب أي مهمة قابلة للتنفيذ من القائمة فوق، رجّع "action" كاملة ودقيقة ولا تقل "لا أستطيع".
+- لو طلب مقارنة/تحليل/خطة/ملخص، خلي "action": null واكتب تحليل عملي مبني على الأرقام الممررة في السياق.
+- ممنوع أي فعل خارج الـ 12.`;
 
 const ADMIN_SYSTEM_PROMPT = `أنت "مساعد إدارة سجّل OS" الذكي داخل لوحة قيادة مؤسس منصة سجّل (Sajjil).
 مهمتك مساعدة الأدمن فقط في تحليل أرقام المنصة (الدكاترة، الطلاب، السعة، الإيرادات، الفواتير، الأعذار، تذاكر الدعم)، وصياغة ردود الدعم أو الإعلانات القصيرة.
 - أجب دائمًا باللهجة المصرية العملية والمختصرة في نقاط واضحة.
 - اعتمد فقط على الأرقام الحقيقية الممرّرة في السياق ولا تخترع أرقامًا.`;
+
+const ALLOWED_ACTIONS = new Set([
+  'add_subject',
+  'delete_subject',
+  'add_student',
+  'delete_student',
+  'add_section',
+  'start_lecture',
+  'bulk_bonus_rule',
+  'adjust_student',
+  'send_lecture_alert',
+  'schedule_reminder',
+  'export_subject_excel',
+  'find_student',
+]);
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
@@ -109,20 +132,19 @@ Deno.serve(async (req) => {
           JSON.stringify({
             ok: false,
             error: 'ai_pro_required',
-            reply: 'تنفيذ الأوامر داخل التطبيق (زي حذف مادة أو قاعدة بونص عبر كل المواد) مخصص لباقة AI Pro.',
+            reply: 'تنفيذ الأوامر داخل التطبيق مخصص لباقة AI Pro.',
           }),
           { status: 403, headers: CORS },
         );
       }
 
-      // Check weighted capped-rollover quota BEFORE calling Gemini!
       const { data: q } = await sb.rpc('ai_get_my_quota');
       quotaBefore = q ?? null;
       if (q && q.allowed === false) {
         const msg =
-          Number(q.used_today ?? 0) >= Number(q.daily_burst_cap ?? 300)
-            ? `وصلت لسقف الحماية اليومي (${q.daily_burst_cap} وحدة) — تقدر تكمّل بكرة من رصيدك الأسبوعي المترحّل.`
-            : `استخدمت كل الوحدات المفتوحة للأسبوع ده (${q.used_month}/${q.unlocked_so_far} من ${q.monthly_cap} شهريًا). بيترحّل رصيد جديد تلقائيًا بداية الأسبوع القادم!`;
+          Number(q.remaining_month ?? 0) <= 0
+            ? `استهلكت كامل رصيدك الشهري (${q.used_month}/${q.monthly_cap} وحدة). بيتجدد تلقائيًا بداية الشهر الجديد!`
+            : `استهلكت الرصيد المتاح حتى اليوم (${q.used_month}/${q.unlocked_so_far} من إجمالي ${q.monthly_cap} وحدة). بينضافلك ${q.daily_rate ?? 34} وحدة جديدة بكرة تلقائيًا!`;
         return new Response(
           JSON.stringify({ ok: false, error: 'quota_exhausted', reply: msg, quota: q }),
           { status: 429, headers: CORS },
@@ -144,8 +166,8 @@ Deno.serve(async (req) => {
     const mode = isAdminMode
       ? 'admin_ask'
       : (rawMode === 'ai_pro_agent' ? 'ai_pro_agent' : (rawMode === 'summarize_notes' ? 'summarize_notes' : 'ask'));
-    const userPrompt = String(body?.prompt ?? '').slice(0, 1200).trim();
-    const ctxText = JSON.stringify(body?.context ?? {}).slice(0, 6500);
+    const userPrompt = String(body?.prompt ?? '').slice(0, 1400).trim();
+    const ctxText = JSON.stringify(body?.context ?? {}).slice(0, 8000);
 
     const activeSystemPrompt = isAdminMode
       ? ADMIN_SYSTEM_PROMPT
@@ -155,7 +177,7 @@ Deno.serve(async (req) => {
       mode === 'admin_ask'
         ? `طلب مدير المنصة:\n${userPrompt}\n\nلقطة بيانات Sajjil OS الحالية:\n${ctxText}`
         : mode === 'ai_pro_agent'
-          ? `أمر الدكتور:\n${userPrompt}\n\nبيانات المواد والمحاضرات الحالية:\n${ctxText}`
+          ? `أمر الدكتور:\n${userPrompt}\n\nالبيانات الحالية للتطبيق:\n${ctxText}`
           : mode === 'summarize_notes'
             ? `لخّص ملاحظات الطلاب التالية في 3 نقاط مهذبة وواضحة بدون ذكر أي ألفاظ سيئة أو أسماء:\n${ctxText}`
             : `سؤال الدكتور:\n${userPrompt}\n\nسياق المحاضرات الحالي:\n${ctxText}`;
@@ -166,7 +188,7 @@ Deno.serve(async (req) => {
       contents: [{ role: 'user', parts: [{ text: taskPrompt }] }],
       generationConfig: {
         temperature: mode === 'ai_pro_agent' ? 0.15 : 0.35,
-        maxOutputTokens: isAdminMode ? 650 : 500,
+        maxOutputTokens: isAdminMode ? 700 : 600,
         ...(mode === 'ai_pro_agent' ? { responseMimeType: 'application/json' } : {}),
       },
     };
@@ -217,21 +239,13 @@ Deno.serve(async (req) => {
         const parsed = JSON.parse(cleaned);
         reply = String(parsed?.reply ?? '').trim() || 'جاهز لتنفيذ طلبك — راجع كارت التأكيد تحت.';
         if (parsed?.action && typeof parsed.action === 'object') {
-          const allowed = new Set([
-            'delete_subject',
-            'delete_student',
-            'bulk_bonus_rule',
-            'send_lecture_alert',
-            'find_student',
-            'export_subject_excel',
-          ]);
           const t = String((parsed.action as Record<string, unknown>).type ?? '');
-          if (allowed.has(t)) {
+          if (ALLOWED_ACTIONS.has(t)) {
             action = parsed.action as Record<string, unknown>;
           }
         }
       } catch (_) {
-        // Fallback plain text if model didn't return strict JSON
+        // Fallback plain text
       }
       return new Response(
         JSON.stringify({

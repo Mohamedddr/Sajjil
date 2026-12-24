@@ -870,7 +870,7 @@ class SupabaseService {
     return null;
   }
 
-  /// Fetches live weighted AI credit quota (capped weekly rollover tranches!).
+  /// Fetches live weighted AI credit quota (true daily rollover + transparent monthly balance!).
   static Future<Map<String, dynamic>?> fetchMyAiQuota() async {
     final c = client;
     if (c == null || !isSignedIn) return null;
@@ -879,6 +879,90 @@ class SupabaseService {
       if (res is Map) return Map<String, dynamic>.from(res);
     } catch (_) {}
     return null;
+  }
+
+  // ---- Doctor Subject Remote Rename / Delete Sync ----
+  static Future<bool> renameSubjectRemote({
+    required String subjectId,
+    required String name,
+    required String code,
+  }) async {
+    final c = client;
+    if (c == null || !isSignedIn) return false;
+    try {
+      await c.from('subjects').update({
+        'name': name.trim(),
+        'code': code.trim().toUpperCase(),
+        'updated_at': DateTime.now().toUtc().toIso8601String(),
+      }).eq('id', subjectId).timeout(const Duration(seconds: 10));
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<bool> deleteSubjectRemote(String subjectId) async {
+    final c = client;
+    if (c == null || !isSignedIn) return false;
+    try {
+      await c.from('subjects').update({
+        'deleted': true,
+        'updated_at': DateTime.now().toUtc().toIso8601String(),
+      }).eq('id', subjectId).timeout(const Duration(seconds: 10));
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  // ---- Doctor Self-Service Cloud Backup & Restore (`public.archives`) ----
+  static Future<Map<String, dynamic>?> saveDoctorCloudBackup({
+    String label = '',
+    required Map<String, dynamic> payload,
+  }) async {
+    final c = client;
+    if (c == null || !isSignedIn) return null;
+    try {
+      final res = await c.rpc('doctor_save_backup', params: {
+        'p_label': label.trim(),
+        'p_payload': payload,
+      }).timeout(const Duration(seconds: 25));
+      if (res is Map) return Map<String, dynamic>.from(res);
+    } catch (e) {
+      debugPrint('saveDoctorCloudBackup error: $e');
+    }
+    return null;
+  }
+
+  static Future<List<Map<String, dynamic>>> listDoctorCloudBackups() async {
+    final c = client;
+    if (c == null || !isSignedIn) return [];
+    try {
+      final res = await c.rpc('doctor_list_backups').timeout(const Duration(seconds: 12));
+      if (res is List) return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+    } catch (_) {}
+    return [];
+  }
+
+  static Future<Map<String, dynamic>?> getDoctorCloudBackup(String id) async {
+    final c = client;
+    if (c == null || !isSignedIn) return null;
+    try {
+      final res = await c.rpc('doctor_get_backup', params: {'p_id': id}).timeout(const Duration(seconds: 20));
+      if (res is Map) return Map<String, dynamic>.from(res);
+    } catch (_) {}
+    return null;
+  }
+
+  static Future<bool> deleteDoctorCloudBackup(String id) async {
+    final c = client;
+    if (c == null || !isSignedIn) return false;
+    try {
+      await c.rpc('doctor_delete_backup', params: {'p_id': id}).timeout(const Duration(seconds: 10));
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 
   /// Optional live AI call via Supabase Edge Function `sajjil-assistant` (Gemini Flash).

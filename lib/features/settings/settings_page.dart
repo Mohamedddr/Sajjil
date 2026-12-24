@@ -9,6 +9,7 @@ import '../../services/ble_service.dart';
 import '../../services/offline_sync_service.dart';
 import '../../services/supabase_service.dart';
 import '../../widgets/floating_ai_orb.dart';
+import '../professor/backup_page.dart';
 import '../shared/account_page.dart';
 import '../shared/support_page.dart';
 
@@ -210,6 +211,18 @@ class _SettingsPageState extends State<SettingsPage> {
               ),
               value: _sigV2,
               onChanged: _setSigV2,
+            ),
+          ),
+          const SizedBox(height: 12),
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.backup_rounded, color: SajjilTheme.emerald),
+              title: Text(ar ? 'النسخ الاحتياطي والاستعادة' : 'Backup & Restore'),
+              subtitle: Text(ar ? 'حفظ أو استعادة بياناتك من السحابة أو ملف مضغوط (Google Drive)' : 'Cloud or compressed file backup/restore'),
+              trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 16),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const BackupPage()),
+              ),
             ),
           ),
           const SizedBox(height: 12),

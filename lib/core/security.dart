@@ -3,6 +3,8 @@ import 'dart:math';
 
 import 'package:crypto/crypto.dart';
 
+import 'signal_v2.dart';
+
 /// Security utilities for Sajjil:
 /// 1. Rotating Dynamic QR payloads (changes every 10 seconds, signed with HMAC-SHA256)
 /// 2. Compact BLE attendance packet encoding with device fingerprint tag
@@ -51,6 +53,8 @@ class SajjilSecurity {
   }
 
   /// Payload shown inside the professor's rotating QR code.
+  /// Also embeds the current 12s HMAC BR token (`bslot` + `btok`) so scanned QR
+  /// attendance uploads straight to `submit_proof_anywhere` (live AND offline!).
   static String buildQrPayload({
     required String sessionId,
     required String subjectName,
@@ -64,6 +68,8 @@ class SajjilSecurity {
       secret: secret,
       slot: slot,
     );
+    final bslot = SignalV2.currentSlot();
+    final btok = SignalV2.signToken(secret: secret, slot: bslot);
     return jsonEncode({
       'app': 'sajjil',
       'v': 1,
@@ -72,6 +78,8 @@ class SajjilSecurity {
       'code': code,
       'slot': slot,
       'sig': sig,
+      'bslot': bslot,
+      'btok': btok,
     });
   }
 

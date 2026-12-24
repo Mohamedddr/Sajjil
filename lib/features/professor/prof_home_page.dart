@@ -21,6 +21,7 @@ import '../shared/account_page.dart';
 import '../shared/support_page.dart';
 import '../shared/surveys_pages.dart';
 import 'ai_assistant_page.dart';
+import 'backup_page.dart';
 import 'bonus_page.dart';
 import 'excuses_inbox_page.dart';
 import 'grades_page.dart';
@@ -298,6 +299,14 @@ class _ProfHomePageState extends State<ProfHomePage> {
           ],
         ),
         actions: [
+          IconButton(
+            tooltip: ar ? 'النسخ الاحتياطي والاستعادة' : 'Backup & Restore',
+            onPressed: () async {
+              await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const BackupPage()));
+              await _load();
+            },
+            icon: const Icon(Icons.cloud_upload_outlined),
+          ),
           IconButton(
             tooltip: ar ? 'الدعم الفني' : 'Support',
             onPressed: () => Navigator.of(context).push(
@@ -579,6 +588,15 @@ class _ProfHomePageState extends State<ProfHomePage> {
               child: ListView(
                 scrollDirection: Axis.horizontal,
                 children: [
+                  _QuickToolPill(
+                    icon: Icons.backup_rounded,
+                    label: ar ? 'النسخ الاحتياطي' : 'Backup',
+                    color: SajjilTheme.emerald,
+                    onTap: () async {
+                      await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const BackupPage()));
+                      await _load();
+                    },
+                  ),
                   _QuickToolPill(
                     icon: Icons.mark_email_unread_rounded,
                     label: tr('excuses'),
@@ -905,6 +923,9 @@ class _SubjectsPageState extends State<_SubjectsPage> {
     );
     if (ok != true || nameCtrl.text.trim().isEmpty || codeCtrl.text.trim().isEmpty) return;
     await LocalDb.renameSubject(s.id, nameCtrl.text, codeCtrl.text);
+    if (SupabaseService.isSignedIn) {
+      await SupabaseService.renameSubjectRemote(subjectId: s.id, name: nameCtrl.text, code: codeCtrl.text);
+    }
     await _load();
   }
 
@@ -927,6 +948,9 @@ class _SubjectsPageState extends State<_SubjectsPage> {
     );
     if (ok != true) return;
     await LocalDb.deleteSubject(s.id);
+    if (SupabaseService.isSignedIn) {
+      await SupabaseService.deleteSubjectRemote(s.id);
+    }
     await _load();
   }
 

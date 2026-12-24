@@ -5,6 +5,7 @@ import '../../core/security.dart';
 import '../../core/theme.dart';
 import '../../data/local_db.dart';
 import '../../services/supabase_service.dart';
+import '../professor/backup_page.dart';
 import '../shared/account_page.dart';
 
 /// Unified University Life Profile page — now synced with live Sajjil Supabase profiles!
@@ -226,7 +227,22 @@ class _ProfilePageState extends State<ProfilePage> {
               ),
             ],
           ),
-          const SizedBox(height: 12),
+          if (widget.role != 'student') ...[
+            const SizedBox(height: 12),
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.backup_rounded, color: SajjilTheme.emerald),
+                title: Text(isAr ? 'النسخ الاحتياطي والاستعادة' : 'Backup & Restore'),
+                subtitle: Text(isAr ? 'حفظ واسترجاع بياناتك من السحابة أو Google Drive' : 'Save & restore cloud or file backups'),
+                trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 16),
+                onTap: () async {
+                  await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const BackupPage()));
+                  await _load();
+                },
+              ),
+            ),
+          ],
+          const SizedBox(height: 10),
           Card(
             child: ListTile(
               leading: Icon(

@@ -225,6 +225,40 @@ class OfflineSyncService {
     } catch (_) {}
   }
 
+  /// Schedules a real local notification reminder on the doctor's phone (used by AI Pro `schedule_reminder`!).
+  static Future<bool> scheduleCustomReminder({
+    required String title,
+    required String body,
+    required int delayMinutes,
+  }) async {
+    await askNotificationPermission();
+    if (!_notifReady) return false;
+    final mins = delayMinutes.clamp(1, 60 * 24 * 30);
+    final id = 2000 + (DateTime.now().millisecondsSinceEpoch % 50000);
+    try {
+      await _notif.zonedSchedule(
+        id,
+        title.trim(),
+        body.trim(),
+        tz.TZDateTime.now(tz.local).add(Duration(minutes: mins)),
+        const NotificationDetails(
+          android: AndroidNotificationDetails(
+            'sajjil_reminders',
+            'Doctor Reminders',
+            importance: Importance.high,
+            priority: Priority.high,
+          ),
+          iOS: DarwinNotificationDetails(),
+        ),
+        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+        uiLocalNotificationDateInterpretation: UILocalNotificationDateInterpretation.absoluteTime,
+      );
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   static Future<void> scheduleBgProofUpload() async {
     if (!Platform.isAndroid || !_bgReady) return;
     try {

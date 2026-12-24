@@ -93,6 +93,7 @@ class EntitlementSnapshot {
         'locked': locked,
         'lock_note': lockNote,
         'is_pro_active': isProActive,
+        'is_ai_pro_active': isAiProActive,
         'promo': {
           'enabled': promoEnabled,
           'max_doctors': promoMaxDoctors,

@@ -615,18 +615,69 @@ class _StudentHomePageState extends State<StudentHomePage> {
       return;
     }
 
-    await LocalDb.addStudentHistory(
-      (res['sub'] as String?) ?? 'Lecture',
-      (res['code'] as String?) ?? '----',
-      'qr',
-    );
+    final qCode = (res['code'] as String?) ?? '----';
+    final qSub = (res['sub'] as String?) ?? 'Lecture';
+    final bslot = (res['bslot'] as num?)?.toInt() ?? 0;
+    final btok = '${res['btok'] ?? ''}'.trim();
+    await LocalDb.addStudentHistory(qSub, qCode, 'qr');
+
+    // Upload QR attendance directly to Supabase (or queue offline if no internet!)
+    String qrMsg = tr('qr_verified');
+    Color qrColor = SajjilTheme.emerald;
+    if (bslot > 0 && btok.length >= 8 && RegExp(r'^\d{4,5}$').hasMatch(qCode)) {
+      final tag = SajjilSecurity.shortDeviceTag(_deviceId);
+      await LocalDbSignalV2.enqueueProof(
+        lectureCode: qCode,
+        studentId: _studentId,
+        deviceTag: tag,
+        hop: 0,
+        slot: bslot,
+        token: btok,
+        windowHours: 24,
+      );
+      final up = await SupabaseService.submitProofAnywhere(
+        lectureCode: qCode,
+        studentId: _studentId,
+        studentName: _name,
+        slot: bslot,
+        token: btok,
+        hop: 0,
+        deviceTag: tag,
+      );
+      if (up != null && up['ok'] == true) {
+        final st = '${up['state'] ?? ''}';
+        if (st == 'confirmed') {
+          await LocalDb.db.update(
+            'proof_queue',
+            {'status': 'sent'},
+            where: 'lecture_code = ? AND slot = ?',
+            whereArgs: [qCode, bslot],
+          );
+          qrMsg = ar ? 'تم تأكيد حضورك بالـ QR عند الدكتور فورًا ✓ ($qCode)' : 'QR confirmed live ✓ ($qCode)';
+        } else if (st == 'queued_waiting_doctor') {
+          await LocalDb.db.update(
+            'proof_queue',
+            {'status': 'waiting_doctor'},
+            where: 'lecture_code = ? AND slot = ?',
+            whereArgs: [qCode, bslot],
+          );
+          qrColor = SajjilTheme.cobaltSky;
+          qrMsg = ar ? 'اتسجّل الـ QR على السيرفر وبانتظار اتصال الدكتور ($qCode)' : 'QR queued waiting for professor';
+        }
+      } else {
+        await OfflineSyncService.scheduleBgProofUpload();
+        qrColor = SajjilTheme.amber;
+        qrMsg = ar ? 'اتحفظ الـ QR محليًا وهيتبعت تلقائيًا أول ما النت يرجع ($qCode)' : 'QR saved offline — will sync automatically';
+      }
+    }
+
     await _init();
     if (mounted) {
       setState(() {
-        _statusColor = SajjilTheme.emerald;
-        _statusBanner = '${tr('qr_verified')} (${res['code']})';
+        _statusColor = qrColor;
+        _statusBanner = qrMsg;
       });
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('qr_verified'))));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(qrMsg)));
     }
   }
 

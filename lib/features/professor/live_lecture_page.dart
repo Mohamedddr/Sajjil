@@ -174,10 +174,11 @@ class _LiveLecturePageState extends State<LiveLecturePage>
   }
 
   void _refreshQr() {
+    final qrCode = widget.session.mode == 'br' ? _brCode : widget.session.code;
     _qrData = SajjilSecurity.buildQrPayload(
-      sessionId: widget.session.id,
+      sessionId: _brSessionId,
       subjectName: widget.subject.name,
-      code: widget.session.code,
+      code: qrCode,
       secret: widget.session.secret,
     );
   }
@@ -325,16 +326,25 @@ class _LiveLecturePageState extends State<LiveLecturePage>
         setState(() => _syncState = 'offline');
         return;
       }
+      var allOk = true;
       final merged = <Map<String, dynamic>>[...rows];
       final pulledIds = <String>{_brSessionId};
       if (pulledIds.add(widget.session.id)) {
         final r1 = await SupabaseService.pullLiveProofs(widget.session.id);
-        if (r1 != null) merged.addAll(r1);
+        if (r1 != null) {
+          merged.addAll(r1);
+        } else {
+          allOk = false;
+        }
       }
       for (final rnd in _rounds) {
         if (pulledIds.add(rnd.id)) {
           final rr = await SupabaseService.pullLiveProofs(rnd.id);
-          if (rr != null) merged.addAll(rr);
+          if (rr != null) {
+            merged.addAll(rr);
+          } else {
+            allOk = false;
+          }
         }
       }
 
@@ -399,7 +409,7 @@ class _LiveLecturePageState extends State<LiveLecturePage>
       }
 
       setState(() {
-        _syncState = 'live';
+        _syncState = allOk ? 'live' : 'offline';
         _lastPullAt = DateTime.now();
         _lastUiSec = 0;
       });
@@ -436,7 +446,7 @@ class _LiveLecturePageState extends State<LiveLecturePage>
       await BleService.stopBroadcast();
       final now = DateTime.now();
       if (mounted) setState(() => _brActive = false);
-      unawaited(OfflineSyncService.markDoctorSessionEnded(widget.session.id));
+      unawaited(OfflineSyncService.markDoctorSessionEnded(_brSessionId));
       unawaited(_syncBrSession(liveActive: false, endedAt: now));
       return;
     }
@@ -931,7 +941,18 @@ class _LiveLecturePageState extends State<LiveLecturePage>
             ],
             selected: {_activeMethod},
             showSelectedIcon: false,
-            onSelectionChanged: (s) => setState(() => _activeMethod = s.first),
+            onSelectionChanged: (s) {
+              final next = s.first;
+              setState(() {
+                _activeMethod = next;
+                if (next == 1) _refreshQr();
+              });
+              // Auto-sync session when doctor opens QR tab so scanned students appear LIVE!
+              if (next == 1 && SupabaseService.isSignedIn) {
+                unawaited(_syncBrSession(liveActive: true));
+                _startPullLoop();
+              }
+            },
           ),
         ),
         if (_currentSection != null)
@@ -1313,7 +1334,7 @@ class _LiveLecturePageState extends State<LiveLecturePage>
                       Text(tr('lecture_code'), style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
                       const SizedBox(height: 4),
                       Text(
-                        widget.session.code,
+                        widget.session.mode == 'br' ? _brCode : widget.session.code,
                         style: const TextStyle(fontSize: 42, fontWeight: FontWeight.w900, letterSpacing: 6),
                       ),
                       const SizedBox(height: 14),
