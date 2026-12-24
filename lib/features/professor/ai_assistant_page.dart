@@ -7,6 +7,7 @@ import '../../data/local_db.dart';
 import '../../data/models.dart';
 import '../../services/entitlement_service.dart';
 import '../../services/supabase_service.dart';
+import '../../widgets/floating_ai_orb.dart';
 import 'excuses_inbox_page.dart';
 
 class _ChatMsg {
@@ -40,6 +41,7 @@ class _AiAssistantPageState extends State<AiAssistantPage> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => aiOrbInChat.value = true);
     _init();
   }
 
@@ -363,6 +365,7 @@ class _AiAssistantPageState extends State<AiAssistantPage> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.addPostFrameCallback((_) => aiOrbInChat.value = false);
     _inputC.dispose();
     _scrollC.dispose();
     super.dispose();

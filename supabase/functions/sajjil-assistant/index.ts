@@ -89,7 +89,7 @@ Deno.serve(async (req) => {
         ? `لخّص ملاحظات الطلاب التالية عن المحاضرة في 3 نقاط مهذبة وواضحة بدون ذكر أي ألفاظ سيئة أو سباب أو أسماء:\n${ctxText}`
         : `سؤال الدكتور:\n${userPrompt}\n\nسياق المحاضرات الحالي (بيانات حقيقية من التطبيق):\n${ctxText}`;
 
-    const model = Deno.env.get('GEMINI_MODEL') ?? 'gemini-2.5-flash';
+    const model = Deno.env.get('GEMINI_MODEL') ?? 'gemini-3.5-flash-lite';
     const gemRes = await fetch(
       `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(geminiKey)}`,
       {
@@ -107,9 +107,15 @@ Deno.serve(async (req) => {
     );
 
     if (!gemRes.ok) {
+      let msg = 'مقدرتش أتواصل مع المساعد السحابي دلوقتي — جرّب تاني بعد شوية.';
+      if (gemRes.status === 429) {
+        msg = 'وصلنا لحد الاستخدام المجاني اليومي لـ Gemini مؤقتًا — كل الأدوات المحلية السريعة شغّالة معاك عادي!';
+      } else if (gemRes.status === 401 || gemRes.status === 403) {
+        msg = 'مفتاح GEMINI_API_KEY محتاج مراجعة في إعدادات Supabase Secrets.';
+      }
       return new Response(
-        JSON.stringify({ ok: false, error: 'gemini_error', status: gemRes.status }),
-        { status: 502, headers: CORS },
+        JSON.stringify({ ok: false, error: 'gemini_error', status: gemRes.status, reply: msg }),
+        { status: gemRes.status === 429 ? 429 : 502, headers: CORS },
       );
     }
 

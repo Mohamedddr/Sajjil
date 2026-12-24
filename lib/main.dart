@@ -12,6 +12,7 @@ import 'features/professor/prof_home_page.dart';
 import 'features/student/student_home_page.dart';
 import 'services/offline_sync_service.dart';
 import 'services/supabase_service.dart';
+import 'widgets/floating_ai_orb.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -123,6 +124,7 @@ class SajjilApp extends StatelessWidget {
       builder: (_, lang, __) => ValueListenableBuilder<ThemeMode>(
         valueListenable: appThemeMode,
         builder: (_, themeMode, __) => MaterialApp(
+          navigatorKey: sajjilNavKey,
           debugShowCheckedModeBanner: false,
           title: tr('app_name'),
           theme: SajjilTheme.light(),
@@ -137,7 +139,7 @@ class SajjilApp extends StatelessWidget {
           ],
           builder: (_, child) => Directionality(
             textDirection: lang == 'ar' ? TextDirection.rtl : TextDirection.ltr,
-            child: child ?? const SizedBox.shrink(),
+            child: FloatingAiOrbHost(child: child ?? const SizedBox.shrink()),
           ),
           home: initError != null
               ? Scaffold(
@@ -204,6 +206,12 @@ class _RootGateState extends State<_RootGate> {
 
   @override
   Widget build(BuildContext context) {
+    final isDoc = _langChosen && (_role == 'professor' || _role == 'assistant');
+    if (aiOrbRoleAllowed.value != isDoc) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        aiOrbRoleAllowed.value = isDoc;
+      });
+    }
     if (!_langChosen) {
       return LanguagePickPage(onPicked: () => setState(() => _langChosen = true));
     }

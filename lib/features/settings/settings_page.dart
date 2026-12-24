@@ -8,6 +8,7 @@ import '../../services/ad_service.dart';
 import '../../services/ble_service.dart';
 import '../../services/offline_sync_service.dart';
 import '../../services/supabase_service.dart';
+import '../../widgets/floating_ai_orb.dart';
 import '../shared/account_page.dart';
 import '../shared/support_page.dart';
 
@@ -158,6 +159,23 @@ class _SettingsPageState extends State<SettingsPage> {
                   ),
                 ],
               ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Card(
+            child: SwitchListTile(
+              secondary: const Icon(Icons.auto_awesome_rounded, color: SajjilTheme.cobaltSky),
+              title: Text(ar ? 'كرة المساعد الذكي العائمة' : 'Floating AI Orb'),
+              subtitle: Text(
+                ar
+                    ? 'بتظهر على جنب الشاشة في كل الواجهات وتقدر تسحبها لأي مكان.'
+                    : 'Draggable assistant bubble shown across doctor screens.',
+              ),
+              value: aiOrbEnabled.value,
+              onChanged: (v) async {
+                setState(() => aiOrbEnabled.value = v);
+                await LocalDb.setKv('ai_orb_enabled', v ? '1' : '0');
+              },
             ),
           ),
           const SizedBox(height: 12),
