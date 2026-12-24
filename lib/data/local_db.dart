@@ -603,6 +603,44 @@ class LocalDb {
     await db.delete('student_notes', where: 'id = ?', whereArgs: [id]);
   }
 
+  // ---- Persistent Local AI Chat History (saved offline & included in Backups!) ----
+  static Future<void> ensureAiChatTable() async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS ai_messages (
+        id TEXT PRIMARY KEY,
+        from_user INTEGER NOT NULL,
+        text TEXT NOT NULL,
+        credits_used INTEGER,
+        created_at INTEGER NOT NULL
+      )
+    ''');
+  }
+
+  static Future<List<Map<String, Object?>>> getAiMessages({int limit = 120}) async {
+    await ensureAiChatTable();
+    return db.query('ai_messages', orderBy: 'created_at ASC', limit: limit);
+  }
+
+  static Future<void> addAiMessage({
+    required bool fromUser,
+    required String text,
+    int? creditsUsed,
+  }) async {
+    await ensureAiChatTable();
+    await db.insert('ai_messages', {
+      'id': newId(),
+      'from_user': fromUser ? 1 : 0,
+      'text': text,
+      'credits_used': creditsUsed,
+      'created_at': _now(),
+    });
+  }
+
+  static Future<void> clearAiMessages() async {
+    await ensureAiChatTable();
+    await db.delete('ai_messages');
+  }
+
   static Future<void> deleteStudent(String subjectId, String studentId) async {
     await db.update(
       'students',

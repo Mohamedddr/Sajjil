@@ -199,7 +199,7 @@ class _AdCardSheetState extends State<_AdCardSheet> {
                           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                           decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(99)),
                           child: Text(
-                            '≤ ${ad.maxSec}s',
+                            appLang.value == 'ar' ? 'حتى ${ad.maxSec} ث' : 'up to ${ad.maxSec}s',
                             style: const TextStyle(color: Colors.white, fontSize: 10.5, fontWeight: FontWeight.w700),
                           ),
                         ),

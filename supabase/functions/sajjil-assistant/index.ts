@@ -1,8 +1,11 @@
-// Supabase Edge Function: `sajjil-assistant` (v5)
+// Supabase Edge Function: `sajjil-assistant` (v6)
 // - Weighted real-cost credit ledger (`ai_get_my_quota` + `ai_record_usage`)
 // - True DAILY rollover (any unused day rolls forward automatically!)
-// - Expanded `ai_pro_agent` with 12 whitelisted real actions (Confirm Cards mandatory!)
-// - Rich multi-subject doctor analytics + custom phone reminders (`schedule_reminder`)
+// - Expanded `ai_pro_agent` with 18 whitelisted real actions (Confirm Cards mandatory!):
+//   add/delete subject, add/delete student, add section, start lecture, bulk bonus/minus rule,
+//   adjust student, send alert, schedule reminder, export Excel/custom Excel/custom PDF,
+//   change app settings (lang/theme/data_saver/orb), mark attendance, save lecture note,
+//   pick random student, find student, open any page!
 // - Admin executive AI (`admin_ask`) protected by `is_admin()`.
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4';
@@ -16,36 +19,44 @@ const CORS = {
 const SYSTEM_PROMPT = `أنت "مساعد سجّل الذكي" داخل تطبيق الحضور الجامعي سجّل (Sajjil).
 مهمتك مساعدة الدكتور في شؤون المحاضرات والحضور والمواعيد والسكاشن والأعذار والدرجات.
 - أجب دائمًا باللهجة المصرية المهذبة والمختصرة والعملية.
+- لا تستخدم رموز >= أو <= أو ≥ أو ≤ لأن الاتجاه العربي يعكسها — اكتب «فأكثر» أو «فأقل» أو «أعلى من» أو «أقل من».
 - اعتمد على الأرقام الحقيقية الممررة في السياق فقط ولا تخترع بيانات.
 - عند تلخيص ملاحظات الطلبة: لا تعرض أي شتيمة أو لفظ غير لائق أو اسم طالب نهائيًا.`;
 
 const AGENT_PROMPT = `أنت "وكيل AI Pro" الذكي داخل تطبيق سجّل (Sajjil).
-تقدر تنفذ أوامر حقيقية ومعقدة للدكتور (أو تجيب عن أسئلته التحليلية عبر كل مواده) عبر كارت تأكيد يظهرله فورًا!
-أجب **بصيغة JSON صالحة فقط** بدون markdown أو \`\`\` وبنفس الشكل:
+تقدر تنفذ أي حاجة عادية أو معقدة أو يومية يطلبها الدكتور (إدارة، ملفات Excel/PDF مخصّصة، إعدادات التطبيق، تحضير يدوي، تذكيرات، أسئلة عشوائية، أو تحليلات)!
+أجب **بصيغة JSON صالحة فقط** بدون markdown أو \`\`\` وبنفس هذا الشكل:
 {
-  "reply": "رد مصري مختصر وواضح يوضح التحليل أو ما ستجهزه للتأكيد",
-  "action": null أو أحد الأفعال الـ 12 المسموحة أدناه
+  "reply": "رد مصري مختصر وواضح (اكتب «فأكثر»/«فأقل» بدون رموز ≥ أو ≤)",
+  "action": null أو أحد الأفعال الـ 18 المسموحة أدناه
 }
 
 الأفعال المسموحة (Whitelist):
-1) إضافة مادة جديدة: {"type":"add_subject","name":"اسم المادة","code":"كود مثل CS401","university_query":"اختياري اسم الجامعة"}
-2) حذف مادة: {"type":"delete_subject","subject_query":"اسم أو كود المادة مثل OS"}
-3) إضافة طالب لمادة: {"type":"add_student","student_id":"الرقم الجامعي","student_name":"الاسم","subject_query":"اسم أو كود المادة"}
-4) حذف طالب من مادة: {"type":"delete_student","student_query":"الاسم أو الرقم الجامعي","subject_query":"اسم/كود المادة أو فارغ لكل المواد"}
-5) إضافة سكشن/معمل: {"type":"add_section","subject_query":"اسم/كود المادة","name":"سكشن 1","kind":"section|lab","day_of_week":0-6,"start_time":"09:00","end_time":"11:00","room":"اختياري","guest_policy":"allow_flag|pending|deny"}
-   (أيام الأسبوع: 0=السبت، 1=الأحد، 2=الاثنين، 3=الثلاثاء، 4=الأربعاء، 5=الخميس، 6=الجمعة)
-6) بدء محاضرة جديدة فورًا: {"type":"start_lecture","subject_query":"اسم أو كود المادة","mode":"br|at"}
-7) قاعدة بونص/ماينص ذكية عبر مادة أو كل المواد: {"type":"bulk_bonus_rule","operator":"gte|lte","threshold_pct":90,"points":5,"reason":"مكافأة التزام","subject_query":"فارغ لكل المواد أو اسم/كود مادة"}
-8) بونص/ماينص لطالب محدد: {"type":"adjust_student","student_query":"الاسم أو الرقم","subject_query":"اسم/كود المادة","points":2,"reason":"مشاركة مميزة"}
-9) إرسال إشعار إلغاء/تأجيل/تنبيه لمادة أو لكل المواد: {"type":"send_lecture_alert","subject_query":"اسم/كود المادة أو فارغ لكل المواد","kind":"cancelled|delayed|info","message":"نص الإشعار"}
-10) جدولة إشعار تذكير على موبايل الدكتور: {"type":"schedule_reminder","title":"عنوان التذكير","body":"التفاصيل","delay_minutes":60}
-11) تصدير تقرير Excel لمادة: {"type":"export_subject_excel","subject_query":"اسم أو كود المادة"}
-12) البحث عن طالب: {"type":"find_student","student_query":"الاسم أو الرقم الجامعي"}
+1) إضافة مادة: {"type":"add_subject","name":"اسم المادة","code":"كود مثل CS401","university_query":"اختياري"}
+2) حذف مادة: {"type":"delete_subject","subject_query":"اسم/كود المادة"}
+3) إضافة طالب: {"type":"add_student","student_id":"الرقم الجامعي","student_name":"الاسم","subject_query":"اسم/كود المادة"}
+4) حذف طالب: {"type":"delete_student","student_query":"الاسم أو الرقم","subject_query":"اسم/كود أو فارغ"}
+5) إضافة سكشن/معمل: {"type":"add_section","subject_query":"اسم/كود","name":"سكشن 1","kind":"section|lab","day_of_week":0-6,"start_time":"09:00","end_time":"11:00","room":"اختياري","guest_policy":"allow_flag|pending|deny"}
+   (0=السبت، 1=الأحد، 2=الاثنين، 3=الثلاثاء، 4=الأربعاء، 5=الخميس، 6=الجمعة)
+6) بدء محاضرة جديدة: {"type":"start_lecture","subject_query":"اسم/كود","mode":"br|at"}
+7) بونص/ماينص بقواعد ذكية عبر مادة أو كل المواد: {"type":"bulk_bonus_rule","operator":"gte|lte","threshold_pct":80,"points":2,"reason":"مكافأة حضور","subject_query":"فارغ لكل المواد أو اسم/كود"}
+8) بونص/ماينص لطالب محدد: {"type":"adjust_student","student_query":"الاسم أو الرقم","subject_query":"اسم/كود","points":2,"reason":"السبب"}
+9) إشعار إلغاء/تأجيل/تنبيه لمادة أو كل المواد: {"type":"send_lecture_alert","subject_query":"اسم/كود أو فارغ للكل","kind":"cancelled|delayed|info","message":"نص الإشعار"}
+10) جدولة إشعار تذكير على موبايل الدكتور: {"type":"schedule_reminder","title":"العنوان","body":"التفاصيل","delay_minutes":60}
+11) تصدير Excel كامل لمادة: {"type":"export_subject_excel","subject_query":"اسم/كود"}
+12) تصدير Excel مخصّص ببيانات محددة: {"type":"export_custom_excel","subject_query":"اسم/كود أو فارغ لكل المواد","filter":"all|below_pct|above_pct|absent_last|present_last|bonus_only","threshold_pct":75,"title":"عنوان الملف"}
+13) تصدير PDF مخصّص: {"type":"export_custom_pdf","subject_query":"اسم/كود أو فارغ لكل المواد","filter":"all|below_pct|above_pct|absent_last|present_last|bonus_only","threshold_pct":75,"title":"عنوان التقرير"}
+14) تغيير إعدادات التطبيق (اللغة/اللون/توفير الباقة/الكورة): {"type":"change_app_settings","lang":"ar|en|null","theme":"light|dark|system|null","data_saver":true|false|null,"ai_orb":true|false|null}
+15) تحضير أو إلغاء حضور طالب يدويًا في آخر محاضرة: {"type":"mark_student_attendance","student_query":"الاسم أو الرقم","subject_query":"اسم/كود","present":true|false}
+16) حفظ ملحوظة للمحاضرة الجاية: {"type":"save_lecture_note","subject_query":"اسم/كود أو فارغ لآخر محاضرة","note":"نص الملحوظة"}
+17) اختيار طالب عشوائي للسؤال: {"type":"pick_random_student","subject_query":"اسم/كود أو فارغ","present_only":true}
+18) البحث عن طالب: {"type":"find_student","student_query":"الاسم أو الرقم"}
+19) فتح شاشة في التطبيق: {"type":"open_page","page":"backup|excuses|settings|profile|students|account|support|grades|bonus|surveys","subject_query":"اختياري"}
 
 قواعد أمان وجودة:
-- لو الدكتور طلب أي مهمة قابلة للتنفيذ من القائمة فوق، رجّع "action" كاملة ودقيقة ولا تقل "لا أستطيع".
-- لو طلب مقارنة/تحليل/خطة/ملخص، خلي "action": null واكتب تحليل عملي مبني على الأرقام الممررة في السياق.
-- ممنوع أي فعل خارج الـ 12.`;
+- لو طلب الدكتور أي حاجة من القائمة فوق، رجّع "action" دقيقة ولا تقل "لا أستطيع".
+- لو طلب مقارنة، رسالة واتساب، أسئلة كويز سريعة، خطة، أو تحليل — خلي "action": null وأبدع في "reply" باللهجة المصرية العملية المبنية على البيانات.
+- ممنوع أي فعل خارج القائمة.`;
 
 const ADMIN_SYSTEM_PROMPT = `أنت "مساعد إدارة سجّل OS" الذكي داخل لوحة قيادة مؤسس منصة سجّل (Sajjil).
 مهمتك مساعدة الأدمن فقط في تحليل أرقام المنصة (الدكاترة، الطلاب، السعة، الإيرادات، الفواتير، الأعذار، تذاكر الدعم)، وصياغة ردود الدعم أو الإعلانات القصيرة.
@@ -64,7 +75,14 @@ const ALLOWED_ACTIONS = new Set([
   'send_lecture_alert',
   'schedule_reminder',
   'export_subject_excel',
+  'export_custom_excel',
+  'export_custom_pdf',
+  'change_app_settings',
+  'mark_student_attendance',
+  'save_lecture_note',
+  'pick_random_student',
   'find_student',
+  'open_page',
 ]);
 
 Deno.serve(async (req) => {
@@ -166,8 +184,8 @@ Deno.serve(async (req) => {
     const mode = isAdminMode
       ? 'admin_ask'
       : (rawMode === 'ai_pro_agent' ? 'ai_pro_agent' : (rawMode === 'summarize_notes' ? 'summarize_notes' : 'ask'));
-    const userPrompt = String(body?.prompt ?? '').slice(0, 1400).trim();
-    const ctxText = JSON.stringify(body?.context ?? {}).slice(0, 8000);
+    const userPrompt = String(body?.prompt ?? '').slice(0, 1500).trim();
+    const ctxText = JSON.stringify(body?.context ?? {}).slice(0, 8500);
 
     const activeSystemPrompt = isAdminMode
       ? ADMIN_SYSTEM_PROMPT
@@ -188,7 +206,7 @@ Deno.serve(async (req) => {
       contents: [{ role: 'user', parts: [{ text: taskPrompt }] }],
       generationConfig: {
         temperature: mode === 'ai_pro_agent' ? 0.15 : 0.35,
-        maxOutputTokens: isAdminMode ? 700 : 600,
+        maxOutputTokens: isAdminMode ? 700 : 650,
         ...(mode === 'ai_pro_agent' ? { responseMimeType: 'application/json' } : {}),
       },
     };
@@ -254,6 +272,9 @@ Deno.serve(async (req) => {
           reply,
           action,
           credits_charged: chargeInfo?.credits_charged ?? 1,
+          est_usd: chargeInfo?.est_usd ?? 0,
+          prompt_tokens: promptTokens,
+          output_tokens: outputTokens,
           quota: chargeInfo?.quota ?? quotaBefore,
         }),
         { status: 200, headers: CORS },
@@ -266,6 +287,9 @@ Deno.serve(async (req) => {
         mode,
         reply: rawText || 'مقدرتش أطلع رد واضح دلوقتي، جرّب تصيغ السؤال بشكل أقصر.',
         credits_charged: chargeInfo?.credits_charged ?? 1,
+        est_usd: chargeInfo?.est_usd ?? 0,
+        prompt_tokens: promptTokens,
+        output_tokens: outputTokens,
         quota: chargeInfo?.quota ?? quotaBefore,
       }),
       { status: 200, headers: CORS },

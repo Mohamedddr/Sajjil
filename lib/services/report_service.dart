@@ -236,4 +236,66 @@ class ReportService {
     );
     return filePath;
   }
+
+  /// Exports a CUSTOM filtered Excel sheet (used by `AI Pro`: e.g. absent only, <75%, ≥90%, bonus holders!).
+  static Future<({String path, int rowCount})> exportCustomFilteredExcel({
+    required String title,
+    required List<String> headers,
+    required List<List<String>> rows,
+  }) async {
+    final excel = Excel.createExcel();
+    const sheetName = 'Report';
+    excel.rename(excel.getDefaultSheet() ?? 'Sheet1', sheetName);
+    final sheet = excel[sheetName];
+    sheet.appendRow(headers.map((h) => TextCellValue(h)).toList());
+    for (final r in rows) {
+      sheet.appendRow(r.map((c) => TextCellValue(c)).toList());
+    }
+    final dir = await getApplicationDocumentsDirectory();
+    final stamp = DateTime.now().millisecondsSinceEpoch;
+    final filePath = p.join(dir.path, 'sajjil_custom_$stamp.xlsx');
+    final bytes = excel.encode();
+    if (bytes == null) throw StateError('Failed to encode custom Excel file');
+    await File(filePath).writeAsBytes(bytes, flush: true);
+
+    await Share.shareXFiles([XFile(filePath)], text: title);
+    return (path: filePath, rowCount: rows.length);
+  }
+
+  /// Exports a CUSTOM filtered PDF report (used by `AI Pro`).
+  static Future<({String path, int rowCount})> exportCustomPdf({
+    required String title,
+    required String subtitle,
+    required List<String> headers,
+    required List<List<String>> rows,
+  }) async {
+    final doc = pw.Document();
+    doc.addPage(
+      pw.MultiPage(
+        pageFormat: PdfPageFormat.a4,
+        build: (ctx) => [
+          pw.Header(
+            level: 0,
+            child: pw.Column(
+              crossAxisAlignment: pw.CrossAxisAlignment.start,
+              children: [
+                pw.Text('Sajjil - Custom Report', style: pw.TextStyle(fontSize: 18, fontWeight: pw.FontWeight.bold)),
+                pw.SizedBox(height: 4),
+                pw.Text(subtitle),
+                pw.Text('Rows: ${rows.length} | Generated: ${fmtDateTime(DateTime.now().millisecondsSinceEpoch)}'),
+              ],
+            ),
+          ),
+          pw.SizedBox(height: 10),
+          pw.TableHelper.fromTextArray(headers: headers, data: rows),
+        ],
+      ),
+    );
+    final dir = await getApplicationDocumentsDirectory();
+    final stamp = DateTime.now().millisecondsSinceEpoch;
+    final filePath = p.join(dir.path, 'sajjil_custom_$stamp.pdf');
+    await File(filePath).writeAsBytes(await doc.save(), flush: true);
+    await Share.shareXFiles([XFile(filePath)], text: title);
+    return (path: filePath, rowCount: rows.length);
+  }
 }

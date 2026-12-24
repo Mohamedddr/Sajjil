@@ -708,23 +708,88 @@ function openDrawer(id){
     <div class="field"><label>رسالة القفل</label><input id="dr_note" class="inp" value="${esc(d.lock_note||'')}"></div>
     <div class="field"><label>ملاحظة إدارية داخلية (لا تظهر للمستخدم)</label><textarea id="dr_adm" rows="3" class="inp" placeholder="تفاصيل التعاقد أو سبب الاستثناء...">${esc(d.admin_note||'')}</textarea></div>
     <button class="btn btn-pri" style="padding:12px" onclick="saveDrawer('${d.id}')">حفظ التغييرات ✓</button>
-    <div style="border-top:1px solid var(--border);padding-top:12px;display:flex;gap:8px">
-      <button class="btn btn-ghost" style="flex:1" onclick="exportDoctorArchive('${d.id}','${esc((d.email||'doctor').replace(/[^a-zA-Z0-9._-]/g,'_'))}')">⬇ تنزيل أرشيف الدكتور (JSON للـ Drive/HDD)</button>
+    <div style="border-top:1px solid var(--border);padding-top:12px;display:flex;flex-direction:column;gap:8px">
+      <button class="btn btn-pri" style="width:100%" onclick="exportDoctorExcel('${d.id}','${esc((d.email||'doctor').replace(/[^a-zA-Z0-9._-]/g,'_'))}')">📊 تنزيل تقرير Excel شامل (يفتح في Excel علطول)</button>
+      <button class="btn btn-ghost" style="width:100%" onclick="exportDoctorArchive('${d.id}','${esc((d.email||'doctor').replace(/[^a-zA-Z0-9._-]/g,'_'))}')">⬇ نسخة استعادة تقنية (.json للـ Drive أو التطبيق)</button>
     </div>
   `;
   $('drawerBg').classList.add('on');
 }
+function xmlEsc(s){return String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')}
+function makeSheetXml(name,headers,rows){
+  const hdr='<Row ss:StyleID="hdr">'+headers.map(h=>`<Cell><Data ss:Type="String">${xmlEsc(h)}</Data></Cell>`).join('')+'</Row>';
+  const body=rows.map(r=>'<Row>'+r.map(v=>typeof v==='number'&&isFinite(v)?`<Cell><Data ss:Type="Number">${v}</Data></Cell>`:`<Cell><Data ss:Type="String">${xmlEsc(v)}</Data></Cell>`).join('')+'</Row>').join('');
+  return `<Worksheet ss:Name="${xmlEsc(name.slice(0,31))}" ss:RightToLeft="1"><Table>${hdr}${body}</Table></Worksheet>`;
+}
+async function exportDoctorExcel(id,safeMail){
+  try{
+    toast('جاري تجهيز تقرير Excel شامل للدكتور...');
+    const b=await call('admin_export_doctor_bundle',{p_doctor_id:id});
+    const doc=b.doctor||{};
+    const subs=b.subjects||[],enr=b.enrollments||[],sess=b.sessions||[],att=b.attendance||[],adjs=b.adjustments||[],exc=b.excuses||[];
+    const subMap=Object.fromEntries(subs.map(s=>[s.id,s]));
+    const stuNameMap=Object.fromEntries(enr.map(e=>[e.student_id,e.name||e.student_id]));
+    const sessMap=Object.fromEntries(sess.map(ss=>[ss.id,ss]));
+    const attByStuSub={};
+    for(const a of att){const ss=sessMap[a.session_id];if(!ss)continue;const k=ss.subject_id+'|'+a.student_id;attByStuSub[k]=(attByStuSub[k]||0)+1}
+    const lecBySub={};for(const ss of sess){if(!ss.deleted)lecBySub[ss.subject_id]=(lecBySub[ss.subject_id]||0)+1}
+    const bonusByStuSub={};for(const ad of adjs){if(ad.deleted)continue;const k=ad.subject_id+'|'+ad.student_id;bonusByStuSub[k]=(bonusByStuSub[k]||0)+(Number(ad.points)||0)}
+
+    const summaryRows=[
+      ['الاسم',doc.full_name||'—'],
+      ['البريد الإلكتروني',doc.email||'—'],
+      ['الدور',doc.role||'doctor'],
+      ['الخطة',doc.plan||'free'],
+      ['تاريخ التصدير',new Date().toLocaleString('ar-EG')],
+      ['عدد المواد',subs.length],
+      ['إجمالي قيود الطلاب',enr.length],
+      ['عدد المحاضرات',sess.length],
+      ['إجمالي تسجيلات الحضور',att.length],
+      ['عدد تعديلات البونص/الماينص',adjs.length],
+      ['عدد الأعذار',exc.length],
+    ];
+    const subRows=subs.map(s=>[s.name||'',s.code||'',s.share_code||'',enr.filter(e=>e.subject_id===s.id&&!e.deleted).length,lecBySub[s.id]||0,s.deleted?'محذوفة':'نشطة']);
+    const stuRows=enr.filter(e=>!e.deleted).map(e=>{
+      const sm=subMap[e.subject_id]||{};const tot=lecBySub[e.subject_id]||0;const pre=attByStuSub[e.subject_id+'|'+e.student_id]||0;
+      return [sm.name||'',sm.code||'',e.student_id||'',e.name||'',pre,tot,tot?Math.round((pre/tot)*100)+'%':'0%',bonusByStuSub[e.subject_id+'|'+e.student_id]||0];
+    });
+    const lecRows=sess.map(ss=>{const sm=subMap[ss.subject_id]||{};return [sm.name||'',ss.code||'',ss.mode||'',String(ss.started_at||'').slice(0,16).replace('T',' '),att.filter(a=>a.session_id===ss.id).length,ss.note||'',ss.deleted?'محذوفة':'نشطة']});
+    const attRows=att.map(a=>{const ss=sessMap[a.session_id]||{};const sm=subMap[ss.subject_id]||{};return [sm.name||'',ss.code||'',a.student_id||'',stuNameMap[a.student_id]||'',a.method||'',String(a.marked_at||'').slice(0,16).replace('T',' ')]});
+    const adjRows=adjs.map(ad=>{const sm=subMap[ad.subject_id]||{};return [sm.name||'',ad.student_id||'',stuNameMap[ad.student_id]||'',Number(ad.points)||0,ad.reason||'',String(ad.created_at||'').slice(0,16).replace('T',' '),ad.deleted?'محذوف':'فعال']});
+    const excRows=exc.map(ex=>{const sm=subMap[ex.subject_id]||{};return [sm.name||'',ex.student_id||'',ex.student_name||stuNameMap[ex.student_id]||'',ex.excuse_type||'',ex.details||'',ex.status||'',String(ex.created_at||'').slice(0,16).replace('T',' ')]});
+
+    const xml=`<?xml version="1.0" encoding="UTF-8"?>
+<?mso-application progid="Excel.Sheet"?>
+<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">
+<Styles><Style ss:ID="hdr"><Font ss:Bold="1" ss:Color="#FFFFFF"/><Interior ss:Color="#0F172A" ss:Pattern="Solid"/></Style></Styles>
+${makeSheetXml('الملخص',['البيان','القيمة'],summaryRows)}
+${makeSheetXml('المواد',['المادة','الكود','كود المشاركة','الطلاب','المحاضرات','الحالة'],subRows)}
+${makeSheetXml('الطلاب والنسب',['المادة','الكود','الرقم الجامعي','الاسم','الحضور','المحاضرات','النسبة','البونص'],stuRows)}
+${makeSheetXml('المحاضرات',['المادة','الكود','الوضع','التاريخ','عدد الحضور','ملاحظة','الحالة'],lecRows)}
+${makeSheetXml('سجل الحضور',['المادة','كود المحاضرة','الرقم الجامعي','الاسم','الطريقة','الوقت'],attRows)}
+${makeSheetXml('البونص والماينص',['المادة','الرقم الجامعي','الاسم','النقاط','السبب','التاريخ','الحالة'],adjRows)}
+${makeSheetXml('الأعذار',['المادة','الرقم الجامعي','الاسم','النوع','التفاصيل','الحالة','التاريخ'],excRows)}
+</Workbook>`;
+    const blob=new Blob([xml],{type:'application/vnd.ms-excel;charset=utf-8'});
+    const a=document.createElement('a');
+    a.href=URL.createObjectURL(blob);
+    a.download=`sajjil_report_${safeMail}_${new Date().toISOString().slice(0,10)}.xls`;
+    document.body.appendChild(a);a.click();a.remove();
+    setTimeout(()=>URL.revokeObjectURL(a.href),1500);
+    toast('تم تنزيل تقرير Excel الكامل ✓ (يفتح في Excel مباشرة!)');
+  }catch(e){toast('خطأ في تجهيز Excel: '+e.message,true)}
+}
 async function exportDoctorArchive(id,safeMail){
   try{
-    toast('جاري تجهيز أرشيف الدكتور...');
+    toast('جاري تجهيز نسخة الاستعادة (.json)...');
     const bundle=await call('admin_export_doctor_bundle',{p_doctor_id:id});
     const blob=new Blob([JSON.stringify(bundle,null,2)],{type:'application/json;charset=utf-8'});
     const a=document.createElement('a');
     a.href=URL.createObjectURL(blob);
-    a.download=`sajjil_archive_${safeMail}_${new Date().toISOString().slice(0,10)}.json`;
+    a.download=`sajjil_restore_${safeMail}_${new Date().toISOString().slice(0,10)}.json`;
     document.body.appendChild(a);a.click();a.remove();
     setTimeout(()=>URL.revokeObjectURL(a.href),1500);
-    toast('تم تنزيل أرشيف الدكتور الكامل بنجاح ✓');
+    toast('تم تنزيل نسخة الاستعادة (للاستعادة من التطبيق أو Drive) ✓');
   }catch(e){toast('خطأ في التصدير: '+e.message,true)}
 }
 function closeDrawer(){$('drawerBg').classList.remove('on')}

@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -7,13 +9,23 @@ import '../../core/signal_v2.dart';
 import '../../core/theme.dart';
 import '../../data/local_db.dart';
 import '../../data/models.dart';
+import '../../services/ad_service.dart';
 import '../../services/entitlement_service.dart';
 import '../../services/offline_sync_service.dart';
 import '../../services/report_service.dart';
 import '../../services/supabase_service.dart';
 import '../../widgets/floating_ai_orb.dart';
+import '../profile/profile_page.dart';
+import '../settings/settings_page.dart';
+import '../shared/account_page.dart';
+import '../shared/support_page.dart';
+import '../shared/surveys_pages.dart';
+import 'backup_page.dart';
+import 'bonus_page.dart';
 import 'excuses_inbox_page.dart';
+import 'grades_page.dart';
 import 'live_lecture_page.dart';
+import 'student_hub_page.dart';
 
 class _ChatMsg {
   final bool fromUser;
@@ -34,9 +46,11 @@ class _ChatMsg {
   });
 }
 
-/// «مساعد سجّل الذكي ✨»
-///   - Weighted Token/Credit Quota Bar (capped 4-week rollover — unused Fri/Sat rolls forward!)
-///   - Real `AI Pro` Action Agent with mandatory Confirm Cards before ANY destructive/bulk action!
+/// «مساعد سجّل الذكي» — AI Pro v6:
+///   - Persistent local chat history saved in SQLite `ai_messages` (+ included in Backups!)
+///   - Ultra-clear monthly credit card (true daily rollover, zero confusing caps)
+///   - 19 real whitelisted actions with mandatory Confirm/Cancel cards
+///   - Zero RTL-mirrored comparison symbols (`≥`/`≤`/`<`)!
 class AiAssistantPage extends StatefulWidget {
   final List<Subject> subjects;
   const AiAssistantPage({super.key, this.subjects = const []});
@@ -66,6 +80,7 @@ class _AiAssistantPageState extends State<AiAssistantPage> {
     final ent = await EntitlementService.load(forceRefresh: SupabaseService.isSignedIn);
     final subs = widget.subjects.isNotEmpty ? widget.subjects : await LocalDb.getAllSubjects();
     final quota = SupabaseService.isSignedIn ? await SupabaseService.fetchMyAiQuota() : null;
+    final savedRows = await LocalDb.getAiMessages(limit: 120);
     final ar = appLang.value == 'ar';
     final allowed = EntitlementService.canUse('ai') || ent.role == 'doctor' || ent.role == 'assistant' || !ent.signedIn;
     if (!mounted) return;
@@ -74,15 +89,27 @@ class _AiAssistantPageState extends State<AiAssistantPage> {
       _canUseAi = allowed;
       _isAiPro = ent.isAiProActive;
       _quota = quota;
-      _msgs.add(_ChatMsg(
-        fromUser: false,
-        text: ar
-            ? (_isAiPro
-                ? 'أهلًا يا دكتور! باقة AI Pro مفعّلة بالكامل — أقدر أجهزلك 12 نوع أمر حقيقي (إضافة/حذف مادة أو طالب، سكاشن، بونص/ماينص بقواعد ذكية عبر كل المواد، إشعارات للطلاب، تذكيرات على موبايلك، فتح محاضرة، أو تصدير Excel) بكارت تأكيد قبل أي تنفيذ!\nرصيدك بيترحّل يوميًا تلقائيًا طول الشهر.'
-                : 'أهلًا يا دكتور! أنا مساعد سجّل الذكي داخل محاضراتك فقط.\nاختار أي مهمة سريعة تحت أو اكتبلي سؤالك عن الحضور، المواعيد، الأعذار، أو ملخص آراء الطلبة.')
-            : 'Hi Professor! I am your scoped Sajjil assistant.',
-      ));
+      _msgs.clear();
+      if (savedRows.isEmpty) {
+        _msgs.add(_ChatMsg(
+          fromUser: false,
+          text: ar
+              ? (_isAiPro
+                  ? 'أهلًا يا دكتور! باقة AI Pro مفعّلة بالكامل — اطلب مني أي حاجة:\n• ملفات Excel أو PDF مخصّصة\n• بونص/ماينص بقواعد ذكية أو تحضير يدوي\n• تغيير اللغة، اللون، أو توفير الباقة\n• إضافة/حذف مادة أو طالب أو سكشن\n• تذكير على موبايلك أو اختيار طالب عشوائي\n• إشعار إلغاء/تأجيل لمادة أو لكل المواد\n\nمحادثتك محفوظة تلقائيًا على جهازك وجوه النسخ الاحتياطي!'
+                  : 'أهلًا يا دكتور! أنا مساعد سجّل الذكي — كل محادثاتك محفوظة تلقائيًا على جهازك وجوه النسخ الاحتياطي.')
+              : 'Hi Professor! Chat history is saved locally and included in your backups.',
+        ));
+      } else {
+        for (final r in savedRows) {
+          _msgs.add(_ChatMsg(
+            fromUser: (r['from_user'] as int?) == 1,
+            text: '${r['text'] ?? ''}',
+            creditsUsed: r['credits_used'] as int?,
+          ));
+        }
+      }
     });
+    _scrollEnd();
   }
 
   void _scrollEnd() {
@@ -90,11 +117,21 @@ class _AiAssistantPageState extends State<AiAssistantPage> {
       if (_scrollC.hasClients) {
         _scrollC.animateTo(
           _scrollC.position.maxScrollExtent,
-          duration: const Duration(milliseconds: 240),
+          duration: const Duration(milliseconds: 220),
           curve: Curves.easeOut,
         );
       }
     });
+  }
+
+  Future<void> _addUser(String text, {bool persist = true}) async {
+    if (persist) await LocalDb.addAiMessage(fromUser: true, text: text);
+    if (!mounted) return;
+    setState(() {
+      _msgs.add(_ChatMsg(fromUser: true, text: text));
+      _busy = true;
+    });
+    _scrollEnd();
   }
 
   Future<void> _addBot(
@@ -103,7 +140,11 @@ class _AiAssistantPageState extends State<AiAssistantPage> {
     VoidCallback? onAction,
     bool isDanger = false,
     int? creditsUsed,
+    bool persist = true,
   }) async {
+    if (persist) {
+      await LocalDb.addAiMessage(fromUser: false, text: text, creditsUsed: creditsUsed);
+    }
     if (!mounted) return;
     setState(() {
       _msgs.add(_ChatMsg(
@@ -119,6 +160,28 @@ class _AiAssistantPageState extends State<AiAssistantPage> {
     _scrollEnd();
   }
 
+  Future<void> _confirmClearChat() async {
+    final ar = appLang.value == 'ar';
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(ar ? 'مسح سجل المحادثة؟' : 'Clear chat history?'),
+        content: Text(ar ? 'هيتم مسح الرسائل المحفوظة على الجهاز وبدء محادثة جديدة.' : 'Clear saved messages and start fresh?'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('cancel'))),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: SajjilTheme.crimson, foregroundColor: Colors.white),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(ar ? 'مسح' : 'Clear'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    await LocalDb.clearAiMessages();
+    await _init();
+  }
+
   Subject? _findSubject(String q) {
     final clean = q.trim().toLowerCase();
     if (clean.isEmpty) return null;
@@ -131,7 +194,61 @@ class _AiAssistantPageState extends State<AiAssistantPage> {
     return null;
   }
 
-  /// Prepares a SAFE Confirm Card for every `AI Pro` structured action (ZERO silent mutations!).
+  Future<({List<String> headers, List<List<String>> rows, String subtitle})> _buildFilteredReport({
+    required List<Subject> scopeSubs,
+    required String filter,
+    required double thresholdPct,
+  }) async {
+    final ar = appLang.value == 'ar';
+    final rows = <List<String>>[];
+    for (final s in scopeSubs) {
+      final lecs = await LocalDb.getSessions(s.id);
+      final stus = await LocalDb.getStudents(s.id);
+      final presentCounts = await LocalDb.getPresentCounts(s.id);
+      final bonus = await LocalDb.getAdjustmentTotals(s.id);
+      Set<String> lastAtt = {};
+      if (lecs.isNotEmpty) {
+        final att = await LocalDb.getAttendance(lecs.first.id);
+        lastAtt = att.map((e) => e.studentId).toSet();
+      }
+      for (final st in stus) {
+        final pre = presentCounts[st.studentId] ?? 0;
+        final pct = lecs.isEmpty ? 0.0 : (pre / lecs.length) * 100.0;
+        final b = bonus[st.studentId] ?? 0;
+        final inLast = lastAtt.contains(st.studentId);
+        bool keep = true;
+        if (filter == 'below_pct') keep = lecs.isNotEmpty && pct < thresholdPct;
+        if (filter == 'above_pct') keep = lecs.isNotEmpty && pct >= thresholdPct;
+        if (filter == 'absent_last') keep = lecs.isNotEmpty && !inLast;
+        if (filter == 'present_last') keep = lecs.isNotEmpty && inLast;
+        if (filter == 'bonus_only') keep = b != 0;
+        if (!keep) continue;
+        rows.add([
+          s.code,
+          st.studentId,
+          st.name,
+          '$pre/${lecs.length}',
+          '${pct.toStringAsFixed(0)}%',
+          b > 0 ? '+$b' : '$b',
+          lecs.isEmpty ? '-' : (inLast ? (ar ? 'حاضر' : 'P') : (ar ? 'غائب' : 'A')),
+        ]);
+      }
+    }
+    final headers = ar
+        ? ['المادة', 'الرقم الجامعي', 'الاسم', 'الحضور', 'النسبة', 'البونص', 'آخر محاضرة']
+        : ['Course', 'Student ID', 'Name', 'Present', 'Pct', 'Bonus', 'Last'];
+    final filterDesc = switch (filter) {
+      'below_pct' => 'Attendance below ${thresholdPct.toStringAsFixed(0)}%',
+      'above_pct' => 'Attendance ${thresholdPct.toStringAsFixed(0)}% or above',
+      'absent_last' => 'Absent in last lecture',
+      'present_last' => 'Present in last lecture',
+      'bonus_only' => 'Students with bonus/minus',
+      _ => 'All enrolled students',
+    };
+    return (headers: headers, rows: rows, subtitle: filterDesc);
+  }
+
+  /// Prepares a SAFE Confirm Card for every `AI Pro` structured action (19 actions, ZERO silent mutations!).
   Future<void> _prepareAgentAction(String reply, Map<String, dynamic> action, int? creditsUsed) async {
     final ar = appLang.value == 'ar';
     final type = '${action['type'] ?? ''}';
@@ -141,7 +258,7 @@ class _AiAssistantPageState extends State<AiAssistantPage> {
       final name = '${action['name'] ?? ''}'.trim();
       final code = '${action['code'] ?? ''}'.trim().toUpperCase();
       if (name.isEmpty || code.isEmpty) {
-        await _addBot(ar ? 'قولي اسم المادة والكود (مثال: «ضيف مادة AI كود CS401»).' : 'Provide subject name and code.', creditsUsed: creditsUsed);
+        await _addBot(ar ? 'قولي اسم المادة والكود (مثال: «ضيف مادة AI كود CS401»).' : 'Provide name and code.', creditsUsed: creditsUsed);
         return;
       }
       final unis = await LocalDb.getUniversities();
@@ -152,7 +269,7 @@ class _AiAssistantPageState extends State<AiAssistantPage> {
       final uq = '${action['university_query'] ?? ''}'.trim().toLowerCase();
       final uni = unis.where((u) => uq.isNotEmpty && u.name.toLowerCase().contains(uq)).firstOrNull ?? unis.first;
       await _addBot(
-        ar ? '$reply\n\n➕ إضافة مادة جديدة:\n• الاسم: $name ($code)\n• الجامعة: ${uni.name}' : 'Add $name ($code) to ${uni.name}?',
+        ar ? '$reply\n\n➕ إضافة مادة:\n• الاسم: $name ($code)\n• الجامعة: ${uni.name}' : 'Add $name ($code)?',
         creditsUsed: creditsUsed,
         actionLabel: ar ? 'تأكيد إضافة المادة' : 'Add Subject',
         onAction: () async {
@@ -162,7 +279,7 @@ class _AiAssistantPageState extends State<AiAssistantPage> {
           }
           final fresh = await LocalDb.getAllSubjects();
           if (mounted) setState(() => _subjects = fresh);
-          await _addBot(ar ? 'تمت إضافة مادة $name ($code) بنجاح ✓' : 'Added $name ✓');
+          await _addBot(ar ? 'تمت إضافة مادة $name ($code) ✓' : 'Added $name ✓');
         },
       );
       return;
@@ -171,28 +288,21 @@ class _AiAssistantPageState extends State<AiAssistantPage> {
     if (type == 'delete_subject') {
       final sub = _findSubject(subQuery);
       if (sub == null) {
-        await _addBot(
-          ar ? 'ملقيتش مادة مطابقة لـ «$subQuery». المواد المتاحة: ${_subjects.map((s) => "${s.name} (${s.code})").join("، ")}' : 'Subject not found: $subQuery',
-          creditsUsed: creditsUsed,
-        );
+        await _addBot(ar ? 'ملقيتش مادة مطابقة لـ «$subQuery». المواد المتاحة: ${_subjects.map((s) => "${s.name} (${s.code})").join("، ")}' : 'Subject not found.', creditsUsed: creditsUsed);
         return;
       }
       final stu = await LocalDb.getStudents(sub.id);
       await _addBot(
-        ar
-            ? '$reply\n\n⚠️ تأكيد حذف المادة:\n• الاسم: ${sub.name} (${sub.code})\n• عدد الطلاب المسجلين: ${stu.length}'
-            : '$reply\n\nConfirm delete: ${sub.name} (${sub.code}) — ${stu.length} students',
+        ar ? '$reply\n\n⚠️ تأكيد حذف المادة:\n• ${sub.name} (${sub.code}) — ${stu.length} طالب' : 'Delete ${sub.name}?',
         isDanger: true,
         creditsUsed: creditsUsed,
         actionLabel: ar ? 'تأكيد حذف ${sub.code}' : 'Confirm Delete',
         onAction: () async {
           await LocalDb.deleteSubject(sub.id);
-          if (SupabaseService.isSignedIn) {
-            await SupabaseService.deleteSubjectRemote(sub.id);
-          }
+          if (SupabaseService.isSignedIn) await SupabaseService.deleteSubjectRemote(sub.id);
           final fresh = await LocalDb.getAllSubjects();
           if (mounted) setState(() => _subjects = fresh);
-          await _addBot(ar ? 'تم حذف مادة ${sub.name} (${sub.code}) من جهازك والسيرفر ✓' : 'Deleted ${sub.name} ✓');
+          await _addBot(ar ? 'تم حذف مادة ${sub.name} (${sub.code}) من جهازك والسيرفر ✓' : 'Deleted ✓');
         },
       );
       return;
@@ -203,11 +313,11 @@ class _AiAssistantPageState extends State<AiAssistantPage> {
       final sid = normalizeDigits('${action['student_id'] ?? ''}').replaceAll(RegExp(r'\D'), '');
       final sname = '${action['student_name'] ?? ''}'.trim();
       if (sub == null || sid.length < 4 || sname.isEmpty) {
-        await _addBot(ar ? 'حدد المادة، اسم الطالب، والرقم الجامعي بشكل صحيح.' : 'Provide subject, name, and ID.', creditsUsed: creditsUsed);
+        await _addBot(ar ? 'حدد المادة، اسم الطالب، والرقم الجامعي بشكل صحيح.' : 'Provide subject, name & ID.', creditsUsed: creditsUsed);
         return;
       }
       await _addBot(
-        ar ? '$reply\n\n👤 إضافة طالب:\n• الاسم: $sname\n• الرقم الجامعي: $sid\n• المادة: ${sub.name} (${sub.code})' : 'Add $sname ($sid) to ${sub.code}?',
+        ar ? '$reply\n\n👤 إضافة طالب:\n• $sname ($sid)\n• المادة: ${sub.name} (${sub.code})' : 'Add $sname ($sid)?',
         creditsUsed: creditsUsed,
         actionLabel: ar ? 'تأكيد إضافة الطالب' : 'Add Student',
         onAction: () async {
@@ -216,7 +326,39 @@ class _AiAssistantPageState extends State<AiAssistantPage> {
             await SupabaseService.ensureSubjectSynced(subjectId: sub.id, name: sub.name, code: sub.code);
             await SupabaseService.pushEnrollment(subjectId: sub.id, studentId: sid, name: sname);
           }
-          await _addBot(ar ? 'تمت إضافة $sname ($sid) في ${sub.name} ✓' : 'Added $sname ✓');
+          await _addBot(ar ? 'تمت إضافة $sname ($sid) في ${sub.name} ✓' : 'Added ✓');
+        },
+      );
+      return;
+    }
+
+    if (type == 'delete_student') {
+      final sq = '${action['student_query'] ?? ''}'.trim().toLowerCase();
+      final scopeSubs = subQuery.isEmpty ? _subjects : [if (_findSubject(subQuery) != null) _findSubject(subQuery)!];
+      final matches = <(Subject, StudentRecord)>[];
+      for (final s in scopeSubs) {
+        for (final st in await LocalDb.getStudents(s.id)) {
+          if (st.studentId == sq || st.name.toLowerCase().contains(sq)) matches.add((s, st));
+        }
+      }
+      if (matches.isEmpty) {
+        await _addBot(ar ? 'ملقيتش طالب مطابق لـ «$sq».' : 'No matching student.', creditsUsed: creditsUsed);
+        return;
+      }
+      if (matches.length > 1) {
+        final list = matches.take(10).map((m) => '• ${m.$2.name} (${m.$2.studentId}) — ${m.$1.code}').join('\n');
+        await _addBot(ar ? 'لقيت أكتر من طالب بنفس الاسم! اكتبلي الرقم الجامعي بالظبط:\n\n$list' : list, creditsUsed: creditsUsed);
+        return;
+      }
+      final hit = matches.first;
+      await _addBot(
+        ar ? '$reply\n\n⚠️ تأكيد حذف الطالب:\n• ${hit.$2.name} (${hit.$2.studentId})\n• المادة: ${hit.$1.name}' : 'Delete ${hit.$2.name}?',
+        isDanger: true,
+        creditsUsed: creditsUsed,
+        actionLabel: ar ? 'تأكيد حذف الطالب' : 'Confirm Delete',
+        onAction: () async {
+          await LocalDb.deleteStudent(hit.$1.id, hit.$2.studentId);
+          await _addBot(ar ? 'تم حذف ${hit.$2.name} من ${hit.$1.name} ✓' : 'Removed ✓');
         },
       );
       return;
@@ -224,6 +366,10 @@ class _AiAssistantPageState extends State<AiAssistantPage> {
 
     if (type == 'add_section') {
       final sub = _findSubject(subQuery);
+      if (sub == null) {
+        await _addBot(ar ? 'حدد المادة لإضافة السكشن ليها.' : 'Specify subject.', creditsUsed: creditsUsed);
+        return;
+      }
       final secName = '${action['name'] ?? 'سكشن جديد'}'.trim();
       final kind = '${action['kind'] ?? 'section'}' == 'lab' ? 'lab' : 'section';
       final day = (action['day_of_week'] is num) ? (action['day_of_week'] as num).toInt().clamp(0, 6) : 3;
@@ -232,18 +378,14 @@ class _AiAssistantPageState extends State<AiAssistantPage> {
       final room = '${action['room'] ?? ''}'.trim();
       final gpRaw = '${action['guest_policy'] ?? 'allow_flag'}';
       final gp = (gpRaw == 'pending' || gpRaw == 'deny') ? gpRaw : 'allow_flag';
-      if (sub == null) {
-        await _addBot(ar ? 'حدد المادة لإضافة السكشن ليها.' : 'Specify subject.', creditsUsed: creditsUsed);
-        return;
-      }
       const arDays = ['السبت', 'الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة'];
       await _addBot(
-        ar ? '$reply\n\n🗓️ إضافة ${kind == "lab" ? "معمل" : "سكشن"}:\n• ${sub.name}: $secName\n• ${arDays[day]} • $st–$en${room.isNotEmpty ? " • $room" : ""}' : 'Add $secName?',
+        ar ? '$reply\n\n🗓️ إضافة ${kind == "lab" ? "معمل" : "سكشن"}:\n• ${sub.name}: $secName (${arDays[day]} $st–$en)' : 'Add $secName?',
         creditsUsed: creditsUsed,
         actionLabel: ar ? 'تأكيد إضافة السكشن' : 'Add Section',
         onAction: () async {
           await LocalDb.addSection(subjectId: sub.id, name: secName, kind: kind, dayOfWeek: day, startTime: st, endTime: en, room: room, guestPolicy: gp);
-          await _addBot(ar ? 'تمت إضافة $secName لمادة ${sub.name} ✓' : 'Added $secName ✓');
+          await _addBot(ar ? 'تمت إضافة $secName لمادة ${sub.name} ✓' : 'Added ✓');
         },
       );
       return;
@@ -257,7 +399,7 @@ class _AiAssistantPageState extends State<AiAssistantPage> {
       }
       final mode = '${action['mode'] ?? 'br'}' == 'at' ? 'at' : 'br';
       await _addBot(
-        ar ? '$reply\n\n📡 جاهز لفتح محاضرة جديدة (${mode.toUpperCase()}) لمادة ${sub.name}.' : 'Ready to launch ${sub.name} lecture.',
+        ar ? '$reply\n\n📡 فتح محاضرة جديدة (${mode.toUpperCase()}) لمادة ${sub.name}.' : 'Launch ${sub.name} lecture.',
         creditsUsed: creditsUsed,
         actionLabel: ar ? 'ابدأ المحاضرة الآن' : 'Launch Lecture',
         onAction: () async {
@@ -278,127 +420,14 @@ class _AiAssistantPageState extends State<AiAssistantPage> {
       return;
     }
 
-    if (type == 'adjust_student') {
-      final sq = '${action['student_query'] ?? ''}'.trim().toLowerCase();
-      final pts = (action['points'] is num) ? (action['points'] as num).toInt() : 1;
-      final reason = '${action['reason'] ?? 'تعديل عبر AI Pro'}'.trim();
-      final scopeSubs = subQuery.isEmpty ? _subjects : [if (_findSubject(subQuery) != null) _findSubject(subQuery)!];
-      final matches = <(Subject, StudentRecord)>[];
-      for (final s in scopeSubs) {
-        for (final st in await LocalDb.getStudents(s.id)) {
-          if (st.studentId == sq || st.name.toLowerCase().contains(sq)) matches.add((s, st));
-        }
-      }
-      if (matches.isEmpty) {
-        await _addBot(ar ? 'ملقيتش طالب مطابق لـ «$sq».' : 'No matching student.', creditsUsed: creditsUsed);
-        return;
-      }
-      if (matches.length > 1) {
-        final list = matches.take(8).map((m) => '• ${m.$2.name} (${m.$2.studentId}) — ${m.$1.code}').join('\n');
-        await _addBot(ar ? 'فيه أكتر من طالب بنفس الاسم — اكتبلي الرقم الجامعي:\n\n$list' : list, creditsUsed: creditsUsed);
-        return;
-      }
-      final hit = matches.first;
-      final tag = pts > 0 ? '+$pts' : '$pts';
-      await _addBot(
-        ar ? '$reply\n\n⭐ $tag نقطة للطالب ${hit.$2.name} (${hit.$2.studentId})\n• المادة: ${hit.$1.name}\n• السبب: $reason' : 'Apply $tag pts to ${hit.$2.name}?',
-        isDanger: pts < 0,
-        creditsUsed: creditsUsed,
-        actionLabel: ar ? 'تطبيق $tag' : 'Apply $tag',
-        onAction: () async {
-          final id = LocalDb.newId();
-          await LocalDb.db.insert('adjustments', {
-            'id': id,
-            'subject_id': hit.$1.id,
-            'student_id': hit.$2.studentId,
-            'points': pts,
-            'reason': reason,
-            'created_at': DateTime.now().millisecondsSinceEpoch,
-            'updated_at': DateTime.now().millisecondsSinceEpoch,
-            'deleted': 0,
-          });
-          if (SupabaseService.isSignedIn) {
-            await SupabaseService.pushAdjustment(
-              id: id,
-              subjectId: hit.$1.id,
-              subjectName: hit.$1.name,
-              subjectCode: hit.$1.code,
-              studentId: hit.$2.studentId,
-              points: pts,
-              reason: reason,
-            );
-          }
-          await _addBot(ar ? 'تم تطبيق $tag نقطة لـ ${hit.$2.name} ✓' : 'Applied ✓');
-        },
-      );
-      return;
-    }
-
-    if (type == 'schedule_reminder') {
-      final title = '${action['title'] ?? 'تذكير من سجّل'}'.trim();
-      final body = '${action['body'] ?? ''}'.trim();
-      final delay = (action['delay_minutes'] is num) ? (action['delay_minutes'] as num).toInt().clamp(1, 43200) : 60;
-      final whenTxt = delay >= 1440 ? '${(delay / 1440).toStringAsFixed(1)} يوم' : (delay >= 60 ? '${(delay / 60).toStringAsFixed(1)} ساعة' : '$delay دقيقة');
-      await _addBot(
-        ar ? '$reply\n\n🔔 تذكير على موبايلك:\n• $title\n• $body\n• بعد: $whenTxt' : 'Reminder: $title in ${delay}m',
-        creditsUsed: creditsUsed,
-        actionLabel: ar ? 'تفعيل الإشعار الآن' : 'Schedule Reminder',
-        onAction: () async {
-          final ok = await OfflineSyncService.scheduleCustomReminder(title: title, body: body, delayMinutes: delay);
-          await _addBot(ok ? (ar ? 'تم جدولة التذكير بنجاح — هيوصلك بعد $whenTxt ✓' : 'Reminder scheduled ✓') : (ar ? 'اسمح بإذن الإشعارات لتشغيل التذكير.' : 'Enable notifications.'));
-        },
-      );
-      return;
-    }
-
-    if (type == 'delete_student') {
-      final sq = '${action['student_query'] ?? ''}'.trim().toLowerCase();
-      final scopeSubs = subQuery.isEmpty ? _subjects : [if (_findSubject(subQuery) != null) _findSubject(subQuery)!];
-      final matches = <(Subject, StudentRecord)>[];
-      for (final s in scopeSubs) {
-        final students = await LocalDb.getStudents(s.id);
-        for (final st in students) {
-          if (st.studentId == sq || st.name.toLowerCase().contains(sq)) {
-            matches.add((s, st));
-          }
-        }
-      }
-      if (matches.isEmpty) {
-        await _addBot(ar ? 'ملقيتش طالب مطابق لـ «$sq».' : 'No matching student.', creditsUsed: creditsUsed);
-        return;
-      }
-      if (matches.length > 1) {
-        final list = matches.take(8).map((m) => '• ${m.$2.name} (${m.$2.studentId}) — ${m.$1.code}').join('\n');
-        await _addBot(
-          ar
-              ? 'لقيت أكتر من طالب بنفس الاسم! اكتبلي الرقم الجامعي بالظبط عشان ما أحذفش حد بالغلط:\n\n$list'
-              : 'Multiple matches found — specify exact student ID:\n\n$list',
-          creditsUsed: creditsUsed,
-        );
-        return;
-      }
-      final hit = matches.first;
-      await _addBot(
-        ar
-            ? '$reply\n\n⚠️ تأكيد حذف الطالب:\n• الاسم: ${hit.$2.name}\n• الرقم الجامعي: ${hit.$2.studentId}\n• المادة: ${hit.$1.name} (${hit.$1.code})'
-            : 'Confirm delete ${hit.$2.name} (${hit.$2.studentId}) from ${hit.$1.code}?',
-        isDanger: true,
-        creditsUsed: creditsUsed,
-        actionLabel: ar ? 'تأكيد حذف الطالب' : 'Confirm Delete',
-        onAction: () async {
-          await LocalDb.deleteStudent(hit.$1.id, hit.$2.studentId);
-          await _addBot(ar ? 'تم حذف ${hit.$2.name} (${hit.$2.studentId}) من ${hit.$1.name} ✓' : 'Removed ✓');
-        },
-      );
-      return;
-    }
-
     if (type == 'bulk_bonus_rule') {
       final op = '${action['operator'] ?? 'gte'}' == 'lte' ? 'lte' : 'gte';
       final rawPct = action['threshold_pct'] ?? action['min_attendance_pct'];
-      final threshold = (rawPct is num) ? rawPct.toDouble() : 90.0;
+      final threshold = (rawPct is num) ? rawPct.toDouble() : 80.0;
+      final pctStr = threshold.toStringAsFixed(0);
       final pts = (action['points'] is num) ? (action['points'] as num).toInt() : 1;
-      final reason = '${action['reason'] ?? ''}'.trim().isNotEmpty ? '${action['reason']}'.trim() : 'قاعدة ذكية (${op == "lte" ? "≤" : "≥"} ${threshold.toStringAsFixed(0)}%)';
+      final rulePhrase = op == 'lte' ? '$pctStr% فأقل' : '$pctStr% فأكثر';
+      final reason = '${action['reason'] ?? ''}'.trim().isNotEmpty ? '${action['reason']}'.trim() : 'قاعدة ذكية (حضور $rulePhrase)';
       if (pts == 0) {
         await _addBot(reply, creditsUsed: creditsUsed);
         return;
@@ -416,20 +445,17 @@ class _AiAssistantPageState extends State<AiAssistantPage> {
         }
       }
       if (hits.isEmpty) {
-        await _addBot(
-          ar ? 'نفّذت البحث عبر ${scopeSubs.length} مادة — مفيش طلاب مطابقين للشرط حاليًا.' : 'No matching students.',
-          creditsUsed: creditsUsed,
-        );
+        await _addBot(ar ? 'نفّذت البحث عبر ${scopeSubs.length} مادة — مفيش طلاب حضورهم $rulePhrase حاليًا.' : 'No matching students.', creditsUsed: creditsUsed);
         return;
       }
       final tag = pts > 0 ? '+$pts' : '$pts';
-      final opTxt = op == 'lte' ? '≤' : '≥';
-      final preview = hits.take(6).map((h) => '• ${h.$2.name} (${h.$1.code}: ${h.$3.toStringAsFixed(0)}%)').join('\n');
-      final more = hits.length > 6 ? '\n...و ${hits.length - 6} طالب تاني.' : '';
+      // Show up to 30 full names cleanly so the doctor sees everyone they asked for!
+      final preview = hits.take(30).map((h) => '• ${h.$2.name} (${h.$1.code} — ${h.$3.toStringAsFixed(0)}%)').join('\n');
+      final more = hits.length > 30 ? '\n...و ${hits.length - 30} طالب آخرين.' : '';
       await _addBot(
         ar
-            ? '$reply\n\n🎯 معاينة القاعدة الذكية:\n• الشرط: حضور $opTxt ${threshold.toStringAsFixed(0)}%\n• الإجراء: $tag نقطة ($reason)\n• العدد المطابق: ${hits.length} طالب عبر ${hits.map((h) => h.$1.id).toSet().length} مادة\n\n$preview$more'
-            : 'Rule preview: $tag pts to ${hits.length} student(s).',
+            ? '$reply\n\n🎯 معاينة القاعدة:\n• الشرط: حضور $rulePhrase\n• الإجراء: $tag نقطة ($reason)\n• المطابقين: ${hits.length} طالب عبر ${hits.map((h) => h.$1.id).toSet().length} مادة\n\n$preview$more'
+            : 'Rule preview: $tag pts to ${hits.length} student(s).\n\n$preview$more',
         isDanger: pts < 0,
         creditsUsed: creditsUsed,
         actionLabel: ar ? 'تنفيذ $tag على ${hits.length} طالب' : 'Apply to ${hits.length}',
@@ -471,11 +497,63 @@ class _AiAssistantPageState extends State<AiAssistantPage> {
               );
             }
           }
-          await _addBot(
-            ar
-                ? 'تم تنفيذ $tag نقطة على ${hits.length} طالب عبر ${bySub.length} مادة ✓${SupabaseService.isSignedIn ? " (اترفعت للسيرفر: $synced)" : ""}'
-                : 'Applied $tag pts to ${hits.length} student(s) ✓',
-          );
+          await _addBot(ar ? 'تم تنفيذ $tag نقطة على ${hits.length} طالب ✓${SupabaseService.isSignedIn ? " (اترفعت للسيرفر: $synced)" : ""}' : 'Applied ✓');
+        },
+      );
+      return;
+    }
+
+    if (type == 'adjust_student') {
+      final sq = '${action['student_query'] ?? ''}'.trim().toLowerCase();
+      final pts = (action['points'] is num) ? (action['points'] as num).toInt() : 1;
+      final reason = '${action['reason'] ?? 'تعديل عبر AI Pro'}'.trim();
+      final scopeSubs = subQuery.isEmpty ? _subjects : [if (_findSubject(subQuery) != null) _findSubject(subQuery)!];
+      final matches = <(Subject, StudentRecord)>[];
+      for (final s in scopeSubs) {
+        for (final st in await LocalDb.getStudents(s.id)) {
+          if (st.studentId == sq || st.name.toLowerCase().contains(sq)) matches.add((s, st));
+        }
+      }
+      if (matches.isEmpty) {
+        await _addBot(ar ? 'ملقيتش طالب مطابق لـ «$sq».' : 'No match.', creditsUsed: creditsUsed);
+        return;
+      }
+      if (matches.length > 1) {
+        final list = matches.take(8).map((m) => '• ${m.$2.name} (${m.$2.studentId}) — ${m.$1.code}').join('\n');
+        await _addBot(ar ? 'فيه أكتر من طالب بنفس الاسم — اكتبلي الرقم الجامعي:\n\n$list' : list, creditsUsed: creditsUsed);
+        return;
+      }
+      final hit = matches.first;
+      final tag = pts > 0 ? '+$pts' : '$pts';
+      await _addBot(
+        ar ? '$reply\n\n⭐ $tag نقطة لـ ${hit.$2.name} (${hit.$2.studentId}) — ${hit.$1.name}\nالسبب: $reason' : 'Apply $tag?',
+        isDanger: pts < 0,
+        creditsUsed: creditsUsed,
+        actionLabel: ar ? 'تطبيق $tag' : 'Apply $tag',
+        onAction: () async {
+          final id = LocalDb.newId();
+          await LocalDb.db.insert('adjustments', {
+            'id': id,
+            'subject_id': hit.$1.id,
+            'student_id': hit.$2.studentId,
+            'points': pts,
+            'reason': reason,
+            'created_at': DateTime.now().millisecondsSinceEpoch,
+            'updated_at': DateTime.now().millisecondsSinceEpoch,
+            'deleted': 0,
+          });
+          if (SupabaseService.isSignedIn) {
+            await SupabaseService.pushAdjustment(
+              id: id,
+              subjectId: hit.$1.id,
+              subjectName: hit.$1.name,
+              subjectCode: hit.$1.code,
+              studentId: hit.$2.studentId,
+              points: pts,
+              reason: reason,
+            );
+          }
+          await _addBot(ar ? 'تم تطبيق $tag نقطة لـ ${hit.$2.name} ✓' : 'Applied ✓');
         },
       );
       return;
@@ -484,32 +562,48 @@ class _AiAssistantPageState extends State<AiAssistantPage> {
     if (type == 'send_lecture_alert') {
       final targets = subQuery.isEmpty ? _subjects : [if (_findSubject(subQuery) != null) _findSubject(subQuery)!];
       if (targets.isEmpty) {
-        await _addBot(ar ? 'لا توجد مواد مسجلة لإرسال إشعار.' : 'No subjects found.', creditsUsed: creditsUsed);
+        await _addBot(ar ? 'لا توجد مواد لإرسال إشعار.' : 'No subjects.', creditsUsed: creditsUsed);
         return;
       }
       final kind = '${action['kind'] ?? 'info'}';
       final safeKind = (kind == 'cancelled' || kind == 'delayed') ? kind : 'info';
       final msg = '${action['message'] ?? ''}'.trim();
-      final scopeTxt = targets.length == 1 ? '${targets.first.name} (${targets.first.code})' : (ar ? 'كل المواد (${targets.length} مادة)' : 'All ${targets.length} subjects');
+      final scopeTxt = targets.length == 1 ? '${targets.first.name} (${targets.first.code})' : (ar ? 'كل المواد (${targets.length})' : 'All ${targets.length} subjects');
       await _addBot(
-        ar
-            ? '$reply\n\n📢 تأكيد الإشعار:\n• المستهدف: $scopeTxt\n• النص: «$msg»'
-            : 'Confirm alert to $scopeTxt: "$msg"',
+        ar ? '$reply\n\n📢 تأكيد الإشعار:\n• المستهدف: $scopeTxt\n• النص: «$msg»' : 'Send alert to $scopeTxt?',
         creditsUsed: creditsUsed,
         actionLabel: ar ? 'إرسال الإشعار الآن' : 'Send Alert',
         onAction: () async {
           int okCnt = 0;
           for (final sub in targets) {
-            final ok = await SupabaseService.announceLectureAlert(
+            if (await SupabaseService.announceLectureAlert(
               subjectId: sub.id,
               subjectName: sub.name,
               subjectCode: sub.code,
               kind: safeKind,
               message: msg,
-            );
-            if (ok) okCnt++;
+            )) {
+              okCnt++;
+            }
           }
-          await _addBot(okCnt > 0 ? (ar ? 'تم إرسال الإشعار لـ $okCnt من ${targets.length} مادة ✓' : 'Alert sent to $okCnt/${targets.length} ✓') : (ar ? 'تعذّر الإرسال — تأكد من تسجيل الدخول والإنترنت.' : 'Send failed.'));
+          await _addBot(okCnt > 0 ? (ar ? 'تم إرسال الإشعار لـ $okCnt من ${targets.length} مادة ✓' : 'Sent ✓') : (ar ? 'تأكد من تسجيل الدخول والإنترنت.' : 'Failed.'));
+        },
+      );
+      return;
+    }
+
+    if (type == 'schedule_reminder') {
+      final title = '${action['title'] ?? 'تذكير من سجّل'}'.trim();
+      final body = '${action['body'] ?? ''}'.trim();
+      final delay = (action['delay_minutes'] is num) ? (action['delay_minutes'] as num).toInt().clamp(1, 43200) : 60;
+      final whenTxt = delay >= 1440 ? '${(delay / 1440).toStringAsFixed(1)} يوم' : (delay >= 60 ? '${(delay / 60).toStringAsFixed(1)} ساعة' : '$delay دقيقة');
+      await _addBot(
+        ar ? '$reply\n\n🔔 تذكير على موبايلك:\n• $title\n• $body\n• بعد: $whenTxt' : 'Reminder in ${delay}m',
+        creditsUsed: creditsUsed,
+        actionLabel: ar ? 'تفعيل الإشعار' : 'Schedule',
+        onAction: () async {
+          final ok = await OfflineSyncService.scheduleCustomReminder(title: title, body: body, delayMinutes: delay);
+          await _addBot(ok ? (ar ? 'تم جدولة التذكير — هيوصلك بعد $whenTxt ✓' : 'Scheduled ✓') : (ar ? 'اسمح بإذن الإشعارات أولًا.' : 'Enable notifications.'));
         },
       );
       return;
@@ -522,19 +616,212 @@ class _AiAssistantPageState extends State<AiAssistantPage> {
         return;
       }
       await _addBot(
-        ar ? '$reply\n\n📊 جاهز لتصدير تقرير Excel لمادة ${sub.name} (${sub.code}).' : 'Ready to export ${sub.name} Excel.',
+        ar ? '$reply\n\n📊 جاهز لتصدير تقرير Excel كامل لمادة ${sub.name} (${sub.code}).' : 'Export ${sub.name} Excel.',
         creditsUsed: creditsUsed,
         actionLabel: ar ? 'تصدير Excel الآن' : 'Export Excel',
         onAction: () async {
           await ReportService.exportSubjectExcel(sub);
+          await _addBot(ar ? 'تم إنشاء ملف Excel ومشاركته ✓' : 'Excel exported ✓');
         },
+      );
+      return;
+    }
+
+    if (type == 'export_custom_excel' || type == 'export_custom_pdf') {
+      final isPdf = type == 'export_custom_pdf';
+      final scopeSubs = subQuery.isEmpty ? _subjects : [if (_findSubject(subQuery) != null) _findSubject(subQuery)!];
+      if (scopeSubs.isEmpty) {
+        await _addBot(ar ? 'لا توجد مواد للتصدير.' : 'No subjects.', creditsUsed: creditsUsed);
+        return;
+      }
+      final filter = '${action['filter'] ?? 'all'}';
+      final thr = (action['threshold_pct'] is num) ? (action['threshold_pct'] as num).toDouble() : 75.0;
+      final title = '${action['title'] ?? (isPdf ? "تقرير سجّل المخصّص" : "ملف Excel مخصّص")}'.trim();
+      final rep = await _buildFilteredReport(scopeSubs: scopeSubs, filter: filter, thresholdPct: thr);
+      if (rep.rows.isEmpty) {
+        await _addBot(ar ? 'مفيش طلاب مطابقين للفلتر المطلوب لإنشاء الملف.' : 'No matching rows.', creditsUsed: creditsUsed);
+        return;
+      }
+      await _addBot(
+        ar ? '$reply\n\n${isPdf ? "📄 ملف PDF مخصّص" : "📊 ملف Excel مخصّص"}:\n• العنوان: $title\n• عدد الصفوف: ${rep.rows.length}' : 'Export ${rep.rows.length} rows?',
+        creditsUsed: creditsUsed,
+        actionLabel: isPdf ? (ar ? 'تصدير PDF الآن' : 'Export PDF') : (ar ? 'تصدير Excel الآن' : 'Export Excel'),
+        onAction: () async {
+          if (isPdf) {
+            await ReportService.exportCustomPdf(title: title, subtitle: rep.subtitle, headers: rep.headers, rows: rep.rows);
+          } else {
+            await ReportService.exportCustomFilteredExcel(title: title, headers: rep.headers, rows: rep.rows);
+          }
+          await _addBot(ar ? 'تم إنشاء الملف (${rep.rows.length} صف) وفتح المشاركة ✓' : 'Exported ✓');
+        },
+      );
+      return;
+    }
+
+    if (type == 'change_app_settings') {
+      final changes = <String>[];
+      final lang = action['lang'];
+      final theme = action['theme'];
+      final ds = action['data_saver'];
+      final orb = action['ai_orb'];
+      if (lang == 'ar' || lang == 'en') changes.add(ar ? 'اللغة: ${lang == "ar" ? "العربية" : "English"}' : 'Language: $lang');
+      if (theme == 'light' || theme == 'dark' || theme == 'system') {
+        changes.add(ar ? 'المظهر: ${theme == "light" ? "فاتح" : (theme == "dark" ? "داكن" : "تلقائي")}' : 'Theme: $theme');
+      }
+      if (ds is bool) changes.add(ar ? 'توفير الباقة: ${ds ? "تشغيل" : "إيقاف"}' : 'Data Saver: $ds');
+      if (orb is bool) changes.add(ar ? 'كرة المساعد العائمة: ${orb ? "إظهار" : "إخفاء"}' : 'Floating Orb: $orb');
+      if (changes.isEmpty) {
+        await _addBot(reply, creditsUsed: creditsUsed);
+        return;
+      }
+      await _addBot(
+        ar ? '$reply\n\n⚙️ تغيير الإعدادات:\n• ${changes.join("\n• ")}' : 'Apply settings?\n${changes.join("\n")}',
+        creditsUsed: creditsUsed,
+        actionLabel: ar ? 'تطبيق الآن' : 'Apply',
+        onAction: () async {
+          if (lang == 'ar' || lang == 'en') {
+            appLang.value = '$lang';
+            await LocalDb.setKv('lang', '$lang');
+          }
+          if (theme == 'light' || theme == 'dark' || theme == 'system') {
+            appThemeMode.value = theme == 'light' ? ThemeMode.light : (theme == 'dark' ? ThemeMode.dark : ThemeMode.system);
+            await LocalDb.setKv('theme', '$theme');
+          }
+          if (ds is bool) {
+            AdService.dataSaver = ds;
+            await LocalDb.setKv('data_saver', ds ? '1' : '0');
+          }
+          if (orb is bool) {
+            aiOrbEnabled.value = orb;
+            await LocalDb.setKv('ai_orb_enabled', orb ? '1' : '0');
+          }
+          await _addBot(ar ? 'تم تطبيق الإعدادات فورًا ✓' : 'Settings updated ✓');
+        },
+      );
+      return;
+    }
+
+    if (type == 'mark_student_attendance') {
+      final sub = _findSubject(subQuery) ?? (_subjects.isNotEmpty ? _subjects.first : null);
+      final sq = '${action['student_query'] ?? ''}'.trim().toLowerCase();
+      final markPresent = action['present'] != false;
+      if (sub == null || sq.isEmpty) {
+        await _addBot(ar ? 'حدد المادة واسم الطالب أو رقمه.' : 'Specify subject and student.', creditsUsed: creditsUsed);
+        return;
+      }
+      final lecs = await LocalDb.getSessions(sub.id);
+      if (lecs.isEmpty) {
+        await _addBot(ar ? 'مفيش محاضرات متسجّلة في ${sub.name} لسه.' : 'No lectures yet.', creditsUsed: creditsUsed);
+        return;
+      }
+      final matches = (await LocalDb.getStudents(sub.id)).where((s) => s.studentId == sq || s.name.toLowerCase().contains(sq)).toList();
+      if (matches.isEmpty) {
+        await _addBot(ar ? 'ملقيتش الطالب «$sq» في ${sub.name}.' : 'Student not found.', creditsUsed: creditsUsed);
+        return;
+      }
+      final st = matches.first;
+      final lec = lecs.first;
+      await _addBot(
+        ar ? '$reply\n\n📝 آخر محاضرة (${lec.code}) في ${sub.name}:\n• ${markPresent ? "تحضير" : "إلغاء حضور"}: ${st.name} (${st.studentId})' : '${markPresent ? "Mark" : "Unmark"} ${st.name}?',
+        isDanger: !markPresent,
+        creditsUsed: creditsUsed,
+        actionLabel: markPresent ? (ar ? 'تأكيد التحضير' : 'Mark Present') : (ar ? 'إلغاء الحضور' : 'Unmark'),
+        onAction: () async {
+          if (markPresent) {
+            await LocalDb.markPresent(sessionId: lec.id, studentId: st.studentId, method: 'manual');
+          } else {
+            await LocalDb.unmarkPresent(lec.id, st.studentId);
+            await LocalDbSignalV2.blacklistStudent(lec.id, st.studentId);
+          }
+          await _addBot(ar ? 'تم التحديث في محاضرة ${lec.code} ✓' : 'Updated ✓');
+        },
+      );
+      return;
+    }
+
+    if (type == 'save_lecture_note') {
+      final sub = _findSubject(subQuery) ?? (_subjects.isNotEmpty ? _subjects.first : null);
+      final note = '${action['note'] ?? ''}'.trim();
+      if (sub == null || note.isEmpty) {
+        await _addBot(ar ? 'حدد المادة ونص الملحوظة.' : 'Specify subject and note.', creditsUsed: creditsUsed);
+        return;
+      }
+      final lecs = await LocalDb.getSessions(sub.id);
+      if (lecs.isEmpty) {
+        await _addBot(ar ? 'مفيش محاضرات في ${sub.name} لسه.' : 'No lectures yet.', creditsUsed: creditsUsed);
+        return;
+      }
+      final lec = lecs.first;
+      await _addBot(
+        ar ? '$reply\n\n📌 ملحوظة في محاضرة ${lec.code} (${sub.name}):\n«$note»' : 'Save note?',
+        creditsUsed: creditsUsed,
+        actionLabel: ar ? 'حفظ الملحوظة' : 'Save Note',
+        onAction: () async {
+          await LocalDb.updateSessionNote(lec.id, note);
+          await _addBot(ar ? 'اتحفظت الملحوظة وهتظهرلك تلقائيًا في بداية المحاضرة الجاية ✓' : 'Note saved ✓');
+        },
+      );
+      return;
+    }
+
+    if (type == 'pick_random_student') {
+      final sub = _findSubject(subQuery) ?? (_subjects.isNotEmpty ? _subjects.first : null);
+      if (sub == null) {
+        await _addBot(ar ? 'مفيش مواد مسجلة لسه.' : 'No subjects yet.', creditsUsed: creditsUsed);
+        return;
+      }
+      final stus = await LocalDb.getStudents(sub.id);
+      var pool = stus;
+      if (action['present_only'] == true) {
+        final lecs = await LocalDb.getSessions(sub.id);
+        if (lecs.isNotEmpty) {
+          final att = (await LocalDb.getAttendance(lecs.first.id)).map((e) => e.studentId).toSet();
+          final p = stus.where((s) => att.contains(s.studentId)).toList();
+          if (p.isNotEmpty) pool = p;
+        }
+      }
+      if (pool.isEmpty) {
+        await _addBot(ar ? 'مفيش طلاب في ${sub.name}.' : 'No students.', creditsUsed: creditsUsed);
+        return;
+      }
+      final picked = pool[Random().nextInt(pool.length)];
+      await _addBot(
+        ar ? '🎲 اختيار عشوائي من ${sub.name}:\n\n**${picked.name}**\n(${picked.studentId})' : '🎲 ${picked.name} (${picked.studentId})',
+        creditsUsed: creditsUsed,
+      );
+      return;
+    }
+
+    if (type == 'open_page') {
+      final pg = '${action['page'] ?? ''}'.toLowerCase();
+      final sub = _findSubject(subQuery) ?? (_subjects.isNotEmpty ? _subjects.first : null);
+      Widget? dest;
+      if (pg == 'backup') dest = const BackupPage();
+      if (pg == 'excuses') dest = const ExcusesInboxPage();
+      if (pg == 'settings') dest = SettingsPage(onSwitchRole: () {});
+      if (pg == 'profile') dest = ProfilePage(role: 'professor', onSwitchRole: () {});
+      if (pg == 'students') dest = const StudentHubPage();
+      if (pg == 'account') dest = const AccountPage();
+      if (pg == 'support') dest = const SupportPage(role: 'doctor');
+      if (pg == 'grades' && sub != null) dest = GradesPage(subject: sub);
+      if (pg == 'bonus' && sub != null) dest = BonusPage(subject: sub);
+      if (pg == 'surveys' && sub != null) dest = ProfSurveysPage(subject: sub);
+      if (dest == null) {
+        await _addBot(reply, creditsUsed: creditsUsed);
+        return;
+      }
+      await _addBot(
+        reply,
+        creditsUsed: creditsUsed,
+        actionLabel: ar ? 'فتح الشاشة الآن' : 'Open Screen',
+        onAction: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => dest!)),
       );
       return;
     }
 
     if (type == 'find_student') {
       final sq = '${action['student_query'] ?? ''}'.trim();
-      final rows = await LocalDb.searchAllStudents(sq, limit: 10);
+      final rows = await LocalDb.searchAllStudents(sq, limit: 12);
       if (rows.isEmpty) {
         await _addBot(ar ? 'ملقيتش طالب مطابق لـ «$sq».' : 'No matching student.', creditsUsed: creditsUsed);
       } else {
@@ -547,15 +834,10 @@ class _AiAssistantPageState extends State<AiAssistantPage> {
     await _addBot(reply, creditsUsed: creditsUsed);
   }
 
-  // ---- 1-Tap Local-First Smart Actions ----
+  // ---- 1-Tap Local-First Smart Actions (FREE — 0 units!) ----
   Future<void> _runAtRiskStudents() async {
     final ar = appLang.value == 'ar';
-    setState(() {
-      _msgs.add(_ChatMsg(fromUser: true, text: ar ? 'مين الطلاب في خطر الغياب (< 75%)؟' : 'At-risk students (< 75%)?'));
-      _busy = true;
-    });
-    _scrollEnd();
-
+    await _addUser(ar ? 'مين الطلاب في خطر الغياب (أقل من 75%)؟' : 'At-risk students (below 75%)?');
     final flagged = <String>[];
     for (final s in _subjects) {
       final sessions = await LocalDb.getSessions(s.id);
@@ -570,35 +852,23 @@ class _AiAssistantPageState extends State<AiAssistantPage> {
         }
       }
     }
-
     if (flagged.isEmpty) {
-      await _addBot(
-        _subjects.isEmpty
-            ? (ar ? 'لسه مفيش مواد أو محاضرات متسجّلة عشان أحلل الغياب.' : 'No subjects/lectures recorded yet.')
-            : (ar ? 'ممتاز! مفيش أي طالب أقل من 75% حضور في موادك حاليًا ✓' : 'Great! No students below 75% attendance.'),
-      );
+      await _addBot(_subjects.isEmpty
+          ? (ar ? 'لسه مفيش مواد أو محاضرات متسجّلة عشان أحلل الغياب.' : 'No subjects recorded yet.')
+          : (ar ? 'ممتاز! مفيش أي طالب حضوره أقل من 75% حاليًا ✓' : 'No students below 75%.'));
       return;
     }
-    final shown = flagged.take(15).join('\n');
-    final extra = flagged.length > 15 ? '\n...و ${flagged.length - 15} طالب تاني.' : '';
-    await _addBot(
-      ar
-          ? 'لقيت ${flagged.length} طالب حضورهم أقل من 75%:\n\n$shown$extra'
-          : 'Found ${flagged.length} students below 75%:\n\n$shown$extra',
-    );
+    final shown = flagged.take(25).join('\n');
+    final extra = flagged.length > 25 ? '\n...و ${flagged.length - 25} طالب تاني.' : '';
+    await _addBot(ar ? 'لقيت ${flagged.length} طالب حضورهم أقل من 75%:\n\n$shown$extra' : '$shown$extra');
   }
 
   Future<void> _runLastLectureSummary() async {
     final ar = appLang.value == 'ar';
-    setState(() {
-      _msgs.add(_ChatMsg(fromUser: true, text: ar ? 'لخّصلي آخر محاضرة' : 'Summarize last lecture'));
-      _busy = true;
-    });
-    _scrollEnd();
-
+    await _addUser(ar ? 'لخّصلي آخر محاضرة' : 'Summarize last lecture');
     final recent = await LocalDb.getRecentSessions(limit: 1);
     if (recent.isEmpty) {
-      await _addBot(ar ? 'لسه مفيش محاضرات متسجّلة لحد دلوقتي.' : 'No lectures recorded yet.');
+      await _addBot(ar ? 'لسه مفيش محاضرات متسجّلة.' : 'No lectures yet.');
       return;
     }
     final r = recent.first;
@@ -611,28 +881,20 @@ class _AiAssistantPageState extends State<AiAssistantPage> {
     final pct = total > 0 ? ((present / total) * 100).toStringAsFixed(0) : '—';
     final note = '${r['note'] ?? ''}'.trim();
     final synced = ((r['is_synced'] as int?) ?? 1) == 1;
-
     final buf = StringBuffer()
-      ..writeln(ar ? 'آخر محاضرة: $subName ($subCode)' : 'Last lecture: $subName ($subCode)')
+      ..writeln(ar ? 'آخر محاضرة: $subName ($subCode)' : 'Last: $subName ($subCode)')
       ..writeln(ar ? '• الكود: $code ($mode)' : '• Code: $code ($mode)')
-      ..writeln(ar ? '• الحضور: $present / $total ($pct%)' : '• Attendance: $present / $total ($pct%)')
-      ..writeln(ar ? '• الحالة: ${synced ? "متزامنة مع السيرفر ✓" : "محفوظة أوفلاين (مستنية نت)"}' : '• Status: ${synced ? "Synced ✓" : "Offline"}');
-    if (note.isNotEmpty) {
-      buf.writeln(ar ? '• ملاحظتك للمحاضرة الجاية: «$note»' : '• Your next-lecture note: "$note"');
-    }
+      ..writeln(ar ? '• الحضور: $present / $total ($pct%)' : '• Attendance: $present/$total ($pct%)')
+      ..writeln(ar ? '• الحالة: ${synced ? "متزامنة ✓" : "محفوظة أوفلاين"}' : '• Synced: $synced');
+    if (note.isNotEmpty) buf.writeln(ar ? '• ملاحظتك: «$note»' : '• Note: "$note"');
     await _addBot(buf.toString().trim());
   }
 
   Future<void> _runNotesDigest() async {
     final ar = appLang.value == 'ar';
-    setState(() {
-      _msgs.add(_ChatMsg(fromUser: true, text: ar ? 'ملخص آراء الطلبة عن آخر محاضرة' : 'Student feedback digest'));
-      _busy = true;
-    });
-    _scrollEnd();
-
+    await _addUser(ar ? 'ملخص آراء الطلبة عن آخر محاضرة' : 'Student feedback digest');
     if (!SupabaseService.isSignedIn) {
-      await _addBot(ar ? 'سجّل دخول الأول عشان أجيبلك ملخص آراء الطلبة من السيرفر.' : 'Sign in first to fetch student feedback.');
+      await _addBot(ar ? 'سجّل دخول الأول لعرض آراء الطلبة.' : 'Sign in first.');
       return;
     }
     final recent = await LocalDb.getRecentSessions(limit: 1);
@@ -644,65 +906,45 @@ class _AiAssistantPageState extends State<AiAssistantPage> {
     final subName = '${recent.first['subject_name'] ?? ''}';
     final digest = await SupabaseService.fetchLectureNotesDigest(code);
     if (digest == null) {
-      await _addBot(ar ? 'تعذّر الاتصال بالسيرفر دلوقتي — جرّب تاني بعد شوية.' : 'Server unreachable right now.');
+      await _addBot(ar ? 'تعذّر الاتصال بالسيرفر — جرّب تاني.' : 'Server unreachable.');
       return;
     }
     final total = (digest['total'] as num?)?.toInt() ?? 0;
     final flagged = (digest['filtered_out'] as num?)?.toInt() ?? 0;
-    final rawClean = (digest['notes'] as List?) ?? [];
-    final cleanNotes = rawClean.map((e) => '$e'.trim()).where((s) => s.isNotEmpty).toList();
-
+    final cleanNotes = ((digest['notes'] as List?) ?? []).map((e) => '$e'.trim()).where((s) => s.isNotEmpty).toList();
     if (cleanNotes.isEmpty) {
-      await _addBot(
-        ar
-            ? 'لسه مفيش ملاحظات مكتوبة لمحاضرة $subName (كود $code).'
-                '${flagged > 0 ? "\n(تم حجب $flagged رسالة غير لائقة تلقائيًا ✓)" : ""}'
-            : 'No student notes submitted yet for $subName.',
-      );
+      await _addBot(ar ? 'لسه مفيش ملاحظات مكتوبة لمحاضرة $subName ($code).' : 'No notes yet.');
       return;
     }
-
-    // Try cloud Gemini summarization if Edge Function is deployed!
     final aiRes = await SupabaseService.invokeAiAssistant(
       mode: 'summarize_notes',
       prompt: 'summarize',
       contextData: {'subject': subName, 'notes': cleanNotes.take(40).toList()},
     );
     if (aiRes != null && aiRes['ok'] == true && '${aiRes['reply'] ?? ''}'.isNotEmpty) {
+      if (aiRes['quota'] is Map && mounted) setState(() => _quota = Map<String, dynamic>.from(aiRes['quota'] as Map));
       await _addBot(
-        '${aiRes['reply']}\n\n${ar ? "(تم فحص $total رسالة وحجب $flagged رسالة غير لائقة تلقائيًا ✓)" : "(Screened $total notes, hidden $flagged)"}',
+        '${aiRes['reply']}\n\n${ar ? "(تم فحص $total رسالة وحجب $flagged رسالة غير لائقة)" : "(Screened $total)"}',
+        creditsUsed: (aiRes['credits_charged'] as num?)?.toInt(),
       );
       return;
     }
-
-    // Clean local fallback digest
-    final bullets = cleanNotes.take(8).map((n) => '• $n').join('\n');
-    await _addBot(
-      ar
-          ? 'ملخص ملاحظات الطلاب لمحاضرة $subName ($total مشاركة${flagged > 0 ? "، تم حجب $flagged لفظ غير لائق" : ""}):\n\n$bullets'
-          : 'Student feedback for $subName ($total notes):\n\n$bullets',
-    );
+    await _addBot(cleanNotes.take(8).map((n) => '• $n').join('\n'));
   }
 
   Future<void> _runDraftCancelAlert() async {
     final ar = appLang.value == 'ar';
-    setState(() {
-      _msgs.add(_ChatMsg(fromUser: true, text: ar ? 'جهّز إشعار إلغاء / تأجيل محاضرة' : 'Draft cancel/delay alert'));
-      _busy = true;
-    });
-    _scrollEnd();
-
+    await _addUser(ar ? 'جهّز إشعار إلغاء / تأجيل محاضرة' : 'Draft cancel alert');
     if (_subjects.isEmpty) {
-      await _addBot(ar ? 'ضيف مادة الأول عشان أجهّزلك إشعار لطلابها.' : 'Add a subject first.');
+      await _addBot(ar ? 'ضيف مادة الأول.' : 'Add a subject first.');
       return;
     }
     final sub = _subjects.first;
     final draft = ar
-        ? 'أعزائي طلاب مادة ${sub.name}، نحيطكم علمًا بأنه تم إلغاء محاضرة اليوم، وسنوافيكم بموعد التعويض قريبًا. بالتوفيق!'
-        : 'Dear ${sub.name} students, today\'s lecture is cancelled. A make-up date will be announced soon.';
-
+        ? 'أعزائي طلاب مادة ${sub.name}، نحيطكم علمًا بأنه تم إلغاء محاضرة اليوم، وسنوافيكم بموعد التعويض قريبًا.'
+        : 'Dear ${sub.name} students, today\'s lecture is cancelled.';
     await _addBot(
-      ar ? 'مسودة جاهزة لطلاب ${sub.name}:\n\n«$draft»' : 'Draft for ${sub.name}:\n\n"$draft"',
+      ar ? 'مسودة جاهزة لطلاب ${sub.name}:\n\n«$draft»' : draft,
       actionLabel: ar ? 'إرسال للطلاب الآن' : 'Send Now',
       onAction: () async {
         final ok = await SupabaseService.announceLectureAlert(
@@ -712,41 +954,27 @@ class _AiAssistantPageState extends State<AiAssistantPage> {
           kind: 'cancelled',
           message: draft,
         );
-        if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              ok
-                  ? (ar ? 'تم إرسال الإشعار لكل طلاب ${sub.name} ✓' : 'Alert sent ✓')
-                  : (ar ? 'تأكد من تسجيل الدخول والإنترنت أولًا.' : 'Check sign-in and internet.'),
-            ),
-          ),
-        );
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(ok ? (ar ? 'تم الإرسال ✓' : 'Sent ✓') : (ar ? 'تأكد من تسجيل الدخول والنت.' : 'Failed.'))),
+          );
+        }
       },
     );
   }
 
   Future<void> _runPendingExcuses() async {
     final ar = appLang.value == 'ar';
-    setState(() {
-      _msgs.add(_ChatMsg(fromUser: true, text: ar ? 'كم عذر مستني مراجعة؟' : 'Pending excuses count?'));
-      _busy = true;
-    });
-    _scrollEnd();
-
+    await _addUser(ar ? 'كم عذر مستني مراجعة؟' : 'Pending excuses?');
     if (!SupabaseService.isSignedIn) {
-      await _addBot(ar ? 'سجّل دخول الأول لعرض الأعذار المعلّقة.' : 'Sign in first.');
+      await _addBot(ar ? 'سجّل دخول الأول.' : 'Sign in first.');
       return;
     }
     final cnt = await SupabaseService.fetchPendingExcusesCount();
     await _addBot(
-      cnt == 0
-          ? (ar ? 'مفيش أعذار معلّقة حاليًا — كل حاجة تمام ✓' : 'No pending excuses ✓')
-          : (ar ? 'عندك $cnt عذر مستني موافقتك أو رفضك.' : '$cnt pending excuse(s) waiting for review.'),
+      cnt == 0 ? (ar ? 'مفيش أعذار معلّقة حاليًا ✓' : 'No pending excuses.') : (ar ? 'عندك $cnt عذر مستني مراجعتك.' : '$cnt pending excuse(s).'),
       actionLabel: cnt > 0 ? (ar ? 'فتح صندوق الأعذار' : 'Open Excuses') : null,
-      onAction: cnt > 0
-          ? () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ExcusesInboxPage()))
-          : null,
+      onAction: cnt > 0 ? () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ExcusesInboxPage())) : null,
     );
   }
 
@@ -755,82 +983,15 @@ class _AiAssistantPageState extends State<AiAssistantPage> {
     if (text.isEmpty || _busy) return;
     final ar = appLang.value == 'ar';
     if (!_canUseAi) {
-      await EntitlementService.showProUpgradeSheet(context, featureName: ar ? 'مساعد سجّل الذكي' : 'Sajjil AI Assistant', featureKey: 'ai');
+      await EntitlementService.showProUpgradeSheet(context, featureName: ar ? 'مساعد سجّل الذكي' : 'Sajjil AI', featureKey: 'ai');
       return;
     }
 
     _inputC.clear();
     HapticFeedback.lightImpact();
-    setState(() {
-      _msgs.add(_ChatMsg(fromUser: true, text: text));
-      _busy = true;
-    });
-    _scrollEnd();
+    await _addUser(text);
 
-    // 1. Try smart local keyword routing ONLY for read-only quick buttons (NOT agent mutations!)
-    final lower = text.toLowerCase();
-    final looksLikeAction = _isAiPro &&
-        (lower.contains('امسح') ||
-            lower.contains('احذف') ||
-            lower.contains('حذف') ||
-            lower.contains('شيل') ||
-            lower.contains('ضيف') ||
-            lower.contains('أضف') ||
-            lower.contains('انشئ') ||
-            lower.contains('أنشئ') ||
-            lower.contains('اعمل') ||
-            lower.contains('سكشن') ||
-            lower.contains('معمل') ||
-            lower.contains('فكرني') ||
-            lower.contains('فكّرني') ||
-            lower.contains('ذكرني') ||
-            lower.contains('تذكير') ||
-            lower.contains('ابدا') ||
-            lower.contains('ابدأ') ||
-            lower.contains('افتح محاضرة') ||
-            lower.contains('قارن') ||
-            lower.contains('بونص') ||
-            lower.contains('ماينص') ||
-            lower.contains('درجات') ||
-            lower.contains('ابعت') ||
-            lower.contains('ارسل') ||
-            lower.contains('أرسل') ||
-            lower.contains('تصدير') ||
-            lower.contains('excel') ||
-            lower.contains('delete') ||
-            lower.contains('remove') ||
-            lower.contains('add') ||
-            lower.contains('remind'));
-
-    if (!looksLikeAction) {
-      if (lower.contains('خطر') || lower.contains('غايب') || lower.contains('75') || lower.contains('risk')) {
-        setState(() => _msgs.removeLast());
-        await _runAtRiskStudents();
-        return;
-      }
-      if (lower.contains('آخر محاضرة') || lower.contains('ملخص') || lower.contains('summary')) {
-        setState(() => _msgs.removeLast());
-        await _runLastLectureSummary();
-        return;
-      }
-      if (lower.contains('رأي') || lower.contains('ملاحظات') || lower.contains('آراء') || lower.contains('feedback')) {
-        setState(() => _msgs.removeLast());
-        await _runNotesDigest();
-        return;
-      }
-      if (lower.contains('إلغاء') || lower.contains('الغاء') || lower.contains('تأجيل') || lower.contains('cancel')) {
-        setState(() => _msgs.removeLast());
-        await _runDraftCancelAlert();
-        return;
-      }
-      if (lower.contains('عذر') || lower.contains('أعذار') || lower.contains('excuse')) {
-        setState(() => _msgs.removeLast());
-        await _runPendingExcuses();
-        return;
-      }
-    }
-
-    // 2. Call Supabase Edge Function `sajjil-assistant` (v5: rich live context + 12 real actions!)
+    // Rich live context so AI Pro can answer complex analytical questions accurately!
     final recent = await LocalDb.getRecentSessions(limit: 8);
     final stuCounts = await LocalDb.getStudentCountsBySubject();
     final lecCounts = await LocalDb.getSessionCountsBySubject();
@@ -855,7 +1016,14 @@ class _AiAssistantPageState extends State<AiAssistantPage> {
                 'note': r['note'],
               })
           .toList(),
+      'app_settings': {
+        'lang': appLang.value,
+        'theme': appThemeMode.value.name,
+        'data_saver': AdService.dataSaver,
+        'ai_orb': aiOrbEnabled.value,
+      },
     };
+
     final aiRes = await SupabaseService.invokeAiAssistant(
       mode: _isAiPro ? 'ai_pro_agent' : 'ask',
       prompt: text,
@@ -882,11 +1050,10 @@ class _AiAssistantPageState extends State<AiAssistantPage> {
       }
     }
 
-    // 3. Honest fallback when offline
     await _addBot(
       ar
-          ? 'أنا شغّال حاليًا بالوضع المحلي السريع. اتأكد من النت وتسجيل الدخول لتفعيل أوامر AI Pro الذكية.'
-          : 'Running in fast local mode. Check internet & sign-in for AI Pro actions.',
+          ? 'مقدرتش أوصل للسحابة حاليًا — اتأكد من النت وتسجيل الدخول لتفعيل أوامر AI Pro. الأزرار المحلية فوق شغّالة مجانًا دائمًا!'
+          : 'Cloud unavailable — check internet & sign-in.',
     );
   }
 
@@ -903,17 +1070,23 @@ class _AiAssistantPageState extends State<AiAssistantPage> {
     final ar = appLang.value == 'ar';
     return Scaffold(
       appBar: AppBar(
+        titleSpacing: 0,
         title: Row(
           children: [
-            const Icon(Icons.auto_awesome_rounded, color: SajjilTheme.cobaltSky, size: 22),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(ar ? 'مساعد سجّل الذكي' : 'Sajjil Smart Assistant', overflow: TextOverflow.ellipsis),
+            const Icon(Icons.auto_awesome_rounded, color: SajjilTheme.cobaltSky, size: 19),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                ar ? 'مساعد سجّل' : 'Sajjil AI',
+                style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+                overflow: TextOverflow.ellipsis,
+              ),
             ),
+            const SizedBox(width: 8),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
               decoration: BoxDecoration(
-                color: (_isAiPro ? SajjilTheme.violet : SajjilTheme.emerald).withValues(alpha: 0.2),
+                color: (_isAiPro ? SajjilTheme.violet : SajjilTheme.emerald).withValues(alpha: 0.22),
                 borderRadius: BorderRadius.circular(99),
               ),
               child: Text(
@@ -923,10 +1096,18 @@ class _AiAssistantPageState extends State<AiAssistantPage> {
             ),
           ],
         ),
+        actions: [
+          IconButton(
+            tooltip: ar ? 'مسح المحادثة' : 'Clear chat',
+            icon: const Icon(Icons.delete_sweep_outlined),
+            onPressed: _confirmClearChat,
+          ),
+        ],
       ),
       body: Column(
         children: [
-          if (_quota != null) ...[
+          // Crystal-clear Visual Credit Quota Card
+          if (_quota != null)
             Builder(builder: (_) {
               final cap = (_quota!['monthly_cap'] as num?)?.toInt() ?? 0;
               final usedMo = (_quota!['used_month'] as num?)?.toInt() ?? 0;
@@ -935,10 +1116,16 @@ class _AiAssistantPageState extends State<AiAssistantPage> {
               final availNow = (_quota!['available_now'] ?? _quota!['remaining'] ?? remMo) as num;
               final dailyRate = (_quota!['daily_rate'] as num?)?.toInt() ?? 0;
               final pct = cap > 0 ? (remMo / cap).clamp(0.0, 1.0) : 0.0;
+              final pctLbl = (pct * 100).toStringAsFixed(pct < 0.999 ? 1 : 0);
               final barC = pct > 0.35 ? SajjilTheme.emerald : (pct > 0.1 ? SajjilTheme.amber : SajjilTheme.crimson);
               return Container(
-                padding: const EdgeInsets.fromLTRB(14, 9, 14, 9),
-                color: Theme.of(context).colorScheme.surfaceContainerHighest.withValues(alpha: 0.35),
+                margin: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: Theme.of(context).colorScheme.surfaceContainerHighest.withValues(alpha: 0.45),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: barC.withValues(alpha: 0.35)),
+                ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -946,41 +1133,45 @@ class _AiAssistantPageState extends State<AiAssistantPage> {
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         Text(
-                          ar ? 'المتبقي هذا الشهر: $remMo / $cap وحدة' : 'Month left: $remMo / $cap credits',
-                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w900, color: barC),
+                          ar ? 'المتبقي: $remMo من $cap وحدة' : 'Left: $remMo / $cap credits',
+                          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w900, color: barC),
                         ),
                         Text(
-                          ar ? 'اليوم: $usedToday مستهلك' : 'Today: $usedToday used',
-                          style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700),
+                          '$pctLbl%',
+                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w900, color: barC),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 3),
-                    Text(
-                      ar
-                          ? 'المتاح الآن بالترحيل اليومي: ${availNow.toInt()} وحدة • (+$dailyRate/يوم تلقائيًا)'
-                          : 'Available now (daily rollover): ${availNow.toInt()} (+$dailyRate/day)',
-                      style: TextStyle(fontSize: 10.5, color: Theme.of(context).colorScheme.onSurfaceVariant),
+                    const SizedBox(height: 6),
+                    LinearProgressIndicator(value: pct, minHeight: 7, color: barC, borderRadius: BorderRadius.circular(99)),
+                    const SizedBox(height: 7),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      children: [
+                        _MiniStat(label: ar ? 'مستهلك الشهر: $usedMo' : 'Month used: $usedMo'),
+                        _MiniStat(label: ar ? 'اليوم: $usedToday' : 'Today: $usedToday'),
+                        _MiniStat(label: ar ? 'متاح الآن: ${availNow.toInt()}' : 'Ready now: ${availNow.toInt()}'),
+                        if (dailyRate > 0) _MiniStat(label: ar ? 'يُضاف يوميًا: +$dailyRate' : '+$dailyRate/day'),
+                      ],
                     ),
-                    const SizedBox(height: 5),
-                    LinearProgressIndicator(value: pct, minHeight: 5, color: barC, borderRadius: BorderRadius.circular(99)),
                   ],
                 ),
               );
             }),
-          ],
-          // 1-Tap Prompt Chips
+
+          // 1-Tap Prompt Chips (FREE local actions — zero RTL mirrored symbols!)
           SizedBox(
-            height: 52,
+            height: 48,
             child: ListView(
               scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
               children: [
-                _PromptChip(label: ar ? '⚠️ خطر الغياب (<75%)' : 'At-Risk (<75%)', onTap: _runAtRiskStudents),
+                _PromptChip(label: ar ? '⚠️ أقل من 75% حضور' : 'Below 75%', onTap: _runAtRiskStudents),
                 _PromptChip(label: ar ? '📊 ملخص آخر محاضرة' : 'Last Lecture', onTap: _runLastLectureSummary),
-                _PromptChip(label: ar ? '✨ ملخص آراء الطلبة' : 'Clean Feedback', onTap: _runNotesDigest),
+                _PromptChip(label: ar ? '✨ آراء الطلبة' : 'Feedback', onTap: _runNotesDigest),
                 _PromptChip(label: ar ? '📢 مسودة إلغاء' : 'Cancel Draft', onTap: _runDraftCancelAlert),
-                _PromptChip(label: ar ? '📩 الأعذار المعلّقة' : 'Pending Excuses', onTap: _runPendingExcuses),
+                _PromptChip(label: ar ? '📩 الأعذار المعلّقة' : 'Excuses', onTap: _runPendingExcuses),
               ],
             ),
           ),
@@ -1008,7 +1199,7 @@ class _AiAssistantPageState extends State<AiAssistantPage> {
                   child: Container(
                     margin: const EdgeInsets.only(bottom: 10),
                     padding: const EdgeInsets.all(13),
-                    constraints: BoxConstraints(maxWidth: MediaQuery.of(ctx).size.width * 0.84),
+                    constraints: BoxConstraints(maxWidth: MediaQuery.of(ctx).size.width * 0.86),
                     decoration: BoxDecoration(
                       color: m.fromUser
                           ? SajjilTheme.cobalt.withValues(alpha: 0.2)
@@ -1023,12 +1214,19 @@ class _AiAssistantPageState extends State<AiAssistantPage> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(m.text, style: const TextStyle(fontSize: 13.5, height: 1.5)),
-                        if (m.creditsUsed != null) ...[
-                          const SizedBox(height: 4),
-                          Text(
-                            ar ? 'استهلك: ${m.creditsUsed} وحدة ذكية' : 'Used: ${m.creditsUsed} credits',
-                            style: TextStyle(fontSize: 10, color: Theme.of(ctx).colorScheme.onSurfaceVariant),
+                        SelectableText(m.text, style: const TextStyle(fontSize: 13.5, height: 1.5)),
+                        if (!m.fromUser && m.creditsUsed != null) ...[
+                          const SizedBox(height: 6),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: SajjilTheme.cobaltSky.withValues(alpha: 0.12),
+                              borderRadius: BorderRadius.circular(99),
+                            ),
+                            child: Text(
+                              ar ? 'التكلفة: ${m.creditsUsed} وحدة' : 'Cost: ${m.creditsUsed} credit(s)',
+                              style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: SajjilTheme.cobaltSky),
+                            ),
                           ),
                         ],
                         if (m.actionLabel != null && m.onAction != null && !m.actionDone) ...[
@@ -1088,7 +1286,7 @@ class _AiAssistantPageState extends State<AiAssistantPage> {
             ),
           ),
 
-          // Input Bar
+          // Input Bar (clean padding so cursor never overlaps hint text!)
           SafeArea(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
@@ -1100,8 +1298,8 @@ class _AiAssistantPageState extends State<AiAssistantPage> {
                       textInputAction: TextInputAction.send,
                       onSubmitted: (_) => _handleCustomPrompt(),
                       decoration: InputDecoration(
-                        hintText: ar ? 'اسأل عن محاضراتك أو مواعيدك...' : 'Ask about your lectures...',
-                        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                        hintText: ar ? 'اكتب أمرك أو سؤالك هنا...' : 'Ask or give a command...',
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
                       ),
                     ),
                   ),
@@ -1122,6 +1320,23 @@ class _AiAssistantPageState extends State<AiAssistantPage> {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _MiniStat extends StatelessWidget {
+  final String label;
+  const _MiniStat({required this.label});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.surface.withValues(alpha: 0.7),
+        borderRadius: BorderRadius.circular(99),
+      ),
+      child: Text(label, style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700)),
     );
   }
 }

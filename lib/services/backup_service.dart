@@ -57,6 +57,7 @@ class BackupService {
     final att = await _safeQuery('attendance');
     final adjs = await _safeQuery('adjustments');
     final notes = await _safeQuery('student_notes');
+    final aiMsgs = await _safeQuery('ai_messages');
 
     final kvSafe = <String, String>{};
     for (final k in const ['prof_name', 'prof_uni', 'prof_fac', 'tx_power', 'last_mode']) {
@@ -76,6 +77,7 @@ class BackupService {
         'sessions': sess.length,
         'attendance': att.length,
         'adjustments': adjs.length,
+        'ai_messages': aiMsgs.length,
       },
       'data': {
         'kv': kvSafe,
@@ -87,6 +89,7 @@ class BackupService {
         'attendance': att,
         'adjustments': adjs,
         'student_notes': notes,
+        'ai_messages': aiMsgs,
       },
     };
   }
@@ -270,6 +273,16 @@ class BackupService {
           )
         ''');
         await putAll('student_notes', d['student_notes'], {'id', 'student_id', 'subject_id', 'text', 'created_at'});
+        await txn.execute('''
+          CREATE TABLE IF NOT EXISTS ai_messages (
+            id TEXT PRIMARY KEY,
+            from_user INTEGER NOT NULL,
+            text TEXT NOT NULL,
+            credits_used INTEGER,
+            created_at INTEGER NOT NULL
+          )
+        ''');
+        await putAll('ai_messages', d['ai_messages'], {'id', 'from_user', 'text', 'credits_used', 'created_at'});
       } else {
         // Admin export (`admin_export_doctor_bundle`) compatibility!
         final now = DateTime.now().millisecondsSinceEpoch;
