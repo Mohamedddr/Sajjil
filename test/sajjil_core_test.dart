@@ -1,10 +1,12 @@
 import 'dart:convert';
 
+import 'package:excel/excel.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sajjil/core/i18n.dart';
 import 'package:sajjil/core/security.dart';
 import 'package:sajjil/core/signal_v2.dart';
 import 'package:sajjil/services/backup_service.dart';
+import 'package:sajjil/services/report_service.dart';
 
 void main() {
   group('SignalV2 protocol', () {
@@ -91,6 +93,46 @@ void main() {
 
       final decoded = jsonDecode(raw) as Map<String, dynamic>;
       expect(decoded['bslot'], parsed['bslot']);
+    });
+  });
+
+  group('ReportService spreadsheet importer & filenames', () {
+    test('parses real xlsx with DoubleCellValue IDs without trailing zero bug', () {
+      final xl = Excel.createExcel();
+      final sh = xl[xl.getDefaultSheet()!];
+      sh.appendRow([TextCellValue('الاسم'), TextCellValue('الرقم الجامعي')]);
+      sh.appendRow([TextCellValue('أحمد خالد'), DoubleCellValue(202610012.0)]);
+      sh.appendRow([TextCellValue('مريم عادل'), IntCellValue(202610014)]);
+      final bytes = xl.encode()!;
+
+      final parsed = ReportService.parseSpreadsheetBytes(bytes, 'students.xlsx');
+      expect(parsed.rows.length, 3);
+      expect(parsed.rows[1][1], '202610012'); // NOT 2026100120!
+      expect(parsed.rows[2][1], '202610014');
+
+      final det = ReportService.detectStudentColumns(parsed.rows);
+      expect(det.idCol, 1);
+      expect(det.nameCol, 0);
+    });
+
+    test('parses UTF-8 BOM semicolon CSV accurately', () {
+      final csv = '\uFEFF202610012;محمد إيهاب\n202610013;عمر طارق\n';
+      final parsed = ReportService.parseSpreadsheetBytes(utf8.encode(csv), 'list.csv');
+      expect(parsed.rows.length, 2);
+      expect(parsed.rows[0][0], '202610012');
+      expect(parsed.rows[0][1], 'محمد إيهاب');
+    });
+
+    test('produces clean readable file stems', () {
+      expect(ReportService.safeFileStem('CS301: غياب/أقل من 75%'), 'CS301_غياب_أقل_من_75%');
+      expect(ReportService.safeFileStem('///'), 'Report');
+    });
+
+    test('rejects legacy binary .xls with helpful message', () {
+      expect(
+        () => ReportService.parseSpreadsheetBytes([0xD0, 0xCF, 0x11, 0xE0], 'old.xls'),
+        throwsA(isA<FormatException>()),
+      );
     });
   });
 

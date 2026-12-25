@@ -897,14 +897,14 @@ class _StudentHomePageState extends State<StudentHomePage> {
                   onTap: () => Navigator.of(context).push(
                     MaterialPageRoute(builder: (_) => StudentBonusPage(studentId: _studentId)),
                   ),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 10),
+                  child: SizedBox(
+                    height: 50,
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         const Icon(Icons.stars_rounded, color: SajjilTheme.amber, size: 20),
                         const SizedBox(width: 6),
-                        Text(ar ? 'البونص والماينص' : 'Bonus / Minus', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5)),
+                        Text(ar ? 'البونص والماينص' : 'Bonus / Minus', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
                       ],
                     ),
                   ),
@@ -919,14 +919,14 @@ class _StudentHomePageState extends State<StudentHomePage> {
                   onTap: () => Navigator.of(context).push(
                     MaterialPageRoute(builder: (_) => StudentSurveysPage(studentId: _studentId)),
                   ),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 10),
+                  child: SizedBox(
+                    height: 50,
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         const Icon(Icons.poll_rounded, color: SajjilTheme.violet, size: 20),
                         const SizedBox(width: 6),
-                        Text(ar ? 'الاستبيانات' : 'Surveys', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5)),
+                        Text(ar ? 'الاستبيانات' : 'Surveys', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
                       ],
                     ),
                   ),
@@ -942,8 +942,8 @@ class _StudentHomePageState extends State<StudentHomePage> {
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute(builder: (_) => StudentGradesPage(studentId: _studentId)),
             ),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 14),
+            child: SizedBox(
+              height: 50,
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [

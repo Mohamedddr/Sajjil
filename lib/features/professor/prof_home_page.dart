@@ -1408,11 +1408,48 @@ class _SubjectDetailPageState extends State<_SubjectDetailPage>
   }
 
   Future<void> _importExcel() async {
-    final table = await ReportService.pickSpreadsheet();
+    final ar = appLang.value == 'ar';
+    ImportTable? table;
+    try {
+      table = await ReportService.pickSpreadsheet();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            backgroundColor: SajjilTheme.crimson,
+            content: Text(
+              ar ? 'فشل قراءة الملف: $e' : 'Failed to read file: $e',
+              style: const TextStyle(color: Colors.white),
+            ),
+          ),
+        );
+      }
+      return;
+    }
     if (table == null || !mounted) return;
+    if (table.rows.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(ar ? 'الملف فاضي — مفيش صفوف طلاب.' : 'File is empty.')),
+      );
+      return;
+    }
     final colCount = table.rows.map((r) => r.length).reduce((a, b) => a > b ? a : b);
-    int idCol = 0;
-    int nameCol = colCount > 1 ? 1 : 0;
+    if (colCount == 0) return;
+
+    final detected = ReportService.detectStudentColumns(table.rows);
+    int idCol = detected.idCol.clamp(0, colCount - 1);
+    int nameCol = detected.nameCol.clamp(0, colCount - 1);
+
+    String sampleOf(int c) {
+      for (final r in table!.rows.take(5)) {
+        if (c < r.length && r[c].trim().isNotEmpty) {
+          final t = r[c].trim();
+          return t.length > 18 ? '${t.substring(0, 18)}…' : t;
+        }
+      }
+      return '—';
+    }
+
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
@@ -1420,18 +1457,24 @@ class _SubjectDetailPageState extends State<_SubjectDetailPage>
           title: Text(tr('map_columns')),
           content: Column(
             mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              Text(
+                ar ? 'تم قراءة ${table!.rows.length} صف من «${table.fileName}»' : 'Read ${table!.rows.length} rows from "${table.fileName}"',
+                style: TextStyle(fontSize: 12, color: Theme.of(ctx).colorScheme.onSurfaceVariant),
+              ),
+              const SizedBox(height: 12),
               DropdownButtonFormField<int>(
                 initialValue: idCol,
                 decoration: InputDecoration(labelText: tr('col_id')),
-                items: List.generate(colCount, (c) => DropdownMenuItem(value: c, child: Text('${c + 1}'))),
+                items: List.generate(colCount, (c) => DropdownMenuItem(value: c, child: Text('${ar ? "عمود" : "Col"} ${c + 1}: ${sampleOf(c)}', overflow: TextOverflow.ellipsis))),
                 onChanged: (v) => setD(() => idCol = v ?? 0),
               ),
               const SizedBox(height: 10),
               DropdownButtonFormField<int>(
                 initialValue: nameCol,
                 decoration: InputDecoration(labelText: tr('col_name')),
-                items: List.generate(colCount, (c) => DropdownMenuItem(value: c, child: Text('${c + 1}'))),
+                items: List.generate(colCount, (c) => DropdownMenuItem(value: c, child: Text('${ar ? "عمود" : "Col"} ${c + 1}: ${sampleOf(c)}', overflow: TextOverflow.ellipsis))),
                 onChanged: (v) => setD(() => nameCol = v ?? 0),
               ),
             ],
@@ -1444,6 +1487,7 @@ class _SubjectDetailPageState extends State<_SubjectDetailPage>
       ),
     );
     if (confirmed != true) return;
+
     int imported = 0;
     final bulk = <Map<String, String>>[];
     for (final row in table.rows) {
@@ -1451,10 +1495,12 @@ class _SubjectDetailPageState extends State<_SubjectDetailPage>
       final cleanId = normalizeDigits(row[idCol]).replaceAll(RegExp(r'\D'), '');
       final name = row[nameCol].trim();
       if (cleanId.length >= 4 && cleanId.length <= 20 && name.isNotEmpty) {
-        await LocalDb.upsertStudent(widget.subject.id, cleanId, name);
         bulk.add({'id': cleanId, 'name': name});
         imported++;
       }
+    }
+    if (bulk.isNotEmpty) {
+      await LocalDb.upsertStudentsBulk(widget.subject.id, bulk);
     }
     int syncedCount = 0;
     if (SupabaseService.isSignedIn && bulk.isNotEmpty) {
@@ -1467,15 +1513,18 @@ class _SubjectDetailPageState extends State<_SubjectDetailPage>
     }
     await _load();
     if (mounted) {
-      final ar = appLang.value == 'ar';
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
+          backgroundColor: imported > 0 ? SajjilTheme.emeraldDark : SajjilTheme.amber,
           content: Text(
-            syncedCount > 0
-                ? (ar
-                    ? 'تم استيراد $imported طالب وربطهم تلقائيًا بالرقم الجامعي على السيرفر ✓'
-                    : 'Imported $imported & linked $syncedCount on Supabase ✓')
-                : tr('import_done').replaceAll('{n}', '$imported'),
+            imported == 0
+                ? (ar ? 'مفيش طلاب اتطابقوا — راجع اختيار عمود الرقم الجامعي وعمود الاسم.' : 'No valid rows matched — check column selection.')
+                : (syncedCount > 0
+                    ? (ar
+                        ? 'تم استيراد $imported طالب وربطهم تلقائيًا بالرقم الجامعي على السيرفر ✓'
+                        : 'Imported $imported & linked $syncedCount on Supabase ✓')
+                    : tr('import_done').replaceAll('{n}', '$imported')),
+            style: const TextStyle(color: Colors.white),
           ),
         ),
       );

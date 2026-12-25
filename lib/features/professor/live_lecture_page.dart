@@ -1165,12 +1165,90 @@ class _LiveLecturePageState extends State<LiveLecturePage>
   Widget _buildBrTab() {
     final ar = appLang.value == 'ar';
     return ListView(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 20),
       children: [
+        // 1. HERO BROADCAST CARD — Code, Radar & BIG START/STOP BUTTON ABOVE THE FOLD!
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    LivePulseRadar(
+                      active: _brActive,
+                      color: _brAdvOk ? SajjilTheme.emerald : SajjilTheme.amber,
+                      icon: Icons.cell_tower_rounded,
+                      size: 76,
+                      badge: _brActive ? '${_brSecLeft}s' : null,
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            ar ? 'كود البث الحالي' : 'Broadcast Code',
+                            style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
+                          ),
+                          Text(
+                            _brCode.split('').join(' '),
+                            style: const TextStyle(fontSize: 34, fontWeight: FontWeight.w900, letterSpacing: 2),
+                          ),
+                          Text(
+                            _brActive
+                                ? (_brAdvOk ? (ar ? 'البث شغال ✓ • $_brSecLeft ث' : 'Live ✓') : (ar ? 'إعادة تشغيل البث...' : 'Restarting...'))
+                                : (ar ? 'اضغط ابدأ — الطلاب يلقطوا حتى بدون نت' : 'Tap Start — works offline too'),
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                              color: _brActive ? (_brAdvOk ? SajjilTheme.emerald : SajjilTheme.amber) : Theme.of(context).colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                if (_brActive) ...[
+                  const SizedBox(height: 10),
+                  LinearProgressIndicator(
+                    value: _brSecLeft / SignalV2.rotationSeconds,
+                    color: SajjilTheme.emerald,
+                    minHeight: 6,
+                    borderRadius: BorderRadius.circular(99),
+                  ),
+                ],
+                const SizedBox(height: 14),
+                SizedBox(
+                  height: 52,
+                  child: FilledButton.icon(
+                    onPressed: _toggleBr,
+                    style: FilledButton.styleFrom(
+                      backgroundColor: _brActive ? SajjilTheme.crimson : SajjilTheme.emeraldDark,
+                      foregroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                    ),
+                    icon: Icon(_brActive ? Icons.stop_rounded : Icons.cell_tower_rounded, size: 22),
+                    label: Text(
+                      _brActive ? tr('br_stop') : (ar ? 'ابدأ بث المحاضرة (BR)' : tr('br_start')),
+                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 10),
+
+        // 2. Compact Live Sync Status Strip
         _buildSyncStatusStrip(),
+
         if (_unknownStudents.isNotEmpty)
           Container(
-            margin: const EdgeInsets.only(bottom: 12),
+            margin: const EdgeInsets.only(bottom: 10),
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
               color: SajjilTheme.amber.withValues(alpha: 0.12),
@@ -1206,90 +1284,72 @@ class _LiveLecturePageState extends State<LiveLecturePage>
               ],
             ),
           ),
+
+        // 3. Uniform Broadcast Settings Card (Hops, Window, TX Power)
         Card(
           child: Padding(
-            padding: const EdgeInsets.all(20),
+            padding: const EdgeInsets.all(16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Center(
-                  child: LivePulseRadar(
-                    active: _brActive,
-                    color: _brAdvOk ? SajjilTheme.emerald : SajjilTheme.amber,
-                    icon: Icons.cell_tower_rounded,
-                    size: _brActive ? 132 : 96,
-                    badge: _brActive ? '${_brSecLeft}s' : null,
-                  ),
-                ),
-                const SizedBox(height: 10),
                 Text(
-                  _brCode.split('').join(' '),
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(fontSize: 40, fontWeight: FontWeight.w900, letterSpacing: 4),
+                  ar ? 'إعدادات القاعة والإشارة' : 'Hall & Signal Settings',
+                  style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
                 ),
-                const SizedBox(height: 4),
-                Text(
-                  tr('br_hint'),
-                  textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 12.5, color: Theme.of(context).colorScheme.onSurfaceVariant),
-                ),
-                const SizedBox(height: 14),
-                if (_brActive) ...[
-                  LinearProgressIndicator(
-                    value: _brSecLeft / SignalV2.rotationSeconds,
-                    color: SajjilTheme.emerald,
-                    minHeight: 7,
-                    borderRadius: BorderRadius.circular(99),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    'Token: $_brToken • ${_brAdvOk ? (ar ? "البث شغال ✓" : "Radio OK ✓") : (ar ? "إعادة تشغيل البث..." : "Restarting...")}',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      color: _brAdvOk ? SajjilTheme.emerald : SajjilTheme.amber,
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: DropdownButtonFormField<int>(
+                        initialValue: _maxHops,
+                        isExpanded: true,
+                        decoration: InputDecoration(
+                          labelText: tr('max_hops'),
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                        ),
+                        items: [
+                          DropdownMenuItem(value: 0, child: Text(ar ? '0 (مباشر)' : '0 hops', overflow: TextOverflow.ellipsis)),
+                          DropdownMenuItem(value: 1, child: Text(ar ? '1 قفزة' : '1 hop', overflow: TextOverflow.ellipsis)),
+                          DropdownMenuItem(value: 2, child: Text(ar ? '2 قفزة' : '2 hops', overflow: TextOverflow.ellipsis)),
+                          DropdownMenuItem(value: 3, child: Text(ar ? '3 قفزات' : '3 hops', overflow: TextOverflow.ellipsis)),
+                          DropdownMenuItem(value: 5, child: Text(ar ? '5 قفزات' : '5 hops', overflow: TextOverflow.ellipsis)),
+                          DropdownMenuItem(value: 9, child: Text(ar ? 'بلا حد' : 'Max', overflow: TextOverflow.ellipsis)),
+                        ],
+                        onChanged: _brActive
+                            ? null
+                            : (v) {
+                                final h = v ?? 2;
+                                setState(() {
+                                  _maxHops = h;
+                                  _brCode = SignalV2.generateBrCode(maxHops: h);
+                                });
+                              },
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 12),
-                ],
-                DropdownButtonFormField<int>(
-                  initialValue: _maxHops,
-                  decoration: InputDecoration(labelText: tr('max_hops')),
-                  items: [
-                    DropdownMenuItem(value: 0, child: Text(ar ? '0 (بدون إعادة)' : '0 (no relay)')),
-                    DropdownMenuItem(value: 1, child: Text(ar ? '1 قفزة' : '1 hop')),
-                    DropdownMenuItem(value: 2, child: Text(ar ? '2 قفزة (عادية)' : '2 hops')),
-                    DropdownMenuItem(value: 3, child: Text(ar ? '3 قفزات' : '3 hops')),
-                    DropdownMenuItem(value: 5, child: Text(ar ? '5 قفزات (كبيرة)' : '5 hops')),
-                    DropdownMenuItem(value: 9, child: Text(ar ? 'بلا حد (ضخمة)' : 'Unlimited')),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: DropdownButtonFormField<int>(
+                        initialValue: _windowHours,
+                        isExpanded: true,
+                        decoration: InputDecoration(
+                          labelText: tr('proof_window'),
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                        ),
+                        items: SignalV2.windowOptionsHours
+                            .map((h) => DropdownMenuItem(value: h, child: Text(h <= 48 ? '$h ${ar ? "ساعة" : "h"}' : '${h ~/ 24} ${ar ? "أيام" : "d"}', overflow: TextOverflow.ellipsis)))
+                            .toList(),
+                        onChanged: _brActive ? null : (v) => setState(() => _windowHours = v ?? 12),
+                      ),
+                    ),
                   ],
-                  onChanged: _brActive
-                      ? null
-                      : (v) {
-                          final h = v ?? 2;
-                          setState(() {
-                            _maxHops = h;
-                            _brCode = SignalV2.generateBrCode(maxHops: h);
-                          });
-                        },
-                ),
-                const SizedBox(height: 10),
-                DropdownButtonFormField<int>(
-                  initialValue: _windowHours,
-                  decoration: InputDecoration(labelText: tr('proof_window')),
-                  items: SignalV2.windowOptionsHours
-                      .map((h) => DropdownMenuItem(value: h, child: Text(h <= 48 ? '$h ${ar ? "ساعة" : "h"}' : '${h ~/ 24} ${ar ? "أيام" : "d"}')))
-                      .toList(),
-                  onChanged: _brActive ? null : (v) => setState(() => _windowHours = v ?? 12),
                 ),
                 const SizedBox(height: 12),
                 SegmentedButton<BlePowerLevel>(
                   segments: [
-                    ButtonSegment(value: BlePowerLevel.high, label: Text(ar ? 'قوية' : 'High', style: const TextStyle(fontSize: 11.5))),
-                    ButtonSegment(value: BlePowerLevel.medium, label: Text(ar ? 'متوسطة' : 'Med', style: const TextStyle(fontSize: 11.5))),
-                    ButtonSegment(value: BlePowerLevel.low, label: Text(ar ? 'ضعيفة' : 'Low', style: const TextStyle(fontSize: 11.5))),
-                    ButtonSegment(value: BlePowerLevel.veryLow, label: Text(ar ? 'أدنى' : 'Ultra', style: const TextStyle(fontSize: 11.5))),
+                    ButtonSegment(value: BlePowerLevel.high, label: Text(ar ? 'قوية' : 'High', style: const TextStyle(fontSize: 12))),
+                    ButtonSegment(value: BlePowerLevel.medium, label: Text(ar ? 'متوسطة' : 'Med', style: const TextStyle(fontSize: 12))),
+                    ButtonSegment(value: BlePowerLevel.low, label: Text(ar ? 'ضعيفة' : 'Low', style: const TextStyle(fontSize: 12))),
+                    ButtonSegment(value: BlePowerLevel.veryLow, label: Text(ar ? 'أدنى' : 'Ultra', style: const TextStyle(fontSize: 12))),
                   ],
                   selected: {_txPower},
                   showSelectedIcon: false,
@@ -1300,16 +1360,10 @@ class _LiveLecturePageState extends State<LiveLecturePage>
                     if (_brActive) await _pushBrFrame();
                   },
                 ),
-                const SizedBox(height: 16),
-                FilledButton.icon(
-                  onPressed: _toggleBr,
-                  style: FilledButton.styleFrom(
-                    backgroundColor: _brActive ? SajjilTheme.crimson : SajjilTheme.emeraldDark,
-                    foregroundColor: Colors.white,
-                  ),
-                  icon: Icon(_brActive ? Icons.stop_rounded : Icons.cell_tower_rounded),
-                  label: Text(_brActive ? tr('br_stop') : tr('br_start')),
-                ),
+                if (_brActive) ...[
+                  const SizedBox(height: 8),
+                  Text('Token: $_brToken', textAlign: TextAlign.center, style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant)),
+                ],
               ],
             ),
           ),

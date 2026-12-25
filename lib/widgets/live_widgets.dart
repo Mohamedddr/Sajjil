@@ -327,10 +327,12 @@ class LiveQrScannerPage extends StatefulWidget {
   State<LiveQrScannerPage> createState() => _LiveQrScannerPageState();
 }
 
-class _LiveQrScannerPageState extends State<LiveQrScannerPage> {
+class _LiveQrScannerPageState extends State<LiveQrScannerPage>
+    with WidgetsBindingObserver {
   MobileScannerController? _controller;
   bool _checking = true;
   HardwareCheckResult? _permError;
+  String? _camError;
   bool _handled = false;
   DateTime _lastInvalidMsg = DateTime.fromMillisecondsSinceEpoch(0);
   bool _torchOn = false;
@@ -338,13 +340,26 @@ class _LiveQrScannerPageState extends State<LiveQrScannerPage> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _initCamera();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final c = _controller;
+    if (c == null) return;
+    if (state == AppLifecycleState.resumed && !_handled) {
+      c.start().catchError((_) {});
+    } else if (state == AppLifecycleState.inactive || state == AppLifecycleState.paused) {
+      c.stop().catchError((_) {});
+    }
   }
 
   Future<void> _initCamera() async {
     setState(() {
       _checking = true;
       _permError = null;
+      _camError = null;
     });
     final res = await BleService.ensureCameraReady();
     if (!mounted) return;
@@ -355,17 +370,34 @@ class _LiveQrScannerPageState extends State<LiveQrScannerPage> {
       });
       return;
     }
-    _controller?.dispose();
-    _controller = MobileScannerController(
+    await _controller?.dispose();
+    // Let Android close the runtime permission dialog completely before binding CameraX!
+    await Future.delayed(const Duration(milliseconds: 220));
+    if (!mounted) return;
+
+    final ctrl = MobileScannerController(
+      autoStart: false,
       detectionSpeed: DetectionSpeed.normal,
       facing: CameraFacing.back,
+      returnImage: false,
       formats: const [BarcodeFormat.qrCode],
     );
-    setState(() => _checking = false);
+    setState(() {
+      _controller = ctrl;
+      _checking = false;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      try {
+        await ctrl.start();
+      } catch (e) {
+        if (mounted) setState(() => _camError = '$e');
+      }
+    });
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _controller?.dispose();
     super.dispose();
   }
@@ -399,7 +431,33 @@ class _LiveQrScannerPageState extends State<LiveQrScannerPage> {
           ? const Center(child: CircularProgressIndicator(color: SajjilTheme.emerald))
           : _permError != null
               ? _buildPermissionError(ar)
-              : Stack(
+              : _camError != null
+                  ? Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(Icons.videocam_off_rounded, size: 64, color: SajjilTheme.crimson),
+                            const SizedBox(height: 12),
+                            Text(
+                              ar ? 'تعذّر تشغيل الكاميرا — اضغط إعادة المحاولة أو اسمح من الإعدادات.\n$_camError' : 'Camera start error:\n$_camError',
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(color: Colors.white),
+                            ),
+                            const SizedBox(height: 16),
+                            Wrap(
+                              spacing: 10,
+                              children: [
+                                FilledButton.icon(onPressed: _initCamera, icon: const Icon(Icons.refresh_rounded), label: Text(ar ? 'إعادة المحاولة' : 'Retry')),
+                                OutlinedButton.icon(onPressed: BleService.openSettings, icon: const Icon(Icons.settings_rounded), label: Text(ar ? 'الإعدادات' : 'Settings')),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    )
+                  : Stack(
                   fit: StackFit.expand,
                   children: [
                     MobileScanner(

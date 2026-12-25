@@ -998,9 +998,10 @@ class SupabaseService {
   /// Optional live AI call via Supabase Edge Function `sajjil-assistant` (Gemini Flash).
   /// Returns null cleanly if the Edge Function isn't deployed yet or user is offline.
   static Future<Map<String, dynamic>?> invokeAiAssistant({
-    required String mode, // 'ask' | 'summarize_notes'
+    required String mode, // 'ask' | 'summarize_notes' | 'ai_pro_agent'
     required String prompt,
     Map<String, dynamic>? contextData,
+    List<Map<String, String>>? history,
   }) async {
     final c = client;
     if (c == null || !isSignedIn) return null;
@@ -1011,8 +1012,9 @@ class SupabaseService {
           'mode': mode,
           'prompt': prompt.trim(),
           if (contextData != null) 'context': contextData,
+          if (history != null && history.isNotEmpty) 'history': history,
         },
-      ).timeout(const Duration(seconds: 20));
+      ).timeout(const Duration(seconds: 25));
       if (res.data is Map) return Map<String, dynamic>.from(res.data as Map);
     } catch (e) {
       debugPrint('AI Edge Function unavailable (using local mode): $e');

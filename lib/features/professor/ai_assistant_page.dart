@@ -95,8 +95,8 @@ class _AiAssistantPageState extends State<AiAssistantPage> {
           fromUser: false,
           text: ar
               ? (_isAiPro
-                  ? 'أهلًا يا دكتور! باقة AI Pro مفعّلة بالكامل — اطلب مني أي حاجة:\n• ملفات Excel أو PDF مخصّصة\n• بونص/ماينص بقواعد ذكية أو تحضير يدوي\n• تغيير اللغة، اللون، أو توفير الباقة\n• إضافة/حذف مادة أو طالب أو سكشن\n• تذكير على موبايلك أو اختيار طالب عشوائي\n• إشعار إلغاء/تأجيل لمادة أو لكل المواد\n\nمحادثتك محفوظة تلقائيًا على جهازك وجوه النسخ الاحتياطي!'
-                  : 'أهلًا يا دكتور! أنا مساعد سجّل الذكي — كل محادثاتك محفوظة تلقائيًا على جهازك وجوه النسخ الاحتياطي.')
+                  ? 'أهلًا يا دكتور! باقة AI Pro مفعّلة بالكامل — أقدر أفتكر سياق محادثتنا وأنفّذ خطوات متعددة:\n• ملفات Excel أو PDF مخصّصة بأسماء واضحة\n• بونص/ماينص بقواعد ذكية أو تحضير يدوي\n• تغيير اللغة، اللون، أو توفير الباقة\n• إضافة/حذف مادة أو طالب أو سكشن\n• تذكير على موبايلك أو اختيار طالب عشوائي\n• إشعار إلغاء/تأجيل لمادة أو لكل المواد\n\nمحادثتك محفوظة محليًا على جهازك فقط (مش بتترفع في النسخة الاحتياطية).'
+                  : 'أهلًا يا دكتور! أنا مساعد سجّل الذكي — محادثاتك محفوظة محليًا على جهازك فقط.')
               : 'Hi Professor! Chat history is saved locally and included in your backups.',
         ));
       } else {
@@ -1024,10 +1024,18 @@ class _AiAssistantPageState extends State<AiAssistantPage> {
       },
     };
 
+    // Build real multi-turn history from local messages (last 14 turns before current!)
+    final prior = _msgs.length > 1 ? _msgs.sublist(0, _msgs.length - 1) : <_ChatMsg>[];
+    final historyPayload = prior
+        .skip(prior.length > 14 ? prior.length - 14 : 0)
+        .map((m) => {'role': m.fromUser ? 'user' : 'model', 'text': m.text})
+        .toList();
+
     final aiRes = await SupabaseService.invokeAiAssistant(
       mode: _isAiPro ? 'ai_pro_agent' : 'ask',
       prompt: text,
       contextData: ctxData,
+      history: historyPayload,
     );
     if (aiRes != null) {
       if (aiRes['quota'] is Map && mounted) {
@@ -1036,6 +1044,18 @@ class _AiAssistantPageState extends State<AiAssistantPage> {
       final charged = (aiRes['credits_charged'] as num?)?.toInt();
       if (aiRes['ok'] == true) {
         final reply = '${aiRes['reply'] ?? ''}'.trim();
+        final multi = (aiRes['actions'] is List) ? (aiRes['actions'] as List).whereType<Map>().map((m) => Map<String, dynamic>.from(m)).toList() : <Map<String, dynamic>>[];
+        if (multi.length > 1) {
+          await _addBot(reply, creditsUsed: charged);
+          for (final act in multi) {
+            await _prepareAgentAction('', act, null);
+          }
+          return;
+        }
+        if (multi.length == 1) {
+          await _prepareAgentAction(reply, multi.first, charged);
+          return;
+        }
         if (aiRes['action'] is Map) {
           await _prepareAgentAction(reply, Map<String, dynamic>.from(aiRes['action'] as Map), charged);
           return;

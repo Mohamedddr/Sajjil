@@ -20,45 +20,170 @@ class ImportTable {
 }
 
 class ReportService {
-  /// Reads an .xlsx or .csv file into a simple matrix of trimmed strings.
+  /// Builds a clean, safe, readable filename stem (supports Arabic/English letters & numbers).
+  static String safeFileStem(String raw, {String fallback = 'Report'}) {
+    final cleaned = raw
+        .trim()
+        .replaceAll(RegExp(r'[\\/:*?"<>|]+'), '_')
+        .replaceAll(RegExp(r'\s+'), '_')
+        .replaceAll(RegExp(r'_+'), '_')
+        .replaceAll(RegExp(r'^_+|_+$'), '');
+    if (cleaned.isEmpty) return fallback;
+    return cleaned.length > 48 ? cleaned.substring(0, 48) : cleaned;
+  }
+
+  /// Safely extracts a clean string from ANY `excel ^4` CellValue:
+  ///   - Fixes `DoubleCellValue(202610012.0)` turning into `"2026100120"`!
+  ///   - Fixes scientific notation IDs (`2.0261E+8` -> `"202610000"`)!
+  ///   - Handles `IntCellValue`, `TextCellValue`, `FormulaCellValue`, null safely.
+  static String extractCellText(Data? cell) {
+    final v = cell?.value;
+    if (v == null) return '';
+    if (v is IntCellValue) return v.value.toString();
+    if (v is DoubleCellValue) {
+      final d = v.value;
+      if (d.isNaN || d.isInfinite) return '';
+      if (d == d.truncateToDouble()) return d.toInt().toString();
+      return d.toString();
+    }
+    if (v is TextCellValue) return v.value.toString().trim();
+    if (v is FormulaCellValue) return v.formula.trim();
+    return v.toString().trim();
+  }
+
+  /// Pure, unit-testable parser supporting:
+  ///   - `.xlsx` (auto-detected by extension OR ZIP magic bytes `PK\x03\x04`!)
+  ///   - `.csv` / `.tsv` (UTF-8 BOM safe, auto-detects `,`, `;`, or `\t` delimiter!)
+  static ImportTable parseSpreadsheetBytes(List<int> bytes, String fileName) {
+    if (bytes.isEmpty) {
+      throw const FormatException('الملف فاضي (0 بايت).');
+    }
+    final ext = p.extension(fileName).toLowerCase();
+    final isZipXlsx = bytes.length >= 4 && bytes[0] == 0x50 && bytes[1] == 0x4B;
+    final rows = <List<String>>[];
+
+    if (ext == '.xls' && !isZipXlsx) {
+      throw const FormatException('صيغة .xls القديمة مش مدعومة — افتح الملف في Excel واحفظه كـ .xlsx أو .csv.');
+    }
+
+    if (isZipXlsx || ext == '.xlsx') {
+      final book = Excel.decodeBytes(bytes);
+      if (book.tables.isEmpty) {
+        throw const FormatException('ملف Excel لا يحتوي على أي صفحات (Sheets).');
+      }
+      // Pick the first non-empty sheet!
+      for (final sheet in book.tables.values) {
+        if (sheet.rows.isEmpty) continue;
+        for (final row in sheet.rows) {
+          final parsed = row.map(extractCellText).toList();
+          if (parsed.any((c) => c.isNotEmpty)) {
+            rows.add(parsed);
+          }
+        }
+        if (rows.isNotEmpty) break;
+      }
+    } else {
+      var text = utf8.decode(bytes, allowMalformed: true);
+      if (text.startsWith('\uFEFF')) text = text.substring(1); // Strip UTF-8 BOM
+      final lines = const LineSplitter().convert(text).where((l) => l.trim().isNotEmpty).toList();
+      if (lines.isEmpty) {
+        throw const FormatException('الملف النصي فاضي.');
+      }
+      final sample = lines.first;
+      final delim = sample.contains('\t')
+          ? '\t'
+          : (sample.split(';').length > sample.split(',').length ? ';' : ',');
+      for (final line in lines) {
+        final cells = _splitCsvLine(line, delim);
+        if (cells.any((c) => c.isNotEmpty)) rows.add(cells);
+      }
+    }
+
+    if (rows.isEmpty) {
+      throw const FormatException('ملقيناش أي صفوف بيانات جوه الملف.');
+    }
+    return ImportTable(rows: rows, fileName: fileName);
+  }
+
+  static List<String> _splitCsvLine(String line, String delim) {
+    final out = <String>[];
+    final buf = StringBuffer();
+    var inQuotes = false;
+    for (var i = 0; i < line.length; i++) {
+      final ch = line[i];
+      if (ch == '"') {
+        inQuotes = !inQuotes;
+      } else if (ch == delim && !inQuotes) {
+        out.add(buf.toString().trim());
+        buf.clear();
+      } else {
+        buf.write(ch);
+      }
+    }
+    out.add(buf.toString().trim());
+    return out;
+  }
+
+  /// Picks an `.xlsx` or `.csv` file reliably across ALL Android file managers (`FileType.any`).
   static Future<ImportTable?> pickSpreadsheet() async {
     final result = await FilePicker.platform.pickFiles(
-      type: FileType.custom,
-      allowedExtensions: ['xlsx', 'csv'],
+      type: FileType.any,
       withData: true,
     );
     if (result == null || result.files.isEmpty) return null;
     final file = result.files.first;
     final bytes = file.bytes ?? (file.path != null ? await File(file.path!).readAsBytes() : null);
-    if (bytes == null || bytes.isEmpty) return null;
-
-    final ext = p.extension(file.name).toLowerCase();
-    final rows = <List<String>>[];
-
-    if (ext == '.csv') {
-      final text = utf8.decode(bytes, allowMalformed: true);
-      for (final line in const LineSplitter().convert(text)) {
-        if (line.trim().isEmpty) continue;
-        rows.add(line.split(',').map((c) => c.trim().replaceAll('"', '')).toList());
-      }
-    } else {
-      final book = Excel.decodeBytes(bytes);
-      if (book.tables.isNotEmpty) {
-        final sheet = book.tables.values.first;
-        for (final row in sheet.rows) {
-          final parsed = row.map((cell) => (cell?.value?.toString() ?? '').trim()).toList();
-          if (parsed.any((c) => c.isNotEmpty)) {
-            rows.add(parsed);
-          }
-        }
-      }
+    if (bytes == null || bytes.isEmpty) {
+      throw const FormatException('تعذّر قراءة محتوى الملف — جرّب تنزيله على الجهاز الأول.');
     }
-
-    if (rows.isEmpty) return null;
-    return ImportTable(rows: rows, fileName: file.name);
+    return parseSpreadsheetBytes(bytes, file.name);
   }
 
-  /// Exports full subject attendance summary to an .xlsx file and opens share sheet.
+  /// Auto-detects `(idCol, nameCol)` from the first 10 rows of a spreadsheet!
+  static ({int idCol, int nameCol}) detectStudentColumns(List<List<String>> rows) {
+    if (rows.isEmpty) return (idCol: 0, nameCol: 0);
+    int maxCols = 0;
+    for (final r in rows) {
+      if (r.length > maxCols) maxCols = r.length;
+    }
+    if (maxCols <= 1) return (idCol: 0, nameCol: 0);
+
+    int bestIdCol = 0;
+    int bestIdScore = -1;
+    int bestNameCol = 1;
+    int bestNameScore = -1;
+    final checkRows = rows.length > 12 ? rows.sublist(0, 12) : rows;
+
+    for (var c = 0; c < maxCols; c++) {
+      int idScore = 0;
+      int nameScore = 0;
+      for (final r in checkRows) {
+        if (c >= r.length) continue;
+        final v = normalizeDigits(r[c]).trim();
+        if (v.isEmpty) continue;
+        final digitsOnly = v.replaceAll(RegExp(r'\D'), '');
+        if (digitsOnly.length >= 4 && digitsOnly.length <= 20 && digitsOnly.length >= v.length - 1) {
+          idScore += 2;
+        } else if (RegExp(r'[\u0600-\u06FFa-zA-Z]{2,}').hasMatch(v) && digitsOnly.length < 4) {
+          nameScore += 2;
+        }
+      }
+      if (idScore > bestIdScore) {
+        bestIdScore = idScore;
+        bestIdCol = c;
+      }
+      if (nameScore > bestNameScore) {
+        bestNameScore = nameScore;
+        bestNameCol = c;
+      }
+    }
+    if (bestNameCol == bestIdCol && maxCols > 1) {
+      bestNameCol = bestIdCol == 0 ? 1 : 0;
+    }
+    return (idCol: bestIdCol, nameCol: bestNameCol);
+  }
+
+  /// Exports full subject attendance summary to an `.xlsx` file with clean predictable name.
   static Future<String> exportSubjectExcel(Subject subject) async {
     final students = await LocalDb.getStudents(subject.id);
     final sessions = await LocalDb.getSessions(subject.id);
@@ -66,17 +191,17 @@ class ReportService {
     final bonus = await LocalDb.getAdjustmentTotals(subject.id);
 
     final excel = Excel.createExcel();
-    final sheetName = 'Attendance';
+    const sheetName = 'Attendance';
     excel.rename(excel.getDefaultSheet() ?? 'Sheet1', sheetName);
     final sheet = excel[sheetName];
 
     final headers = <CellValue>[
-      TextCellValue('Student ID'),
-      TextCellValue('Name'),
-      TextCellValue('Present Count'),
-      TextCellValue('Total Lectures'),
-      TextCellValue('Percent'),
-      TextCellValue('Bonus/Penalty'),
+      TextCellValue('الرقم الجامعي'),
+      TextCellValue('الاسم'),
+      TextCellValue('الحضور'),
+      TextCellValue('إجمالي المحاضرات'),
+      TextCellValue('النسبة'),
+      TextCellValue('البونص'),
     ];
     for (final s in sessions.reversed) {
       headers.add(TextCellValue('${s.code} (${fmtDateTime(s.startedAt).substring(0, 10)})'));
@@ -96,8 +221,7 @@ class ReportService {
         return cmp != 0 ? cmp : a.name.compareTo(b.name);
       });
 
-    for (var i = 0; i < sorted.length; i++) {
-      final st = sorted[i];
+    for (final st in sorted) {
       final c = counts[st.studentId] ?? 0;
       final pct = sessions.isEmpty ? '0%' : '${((c / sessions.length) * 100).round()}%';
       final row = <CellValue>[
@@ -110,21 +234,21 @@ class ReportService {
       ];
       for (final s in sessions.reversed) {
         final ok = attendanceBySession[s.id]?.contains(st.studentId) ?? false;
-        row.add(TextCellValue(ok ? 'P' : 'A'));
+        row.add(TextCellValue(ok ? 'حاضر' : 'غائب'));
       }
       sheet.appendRow(row);
     }
 
     final dir = await getApplicationDocumentsDirectory();
-    final safe = subject.code.replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_');
-    final filePath = p.join(dir.path, 'sajjil_${safe}_attendance.xlsx');
+    final safe = safeFileStem(subject.code.isNotEmpty ? subject.code : subject.name, fallback: 'Subject');
+    final filePath = p.join(dir.path, 'Sajjil_${safe}_All_Attendance.xlsx');
     final bytes = excel.encode();
     if (bytes == null) throw StateError('Failed to encode Excel file');
     await File(filePath).writeAsBytes(bytes, flush: true);
 
     await Share.shareXFiles(
       [XFile(filePath)],
-      text: '${subject.name} (${subject.code}) - Sajjil Attendance',
+      text: '${subject.name} (${subject.code}) — كشف الحضور الشامل',
     );
     return filePath;
   }
@@ -176,18 +300,19 @@ class ReportService {
     );
 
     final dir = await getApplicationDocumentsDirectory();
-    final filePath = p.join(dir.path, 'sajjil_${subject.code}_${session.code}.pdf');
+    final safe = safeFileStem(subject.code.isNotEmpty ? subject.code : subject.name, fallback: 'Subject');
+    final filePath = p.join(dir.path, 'Sajjil_${safe}_Lec_${session.code}.pdf');
     final bytes = await doc.save();
     await File(filePath).writeAsBytes(bytes, flush: true);
 
     await Share.shareXFiles(
       [XFile(filePath)],
-      text: '${subject.name} — Lecture ${session.code}',
+      text: '${subject.name} — محاضرة ${session.code}',
     );
     return filePath;
   }
 
-  /// Exports a single lecture attendance sheet to Excel (100% Arabic Unicode safe!).
+  /// Exports a single lecture attendance sheet to Excel with clean lecture-named file!
   static Future<String> exportSessionExcel({
     required Subject subject,
     required LectureSession session,
@@ -224,8 +349,8 @@ class ReportService {
     }
 
     final dir = await getApplicationDocumentsDirectory();
-    final safe = subject.code.replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_');
-    final filePath = p.join(dir.path, 'sajjil_${safe}_${session.code}.xlsx');
+    final safe = safeFileStem(subject.code.isNotEmpty ? subject.code : subject.name, fallback: 'Subject');
+    final filePath = p.join(dir.path, 'Sajjil_${safe}_Lec_${session.code}.xlsx');
     final bytes = excel.encode();
     if (bytes == null) throw StateError('Failed to encode Excel file');
     await File(filePath).writeAsBytes(bytes, flush: true);
@@ -237,7 +362,7 @@ class ReportService {
     return filePath;
   }
 
-  /// Exports a CUSTOM filtered Excel sheet (used by `AI Pro`: e.g. absent only, <75%, ≥90%, bonus holders!).
+  /// Exports a CUSTOM filtered Excel sheet with clean readable title-based filename!
   static Future<({String path, int rowCount})> exportCustomFilteredExcel({
     required String title,
     required List<String> headers,
@@ -252,8 +377,8 @@ class ReportService {
       sheet.appendRow(r.map((c) => TextCellValue(c)).toList());
     }
     final dir = await getApplicationDocumentsDirectory();
-    final stamp = DateTime.now().millisecondsSinceEpoch;
-    final filePath = p.join(dir.path, 'sajjil_custom_$stamp.xlsx');
+    final stem = safeFileStem(title, fallback: 'Custom_Report');
+    final filePath = p.join(dir.path, 'Sajjil_$stem.xlsx');
     final bytes = excel.encode();
     if (bytes == null) throw StateError('Failed to encode custom Excel file');
     await File(filePath).writeAsBytes(bytes, flush: true);
@@ -262,7 +387,7 @@ class ReportService {
     return (path: filePath, rowCount: rows.length);
   }
 
-  /// Exports a CUSTOM filtered PDF report (used by `AI Pro`).
+  /// Exports a CUSTOM filtered PDF report with clean readable title-based filename!
   static Future<({String path, int rowCount})> exportCustomPdf({
     required String title,
     required String subtitle,
@@ -292,8 +417,8 @@ class ReportService {
       ),
     );
     final dir = await getApplicationDocumentsDirectory();
-    final stamp = DateTime.now().millisecondsSinceEpoch;
-    final filePath = p.join(dir.path, 'sajjil_custom_$stamp.pdf');
+    final stem = safeFileStem(title, fallback: 'Custom_Report');
+    final filePath = p.join(dir.path, 'Sajjil_$stem.pdf');
     await File(filePath).writeAsBytes(await doc.save(), flush: true);
     await Share.shareXFiles([XFile(filePath)], text: title);
     return (path: filePath, rowCount: rows.length);

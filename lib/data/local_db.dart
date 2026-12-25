@@ -390,6 +390,30 @@ class LocalDb {
     );
   }
 
+  /// Fast batch import preserving existing `bound_device_tag` and `home_section_id`!
+  static Future<void> upsertStudentsBulk(String subjectId, List<Map<String, String>> students) async {
+    if (students.isEmpty) return;
+    final now = _now();
+    final batch = db.batch();
+    for (final s in students) {
+      final sid = (s['id'] ?? '').trim();
+      final name = (s['name'] ?? '').trim();
+      if (sid.length < 4 || name.isEmpty) continue;
+      batch.rawInsert(
+        '''
+        INSERT INTO students (subject_id, student_id, name, bound_device_tag, home_section_id, updated_at, deleted)
+        VALUES (?, ?, ?, '', '', ?, 0)
+        ON CONFLICT(subject_id, student_id) DO UPDATE SET
+          name = excluded.name,
+          updated_at = excluded.updated_at,
+          deleted = 0
+        ''',
+        [subjectId, sid, name, now],
+      );
+    }
+    await batch.commit(noResult: true);
+  }
+
   static Future<void> bindDeviceTag(String subjectId, String studentId, String tag) async {
     await db.update(
       'students',
