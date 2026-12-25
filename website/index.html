@@ -1,0 +1,364 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>سجّل — Sajjil | نظام الحضور الجامعي الذكي</title>
+  <meta name="description" content="نظام الحضور الجامعي الأوفلاين بالبلوتوث والـ QR المتجدد، حماية مزدوجة من الحضور بالإنابة، واستيراد Excel وتقارير PDF عربية للجامعات.">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%232563eb'/%3E%3Cstop offset='100%25' stop-color='%237c3aed'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='18' fill='%230b1120'/%3E%3Ctext x='50%25' y='55%25' dominant-baseline='middle' text-anchor='middle' font-family='Segoe UI,sans-serif' font-size='28' font-weight='900' fill='url(%23g)'%3ESG%3C/text%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@500;700;800;900&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="ambient-bg" aria-hidden="true">
+    <div class="orb orb-1"></div>
+    <div class="orb orb-2"></div>
+    <div class="orb orb-3"></div>
+  </div>
+
+  <header class="navbar" id="navbar">
+    <div class="nav-inner">
+      <a href="#top" class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="24" height="24" viewBox="0 0 64 64" fill="none">
+            <defs>
+              <linearGradient id="sgLogo" x1="6" y1="8" x2="58" y2="56" gradientUnits="userSpaceOnUse">
+                <stop stop-color="#38bdf8"/>
+                <stop offset="0.55" stop-color="#60a5fa"/>
+                <stop offset="1" stop-color="#a78bfa"/>
+              </linearGradient>
+            </defs>
+            <path d="M29 14C20 14 14 19 14 25C14 31.5 21 33.5 27 35C32.5 36.5 35 38 35 41.5C35 45.5 30.5 48 24.5 48C19.5 48 15.5 46 13 43.5" stroke="url(#sgLogo)" stroke-width="6.5" stroke-linecap="round"/>
+            <path d="M51 22C47.5 17 42 14.5 36 14.5C27 14.5 21 21.5 21 31C21 40.5 27.5 48 37.5 48C45.5 48 51 43 51 34H39" stroke="url(#sgLogo)" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </div>
+        <div class="brand-text">
+          <b data-i18n="brandName">سجّل — Sajjil</b>
+          <small data-i18n="brandSub">نظام الحضور الجامعي الذكي</small>
+        </div>
+      </a>
+
+      <nav class="nav-links" id="nav-links">
+        <a href="#modes" data-i18n="navModes">آلية العمل</a>
+        <a href="#professor" data-i18n="navProf">للدكتور والمعيد</a>
+        <a href="#anti-proxy" data-i18n="navShield">مكافحة الغش</a>
+        <a href="#ai-os" data-i18n="navAi">المساعد الذكي</a>
+        <a href="#faq" data-i18n="navFaq">الأسئلة</a>
+        <a href="privacy.html" data-i18n="navPrivacy">الخصوصية</a>
+      </nav>
+
+      <div class="nav-actions">
+        <button type="button" class="lang-btn" id="lang-toggle">EN</button>
+        <a href="https://github.com/Mohamedddr/Sajjil/actions" target="_blank" rel="noopener" class="btn btn-primary" data-i18n="navDownload">تحميل التطبيق</a>
+        <button type="button" class="menu-btn" id="menu-btn" aria-label="Menu">☰</button>
+      </div>
+    </div>
+  </header>
+
+  <main id="top">
+    <!-- Hero -->
+    <section class="hero">
+      <canvas id="hero-canvas" aria-hidden="true"></canvas>
+      <div class="container hero-grid">
+        <div data-reveal>
+          <div class="pill-badge">
+            <span class="pulse-dot"></span>
+            <span data-i18n="heroPill">يعمل أوفلاين بالكامل • بلوتوث BLE + QR متغيّر</span>
+          </div>
+          <h1>
+            <span data-i18n="heroTitleStart">أخذ الغياب وإدارة المحاضرات</span>
+            <span class="gradient-text" data-i18n="heroTitleGrad">في 5 دقائق — حتى بدون إنترنت</span>
+          </h1>
+          <p class="hero-sub" data-i18n="heroSub">
+            تطبيق موحّد للدكتور والطالب: بث سريع بالبلوتوث والـ QR المتجدد كل 10 ثوانٍ، منع تسجيل الحضور بالإنابة بقفل الأجهزة المزدوج، وتقارير Excel وPDF عربية جاهزة فورًا.
+          </p>
+          <div class="hero-ctas">
+            <a href="https://github.com/Mohamedddr/Sajjil/actions" target="_blank" rel="noopener" class="btn btn-primary" data-i18n="ctaDownload">تحميل النسخة الأحدث للأندرويد</a>
+            <a href="#modes" class="btn btn-outline" data-i18n="ctaDemo">جرّب المحاكاة الحية ↓</a>
+          </div>
+          <div class="hero-trust">
+            <span class="trust-chip">⚡ <span data-i18n="trustOffline">أوفلاين 100%</span></span>
+            <span class="trust-chip">🛡️ <span data-i18n="trustProxy">حماية من التحايل</span></span>
+            <span class="trust-chip">📉 <span data-i18n="trustData">وضع توفير الباقة</span></span>
+            <span class="trust-chip">🏛️ <span data-i18n="trustUni">20 جامعة • 240 كلية</span></span>
+          </div>
+        </div>
+
+        <!-- Interactive Animated Phone Mockup -->
+        <div class="stage-wrap" data-reveal>
+          <div class="radar-rings" aria-hidden="true">
+            <div class="radar-circle"></div>
+            <div class="radar-circle"></div>
+            <div class="radar-circle"></div>
+          </div>
+
+          <div class="float-badge float-badge-1">📡 <span data-i18n="badgeRadar">رادار BLE + QR كل 10ث</span></div>
+          <div class="float-badge float-badge-2">🔐 <span data-i18n="badgeLock">قفل جهازين 7 أيام</span></div>
+
+          <div class="phone-shell">
+            <div class="phone-screen">
+              <div class="phone-notch">
+                <span>Sajjil v1.22</span>
+                <span id="phone-status-role">وضع الدكتور</span>
+              </div>
+              <div class="role-switch">
+                <button type="button" class="on" data-role="prof" data-i18n="roleProfBtn">👨‍🏫 تطبيق الدكتور</button>
+                <button type="button" data-role="student" data-i18n="roleStuBtn">🎓 تطبيق الطالب</button>
+              </div>
+              <div class="phone-subtabs" id="phone-subtabs"></div>
+              <div class="phone-body" id="phone-body"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Metrics -->
+    <section class="metrics-section">
+      <div class="container metrics-grid" data-reveal>
+        <div class="metric-card">
+          <div class="metric-val" data-i18n="kpi1Num">400+</div>
+          <div class="metric-lbl" data-i18n="kpi1Lbl">طالب في المدرج في دقائق</div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-val" data-i18n="kpi2Num">240</div>
+          <div class="metric-lbl" data-i18n="kpi2Lbl">كلية مصرية في الكتالوج</div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-val" data-i18n="kpi3Num">3</div>
+          <div class="metric-lbl" data-i18n="kpi3Lbl">حالات مزامنة أوفلاين ولايف</div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-val" data-i18n="kpi4Num">10ث</div>
+          <div class="metric-lbl" data-i18n="kpi4Lbl">تجدد رمز الـ QR لمنع التصوير</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3-State Attendance Sync Simulator -->
+    <section class="section" id="modes">
+      <div class="container">
+        <div class="sec-head" data-reveal>
+          <span class="sec-kicker" data-i18n="modesKicker">تقنية سجّل للمدرجات المصرية</span>
+          <h2 data-i18n="modesTitle">تحت سيطرتك في كل ظروف الشبكة</h2>
+          <p data-i18n="modesSub">اضغط على أي سيناريو شبكة لترى كيف يحفظ سجّل الحضور بدقة التوقيت الفعلي دون ضياع طالب واحد.</p>
+        </div>
+
+        <div class="sync-shell" data-reveal>
+          <div class="sync-tabs">
+            <button type="button" class="sync-tab on" data-mode="both_online">
+              <b data-i18n="mode1Title">1. الدكتور والطالب متصلين</b>
+              <span data-i18n="mode1Sub">تسجيل لايف فوري في لحظتها</span>
+            </button>
+            <button type="button" class="sync-tab" data-mode="student_offline">
+              <b data-i18n="mode2Title">2. الدكتور متصل والطالب أوفلاين</b>
+              <span data-i18n="mode2Sub">حفظ محلي + مهلة رفع تلقائية</span>
+            </button>
+            <button type="button" class="sync-tab" data-mode="doctor_offline">
+              <b data-i18n="mode3Title">3. الدكتور أوفلاين والطلبة متصلين</b>
+              <span data-i18n="mode3Sub">مطابقة ذكية عبر السيرفر لاحقًا</span>
+            </button>
+          </div>
+
+          <div class="sync-stage">
+            <div class="node-box glow">
+              <div class="node-ico">👨‍🏫</div>
+              <b data-i18n="simDocTitle">تطبيق الدكتور</b>
+              <span class="node-status" id="sim-doc-status"></span>
+            </div>
+
+            <div class="flow-arrow">
+              <span id="sim-arrow-1"></span>
+              <div class="flow-track"><div class="flow-packet"></div></div>
+            </div>
+
+            <div class="node-box glow">
+              <div class="node-ico">☁️</div>
+              <b id="sim-mid-title"></b>
+              <small id="sim-mid-sub" style="opacity:.82;font-size:.78rem"></small>
+            </div>
+
+            <div class="flow-arrow">
+              <span id="sim-arrow-2"></span>
+              <div class="flow-track"><div class="flow-packet"></div></div>
+            </div>
+
+            <div class="node-box glow">
+              <div class="node-ico">🎓</div>
+              <b data-i18n="simStuTitle">هاتف الطالب</b>
+              <span class="node-status" id="sim-stu-status"></span>
+            </div>
+          </div>
+
+          <div class="sync-caption" id="sim-caption"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Bento Professor & Anti-Proxy -->
+    <section class="section" id="professor">
+      <div class="container">
+        <div class="sec-head" data-reveal>
+          <span class="sec-kicker" data-i18n="profKicker">قوة كاملة لهيئة التدريس</span>
+          <h2 data-i18n="profTitle">كل أدوات الكلية في شاشة واحدة واضحة</h2>
+          <p data-i18n="profSub">من استيراد قوائم الطلبة المعقدة إلى توزيع الدرجات السرية وتقارير الـ PDF العربية المتصلة.</p>
+        </div>
+
+        <div class="bento-grid">
+          <article class="bento-card span-2" data-reveal>
+            <div class="bento-ico">📊</div>
+            <h3 data-i18n="b1Title">استيراد Excel ذكي لأي صيغة جامعية</h3>
+            <p data-i18n="b1Desc">
+              يقرأ ملفات .xlsx و .ods و .csv وجداول .docx وحتى ملفات .xls المصنوعة بـ HTML من بوابات مثل ابن الهيثم، مع كشف تلقائي لعمود الاسم والرقم الجامعي بدون أخطاء الصيغة العلمية.
+            </p>
+            <div class="tag-row">
+              <span class="chip">.xlsx Recovery</span>
+              <span class="chip">.ods / .csv</span>
+              <span class="chip">.docx Tables</span>
+              <span class="chip">Portal HTML .xls</span>
+            </div>
+          </article>
+
+          <article class="bento-card" data-reveal>
+            <div class="bento-ico violet">📄</div>
+            <h3 data-i18n="b2Title">تقارير PDF عربية متصلّة ومشكّلة</h3>
+            <p data-i18n="b2Desc">تصدير تقارير الحضور بالمحاضرة أو الفلترة المخصّصة بخط Amiri العربي الواضح مع نسب الغياب والبونص.</p>
+          </article>
+
+          <article class="bento-card" data-reveal>
+            <div class="bento-ico coral">🔐</div>
+            <h3 data-i18n="b3Title">الدرجات السرية بالرقم الجامعي</h3>
+            <p data-i18n="b3Desc">ارفع شيت درجات الميدتيرم أو الأعمال، وكل طالب يوصله رقمه ودرجته سرًا على هاتفه فقط بدل نشر ملف عام.</p>
+          </article>
+
+          <article class="bento-card" data-reveal>
+            <div class="bento-ico sky">⚡</div>
+            <h3 data-i18n="b4Title">بونص وخصم + سكاشن بمواعيد متعددة</h3>
+            <p data-i18n="b4Desc">إدارة أكثر من سكشن لنفس المادة، بونص فردي أو جماعي لكل الحاضرين، صندوق أعذار بموافقة ورفض، واستبيانات فورية.</p>
+          </article>
+
+          <article class="bento-card" id="anti-proxy" data-reveal>
+            <div class="bento-ico">🛡️</div>
+            <h3 data-i18n="b5Title">حماية مزدوجة ضد الحضور بالإنابة (Anti-Proxy)</h3>
+            <p data-i18n="b5Desc">
+              قفل الجهازين على السيرفر يربط الرقم الجامعي بهاتف الطالب لمدة 7 أيام لمنع تسجيل زميله بنفس الهاتف، مع مهلة تعديل محمية وتوقيت التقاط فعلي للإشارة لا يتأثر بتأخر الإنترنت.
+            </p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- AI Pro + Admin OS -->
+    <section class="section" id="ai-os">
+      <div class="container">
+        <div class="ai-spotlight" data-reveal>
+          <div>
+            <span class="sec-kicker" style="background:rgba(56,189,248,0.18);color:#bae6fd" data-i18n="aiKicker">Sajjil AI & Admin OS</span>
+            <h2 style="margin:6px 0 12px;font-size:clamp(1.6rem,2.8vw,2.2rem)" data-i18n="aiTitle">مساعد ذكي للدكتور + لوحة إدارة شاملة</h2>
+            <p style="margin:0 0 18px;color:#cbd5e1;font-size:.98rem" data-i18n="aiDesc">
+              كرة عائمة للمساعد داخل التطبيق بذاكرة محلية، يلخص تقييمات الطلبة بعد المحاضرة بعد تنقية الألفاظ تلقائيًا، وينفذ أوامر الدكتور المجمّعة بعد بطاقة تأكيد صريحة.
+            </p>
+            <div class="tag-row">
+              <span class="chip" style="background:rgba(255,255,255,.1);color:#e0f2fe;border-color:rgba(255,255,255,.2)" data-i18n="aiTag1">Google Sign-In سريع</span>
+              <span class="chip" style="background:rgba(255,255,255,.1);color:#e0f2fe;border-color:rgba(255,255,255,.2)" data-i18n="aiTag2">تبديل حساب ودور بضغطة</span>
+              <span class="chip" style="background:rgba(255,255,255,.1);color:#e0f2fe;border-color:rgba(255,255,255,.2)" data-i18n="aiTag3">نسخ احتياطي سحابي مضغوط</span>
+            </div>
+          </div>
+
+          <div class="ai-chat-demo">
+            <div class="chat-bubble user" data-i18n="aiU1">«أضف +2 بونص لكل اللي حضروا محاضرة الشبكات النهاردة»</div>
+            <div class="chat-bubble bot">
+              <div data-i18n="aiB1">جهّزت التنفيذ لـ 84 طالبًا حاضرين في محاضرة اليوم. هل أعتمد الإضافة؟</div>
+              <div class="confirm-bar">
+                <span class="yes" data-i18n="aiYes">تأكيد التنفيذ ✓</span>
+                <span class="no" data-i18n="aiNo">إلغاء</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- FAQ -->
+    <section class="section" id="faq">
+      <div class="container">
+        <div class="sec-head" data-reveal>
+          <span class="sec-kicker" data-i18n="faqKicker">أسئلة متكررة</span>
+          <h2 data-i18n="faqTitle">كل ما يهم الدكتور والطالب</h2>
+        </div>
+
+        <div class="faq-list" data-reveal>
+          <div class="faq-item">
+            <button type="button" class="faq-q">
+              <span data-i18n="faq1Q">هل يشتغل سجّل لو المدرج مفهوش إنترنت لا عند الدكتور ولا عند الطلبة؟</span>
+              <span class="ico">+</span>
+            </button>
+            <div class="faq-a">
+              <p data-i18n="faq1A">نعم. البث والاستقبال عبر البلوتوث (BLE) والـ QR المحلي يتمون 100% بدون إنترنت، وتُحفظ إثباتات الحضور في طابور محلي مع توقيت الالتقاط الفعلي لتُزامَن تلقائيًا لاحقًا.</p>
+            </div>
+          </div>
+
+          <div class="faq-item">
+            <button type="button" class="faq-q">
+              <span data-i18n="faq2Q">لو طالب حاول يسجّل لزميله بنفس الموبايل أو يغيّر رقمه الجامعي، ماذا يحدث؟</span>
+              <span class="ico">+</span>
+            </button>
+            <div class="faq-a">
+              <p data-i18n="faq2A">السيرفر يربط كل رقم جامعي ببصمة الجهاز لمدة 7 أيام (Two-Way Lock)، ويرفض محاولة التسجيل بالإنابة مع توضيح سبب الرفض. ولو طالب غيّر موبايله فعليًا يقدر الدكتور يفك الربط من صفحته.</p>
+            </div>
+          </div>
+
+          <div class="faq-item">
+            <button type="button" class="faq-q">
+              <span data-i18n="faq3Q">هل يستهلك التطبيق باقة موبايل الطالب بسرعة؟</span>
+              <span class="ico">+</span>
+            </button>
+            <div class="faq-a">
+              <p data-i18n="faq3A">لا؛ سجّل يتضمن وضع توفير الباقة (Data Saver)، وإشارات الحضور تُبث بالبلوتوث محليًا، والمزامنة ترسل حزم بيانات نصية مضغوطة صغيرة جدًا.</p>
+            </div>
+          </div>
+
+          <div class="faq-item">
+            <button type="button" class="faq-q">
+              <span data-i18n="faq4Q">ما هي صيغ ملفات الطلاب المدعومة في الاستيراد؟</span>
+              <span class="ico">+</span>
+            </button>
+            <div class="faq-a">
+              <p data-i18n="faq4A">يدعم ملفات .xlsx (مع معالج استرجاع مباشر للأرشيف التالف أو المضغوط بالبث المباشر)، وملفات .ods، و.csv، وجداول .docx، وحتى الجداول المصدرة من بوابات الجامعات المصرية.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Bottom CTA -->
+    <section class="section" style="padding-top:16px">
+      <div class="container">
+        <div class="cta-box" data-reveal>
+          <h2 style="margin:0 0 10px;font-size:clamp(1.6rem,3vw,2.2rem)" data-i18n="ctaTitle">جاهز لتجربة سجّل في محاضرتك القادمة؟</h2>
+          <p style="margin:0 auto 22px;max-width:580px;color:var(--muted)" data-i18n="ctaSub">حمّل نسخة الأندرويد الموقّعة مباشرة من GitHub أو راجع لوحة الإدارة وسياسة الخصوصية.</p>
+          <div style="display:flex;justify-content:center;flex-wrap:wrap;gap:12px">
+            <a href="https://github.com/Mohamedddr/Sajjil/actions" target="_blank" rel="noopener" class="btn btn-primary" data-i18n="ctaBtn1">تحميل الـ APK من GitHub</a>
+            <a href="privacy.html" class="btn btn-outline" data-i18n="ctaBtn2">سياسة الخصوصية</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <div data-i18n="footCopy">© 2026 سجّل (Sajjil) — نظام الحضور الجامعي الذكي</div>
+      <div class="footer-links">
+        <a href="https://github.com/Mohamedddr/Sajjil" target="_blank" rel="noopener" data-i18n="footRepo">المستودع الرسمي على GitHub</a>
+        <a href="https://github.com/Mohamedddr/Sajjil/actions" target="_blank" rel="noopener" data-i18n="footActions">تحديثات البناء (APK)</a>
+        <a href="privacy.html" data-i18n="footPrivacy">سياسة الخصوصية</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>

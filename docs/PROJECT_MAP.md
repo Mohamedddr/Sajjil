@@ -66,3 +66,4 @@
 - [`test/sajjil_core_test.dart`](../test/sajjil_core_test.dart) — الاختبارات الوحدية الأساسية.
 - [`.github/workflows/build-apk.yml`](../.github/workflows/build-apk.yml) — مسار البناء السحابي المعتمد.
 - [`PRIVACY.md`](../PRIVACY.md) — سياسة الخصوصية الرسمية للتطبيق.
+- [`website/`](../website/index.html) + [`.github/workflows/deploy-pages.yml`](../.github/workflows/deploy-pages.yml) — الموقع التعريفي التفاعلي وصفحة الخصوصية المنشوران عبر GitHub Pages.
