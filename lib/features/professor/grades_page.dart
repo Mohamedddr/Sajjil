@@ -71,7 +71,14 @@ class _GradesPageState extends State<GradesPage> {
       return;
     }
     if (table == null || !mounted) return;
-    final colCount = table.rows.map((r) => r.length).reduce((a, b) => a > b ? a : b);
+    final parsedTable = table;
+    if (parsedTable.rows.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(ar ? 'الملف فاضي — مفيش صفوف درجات.' : 'File is empty.')),
+      );
+      return;
+    }
+    final colCount = parsedTable.rows.map((r) => r.length).reduce((a, b) => a > b ? a : b);
     if (colCount < 2) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(ar ? 'الملف لازم يكون فيه عمودين على الأقل: الرقم الجامعي والدرجة.' : 'Need at least 2 columns: ID & Score.')),
@@ -80,72 +87,108 @@ class _GradesPageState extends State<GradesPage> {
     }
 
     String sampleOf(int c) {
-      for (final r in table!.rows.take(5)) {
+      final samples = <String>[];
+      for (final r in parsedTable.rows.take(8)) {
         if (c < r.length && r[c].trim().isNotEmpty) {
           final t = r[c].trim();
-          return t.length > 16 ? '${t.substring(0, 16)}…' : t;
+          samples.add(t.length > 14 ? '${t.substring(0, 14)}…' : t);
+          if (samples.length == 2) break;
         }
       }
-      return '—';
+      return samples.isEmpty ? '—' : samples.join(' | ');
     }
 
+    final detected = ReportService.detectGradeColumns(parsedTable.rows);
     final titleC = TextEditingController(text: ar ? 'ميدتيرم' : 'Midterm');
     final maxC = TextEditingController(text: '20');
-    int idCol = 0;
-    int scoreCol = 1;
+    int idCol = detected.idCol.clamp(0, colCount - 1);
+    int scoreCol = detected.scoreCol.clamp(0, colCount - 1);
     int noteCol = -1;
+
+    int countValid(int idC, int scC) {
+      final seen = <String>{};
+      for (final row in parsedTable.rows) {
+        if (row.length <= idC || row.length <= scC) continue;
+        final sid = normalizeDigits(row[idC]).replaceAll(RegExp(r'\D'), '');
+        final score = double.tryParse(normalizeDigits(row[scC]).replaceAll(',', '.').trim());
+        if (sid.length >= 4 && sid.length <= 20 && score != null) {
+          seen.add(sid);
+        }
+      }
+      return seen.length;
+    }
 
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setD) => AlertDialog(
-          title: Text(ar ? 'إعداد توزيع الدرجات السري' : 'Configure Private Grades'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(controller: titleC, decoration: InputDecoration(labelText: ar ? 'عنوان التقييم (مثلاً: ميدتيرم)' : 'Title')),
-                const SizedBox(height: 8),
-                TextField(
-                  controller: maxC,
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                  decoration: InputDecoration(labelText: ar ? 'الدرجة النهائية' : 'Max Score'),
-                ),
-                const SizedBox(height: 10),
-                DropdownButtonFormField<int>(
-                  initialValue: idCol,
-                  isExpanded: true,
-                  decoration: InputDecoration(labelText: ar ? 'عمود الرقم الجامعي' : 'Student ID column'),
-                  items: List.generate(colCount, (c) => DropdownMenuItem(value: c, child: Text('${ar ? "عمود" : "Col"} ${c + 1}: ${sampleOf(c)}', overflow: TextOverflow.ellipsis))),
-                  onChanged: (v) => setD(() => idCol = v ?? 0),
-                ),
-                const SizedBox(height: 8),
-                DropdownButtonFormField<int>(
-                  initialValue: scoreCol,
-                  isExpanded: true,
-                  decoration: InputDecoration(labelText: ar ? 'عمود الدرجة' : 'Score column'),
-                  items: List.generate(colCount, (c) => DropdownMenuItem(value: c, child: Text('${ar ? "عمود" : "Col"} ${c + 1}: ${sampleOf(c)}', overflow: TextOverflow.ellipsis))),
-                  onChanged: (v) => setD(() => scoreCol = v ?? 1),
-                ),
-                const SizedBox(height: 8),
-                DropdownButtonFormField<int>(
-                  initialValue: noteCol,
-                  isExpanded: true,
-                  decoration: InputDecoration(labelText: ar ? 'عمود ملاحظة (اختياري)' : 'Note column (optional)'),
-                  items: [
-                    DropdownMenuItem(value: -1, child: Text(ar ? 'بدون ملاحظات' : 'None')),
-                    ...List.generate(colCount, (c) => DropdownMenuItem(value: c, child: Text('${ar ? "عمود" : "Col"} ${c + 1}: ${sampleOf(c)}', overflow: TextOverflow.ellipsis))),
-                  ],
-                  onChanged: (v) => setD(() => noteCol = v ?? -1),
-                ),
-              ],
+        builder: (ctx, setD) {
+          final validCount = countValid(idCol, scoreCol);
+          return AlertDialog(
+            title: Text(ar ? 'إعداد توزيع الدرجات السري' : 'Configure Private Grades'),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  TextField(controller: titleC, decoration: InputDecoration(labelText: ar ? 'عنوان التقييم (مثلاً: ميدتيرم)' : 'Title')),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: maxC,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    decoration: InputDecoration(labelText: ar ? 'الدرجة النهائية' : 'Max Score'),
+                  ),
+                  const SizedBox(height: 10),
+                  DropdownButtonFormField<int>(
+                    initialValue: idCol,
+                    isExpanded: true,
+                    decoration: InputDecoration(labelText: ar ? 'عمود الرقم الجامعي' : 'Student ID column'),
+                    items: List.generate(colCount, (c) => DropdownMenuItem(value: c, child: Text('${ar ? "عمود" : "Col"} ${c + 1}: ${sampleOf(c)}', overflow: TextOverflow.ellipsis))),
+                    onChanged: (v) => setD(() => idCol = v ?? 0),
+                  ),
+                  const SizedBox(height: 8),
+                  DropdownButtonFormField<int>(
+                    initialValue: scoreCol,
+                    isExpanded: true,
+                    decoration: InputDecoration(labelText: ar ? 'عمود الدرجة' : 'Score column'),
+                    items: List.generate(colCount, (c) => DropdownMenuItem(value: c, child: Text('${ar ? "عمود" : "Col"} ${c + 1}: ${sampleOf(c)}', overflow: TextOverflow.ellipsis))),
+                    onChanged: (v) => setD(() => scoreCol = v ?? 1),
+                  ),
+                  const SizedBox(height: 8),
+                  DropdownButtonFormField<int>(
+                    initialValue: noteCol,
+                    isExpanded: true,
+                    decoration: InputDecoration(labelText: ar ? 'عمود ملاحظة (اختياري)' : 'Note column (optional)'),
+                    items: [
+                      DropdownMenuItem(value: -1, child: Text(ar ? 'بدون ملاحظات' : 'None')),
+                      ...List.generate(colCount, (c) => DropdownMenuItem(value: c, child: Text('${ar ? "عمود" : "Col"} ${c + 1}: ${sampleOf(c)}', overflow: TextOverflow.ellipsis))),
+                    ],
+                    onChanged: (v) => setD(() => noteCol = v ?? -1),
+                  ),
+                  const SizedBox(height: 10),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: (validCount > 0 ? SajjilTheme.emerald : SajjilTheme.crimson).withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Text(
+                      ar ? 'درجات صالحة جاهزة للمراجعة: $validCount' : 'Valid rows detected: $validCount',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w800,
+                        color: validCount > 0 ? SajjilTheme.emerald : SajjilTheme.crimson,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('cancel'))),
-            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(ar ? 'مراجعة قبل الإرسال' : 'Review')),
-          ],
-        ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('cancel'))),
+              FilledButton(onPressed: validCount == 0 ? null : () => Navigator.pop(ctx, true), child: Text(ar ? 'مراجعة قبل الإرسال' : 'Review')),
+            ],
+          );
+        },
       ),
     );
     if (confirmed != true || !mounted) return;

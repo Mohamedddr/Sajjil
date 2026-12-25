@@ -192,34 +192,37 @@ class AdService {
       if (cfg != null) {
         final stu = cfg['student'];
         final adsRaw = (stu is Map) ? stu['ads'] : null;
-        if (adsRaw is Map) {
-          final enabled = adsRaw['enabled'] == true;
-          if (!enabled) {
+          if (adsRaw is Map) {
+            final enabled = adsRaw['enabled'] == true;
+            if (!enabled) {
+              await clearCache();
+              return null;
+            }
+            candidate = SajjilAd.fromJson(Map<String, dynamic>.from(adsRaw));
+            if (candidate == null || candidate.isExpired) {
+              await clearCache();
+              return null;
+            }
+            if (candidate.type == 'text' && candidate.text.isEmpty) {
+              await clearCache();
+              return null;
+            }
+            if ((candidate.type == 'image' || candidate.type == 'video') && candidate.mediaUrl.isEmpty) {
+              if (candidate.text.isEmpty) return null;
+              candidate = SajjilAd(
+                id: candidate.id,
+                type: 'text',
+                text: candidate.text,
+                mediaUrl: '',
+                linkUrl: candidate.linkUrl,
+                expiresAtMs: candidate.expiresAtMs,
+                maxSec: candidate.maxSec,
+              );
+            }
+          } else {
             await clearCache();
             return null;
           }
-          candidate = SajjilAd.fromJson(Map<String, dynamic>.from(adsRaw));
-          if (candidate == null || candidate.isExpired) {
-            await clearCache();
-            return null;
-          }
-          if (candidate.type == 'text' && candidate.text.isEmpty) {
-            await clearCache();
-            return null;
-          }
-          if ((candidate.type == 'image' || candidate.type == 'video') && candidate.mediaUrl.isEmpty) {
-            if (candidate.text.isEmpty) return null;
-            candidate = SajjilAd(
-              id: candidate.id,
-              type: 'text',
-              text: candidate.text,
-              mediaUrl: '',
-              linkUrl: candidate.linkUrl,
-              expiresAtMs: candidate.expiresAtMs,
-              maxSec: candidate.maxSec,
-            );
-          }
-        }
       }
     } catch (_) {}
 
@@ -295,7 +298,7 @@ class AdService {
 
   static Future<String> _downloadMedia(SajjilAd ad, {required bool onWifi}) async {
     final uri = Uri.tryParse(ad.mediaUrl);
-    if (uri == null || (!uri.scheme.startsWith('http'))) return '';
+    if (uri == null || (uri.scheme != 'http' && uri.scheme != 'https')) return '';
     try {
       final dir = await _cacheDir();
       final ext = _guessExt(uri.path, ad.type);

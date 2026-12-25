@@ -188,6 +188,7 @@ Deno.serve(async (req) => {
     const ctxText = JSON.stringify(body?.context ?? {}).slice(0, 8500);
 
     // Build real multi-turn conversation history for Gemini `contents`!
+    // Merge consecutive same-role turns & ensure history starts with a `user` turn.
     const rawHistory = Array.isArray(body?.history) ? body.history : [];
     const contents: Array<{ role: string; parts: Array<{ text: string }> }> = [];
     for (const h of rawHistory.slice(-14)) {
@@ -195,7 +196,12 @@ Deno.serve(async (req) => {
       const role = h.role === 'model' ? 'model' : 'user';
       const txt = String(h.text ?? '').slice(0, 900).trim();
       if (!txt) continue;
-      contents.push({ role, parts: [{ text: txt }] });
+      if (contents.length === 0 && role === 'model') continue;
+      if (contents.length > 0 && contents[contents.length - 1].role === role) {
+        contents[contents.length - 1].parts[0].text += `\n${txt}`;
+      } else {
+        contents.push({ role, parts: [{ text: txt }] });
+      }
     }
 
     const activeSystemPrompt = isAdminMode
@@ -211,7 +217,11 @@ Deno.serve(async (req) => {
             ? `لخّص ملاحظات الطلاب التالية في 3 نقاط مهذبة وواضحة بدون ذكر أي ألفاظ سيئة أو أسماء:\n${ctxText}`
             : `سؤال الدكتور الحالي:\n${userPrompt}\n\nسياق المحاضرات الحالي:\n${ctxText}`;
 
-    contents.push({ role: 'user', parts: [{ text: taskPrompt }] });
+    if (contents.length > 0 && contents[contents.length - 1].role === 'user') {
+      contents[contents.length - 1].parts[0].text += `\n\n${taskPrompt}`;
+    } else {
+      contents.push({ role: 'user', parts: [{ text: taskPrompt }] });
+    }
 
     const model = Deno.env.get('GEMINI_MODEL') ?? 'gemini-3.5-flash-lite';
     const gemBody: Record<string, unknown> = {
@@ -219,7 +229,7 @@ Deno.serve(async (req) => {
       contents,
       generationConfig: {
         temperature: mode === 'ai_pro_agent' ? 0.2 : 0.4,
-        maxOutputTokens: isAdminMode ? 750 : 750,
+        maxOutputTokens: 750,
         ...(mode === 'ai_pro_agent' ? { responseMimeType: 'application/json' } : {}),
       },
     };
@@ -230,6 +240,7 @@ Deno.serve(async (req) => {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(gemBody),
+        signal: AbortSignal.timeout(22000),
       },
     );
 
@@ -268,7 +279,18 @@ Deno.serve(async (req) => {
       const actions: Array<Record<string, unknown>> = [];
       try {
         const cleaned = rawText.replace(/^```json\s*/i, '').replace(/```\s*$/, '').trim();
-        const parsed = JSON.parse(cleaned);
+        let parsed: Record<string, unknown>;
+        try {
+          parsed = JSON.parse(cleaned);
+        } catch {
+          const s = cleaned.indexOf('{');
+          const e = cleaned.lastIndexOf('}');
+          if (s >= 0 && e > s) {
+            parsed = JSON.parse(cleaned.slice(s, e + 1));
+          } else {
+            throw new Error('no_json');
+          }
+        }
         reply = String(parsed?.reply ?? '').trim() || 'جاهز لتنفيذ طلبك — راجع كارت التأكيد تحت.';
         if (parsed?.action && typeof parsed.action === 'object') {
           const t = String((parsed.action as Record<string, unknown>).type ?? '');
@@ -315,9 +337,9 @@ Deno.serve(async (req) => {
       }),
       { status: 200, headers: CORS },
     );
-  } catch (err) {
+  } catch (_err) {
     return new Response(
-      JSON.stringify({ ok: false, error: String(err) }),
+      JSON.stringify({ ok: false, error: 'internal_error', reply: 'حصل عطل مؤقت في المساعد السحابي — جرّب تاني بعد ثواني.' }),
       { status: 500, headers: CORS },
     );
   }

@@ -171,10 +171,18 @@ class BackupService {
       return BackupResult(ok: false, message: ar ? 'الملف فاضي أو غير قابل للقراءة.' : 'Empty or unreadable file.');
     }
     try {
+      if (bytes.length > 20 * 1024 * 1024) {
+        return BackupResult(
+          ok: false,
+          message: ar ? 'حجم ملف النسخة أكبر من الحد المسموح (20 MB).' : 'Backup file exceeds 20 MB limit.',
+        );
+      }
       String text;
       final isGzip = bytes.length >= 2 && bytes[0] == 0x1F && bytes[1] == 0x8B;
-      if (isGzip || file.name.toLowerCase().endsWith('.gz')) {
+      if (isGzip) {
         text = utf8.decode(gzip.decode(bytes));
+      } else if (file.name.toLowerCase().endsWith('.gz')) {
+        throw const FormatException('Corrupted gzip backup header');
       } else {
         text = utf8.decode(bytes);
       }

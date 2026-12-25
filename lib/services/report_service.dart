@@ -195,8 +195,12 @@ class ReportService {
 
   /// Parses HTML-table `.xls` files exported by Egyptian university portals (e.g., Ibn El-Haitham / LMS).
   static List<List<String>> parseHtmlTable(String text) {
+    final cleanedHtml = text
+        .replaceAll(RegExp(r'<!--.*?-->', dotAll: true), '')
+        .replaceAll(RegExp(r'<script\b[^>]*>.*?</script>', caseSensitive: false, dotAll: true), '')
+        .replaceAll(RegExp(r'<style\b[^>]*>.*?</style>', caseSensitive: false, dotAll: true), '');
     final rows = <List<String>>[];
-    for (final rm in RegExp(r'<tr\b[^>]*>(.*?)</tr>', caseSensitive: false, dotAll: true).allMatches(text)) {
+    for (final rm in RegExp(r'<tr\b[^>]*>(.*?)</tr>', caseSensitive: false, dotAll: true).allMatches(cleanedHtml)) {
       final cells = <String>[];
       for (final cm in RegExp(r'<t[dh]\b[^>]*>(.*?)</t[dh]>', caseSensitive: false, dotAll: true).allMatches(rm[1] ?? '')) {
         final raw = (cm[1] ?? '')
@@ -353,8 +357,8 @@ class ReportService {
       if (text == null) {
         throw FormatException(
           ext == '.xls'
-              ? 'الملف ده بصيغة Excel قديمة (.xls) — افتحه في Excel أو Google Sheets واحفظه كـ (.xlsx) أو (.csv).'
-              : 'محتوى الملف مش نص ولا Excel قياسي (ممكن يكون تالف أو بصيغة .xls قديمة) — احفظه كـ .xlsx أو .csv وجرّب تاني.',
+              ? 'الملف ده بصيغة Excel قديمة (.xls) — افتحه في Excel أو Google Sheets واحفظه كـ (.xlsx) أو (.csv UTF-8).'
+              : 'محتوى الملف مش Excel قياسي أو مش UTF-8 (ممكن يكون CSV بترميز Windows قديم أو ملف تالف) — احفظه كـ .xlsx أو CSV UTF-8 وجرّب تاني.',
         );
       }
 
@@ -490,6 +494,57 @@ class ReportService {
       bestNameCol = bestIdCol == 0 ? 1 : 0;
     }
     return (idCol: bestIdCol, nameCol: bestNameCol);
+  }
+
+  /// Auto-detects `(idCol, scoreCol)` for private grade drops using AR/EN headers & numeric scoring.
+  static ({int idCol, int scoreCol}) detectGradeColumns(List<List<String>> rows) {
+    if (rows.isEmpty) return (idCol: 0, scoreCol: 1);
+    int maxCols = 0;
+    for (final r in rows) {
+      if (r.length > maxCols) maxCols = r.length;
+    }
+    if (maxCols <= 1) return (idCol: 0, scoreCol: 0);
+
+    final idKeywords = ['الرقم الجامعي', 'رقم الطالب', 'رقم الجلوس', 'الرقم', 'كود الطالب', 'student id', 'student_id', 'uni id', 'id', 'code'];
+    final scoreKeywords = ['الدرجة', 'درجة', 'ميدتيرم', 'فاينل', 'أعمال', 'المجموع', 'score', 'grade', 'mark', 'total', 'midterm'];
+
+    final header = rows.first;
+    final sample = rows.length > 20 ? rows.sublist(1, 20) : (rows.length > 1 ? rows.sublist(1) : rows);
+    int bestIdCol = 0, bestIdScore = -1;
+    int bestScCol = maxCols > 1 ? 1 : 0, bestScScore = -1;
+
+    for (var c = 0; c < maxCols; c++) {
+      int idScore = 0, scScore = 0;
+      if (c < header.length) {
+        final h = header[c].trim().toLowerCase();
+        if (idKeywords.any((k) => h.contains(k))) idScore += 10;
+        if (scoreKeywords.any((k) => h.contains(k))) scScore += 10;
+      }
+      for (final r in sample) {
+        if (c >= r.length) continue;
+        final v = normalizeDigits(r[c]).trim().replaceAll(',', '.');
+        if (v.isEmpty) continue;
+        final digitsOnly = v.replaceAll(RegExp(r'\D'), '');
+        if (digitsOnly.length >= 4 && digitsOnly.length <= 20 && digitsOnly.length >= v.length - 1) {
+          idScore += 2;
+        } else {
+          final n = double.tryParse(v);
+          if (n != null && n >= 0 && n <= 200) scScore += 2;
+        }
+      }
+      if (idScore > bestIdScore) {
+        bestIdScore = idScore;
+        bestIdCol = c;
+      }
+      if (scScore > bestScScore) {
+        bestScScore = scScore;
+        bestScCol = c;
+      }
+    }
+    if (bestScCol == bestIdCol && maxCols > 1) {
+      bestScCol = bestIdCol == 0 ? 1 : 0;
+    }
+    return (idCol: bestIdCol, scoreCol: bestScCol);
   }
 
   /// Exports full subject attendance summary to an `.xlsx` file with clean predictable name.

@@ -261,6 +261,30 @@ void main() {
       expect(det.idCol, 3);
       expect(det.nameCol, 4);
     });
+
+    test('auto-detects Arabic ID & Score columns for private grade drops', () {
+      final rows = [
+        ['الاسم', 'الرقم الجامعي', 'درجة الميدتيرم'],
+        ['أحمد خالد', '202610012', '18.5'],
+        ['مريم عادل', '202610013', '19'],
+      ];
+      final det = ReportService.detectGradeColumns(rows);
+      expect(det.idCol, 1);
+      expect(det.scoreCol, 2);
+    });
+
+    test('strips script, style, and comments when parsing HTML-table fake .xls', () {
+      const html = '''<html><head><style>td{color:red}</style><script>var x = "<table><tr><td>bad</td></tr></table>";</script></head>
+        <body><!-- <tr><td>comment</td></tr> --><table><tr><td>202610099</td><td>نور الدين</td></tr></table></body></html>''';
+      final parsed = ReportService.parseSpreadsheetBytes(utf8.encode(html), 'portal.xls');
+      expect(parsed.rows.length, 1);
+      expect(parsed.rows[0], ['202610099', 'نور الدين']);
+    });
+
+    test('SigV2 guards invalid lengths instead of silently corrupting BCD', () {
+      expect(() => SignalV2.encodeSigV2Student('12345678901234567', '2345'), throwsA(isA<FormatException>()));
+      expect(() => SignalV2.encodeSigV2Doctor('12345', 1, 0, 'abcdef01'), throwsA(isA<FormatException>()));
+    });
   });
 
   group('Helpers & Backup formatting', () {

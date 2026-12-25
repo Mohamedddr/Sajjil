@@ -661,10 +661,11 @@ async function boot(){
 
 async function loadAll(silent=false){
   try{
+    const safePays=(async()=>{try{const r=await sb.from('payments').select('id,user_id,amount,currency,method,note,paid_at,created_at').order('created_at',{ascending:false}).limit(40);return r.data||[]}catch(_){return []}})();
     const [ov,docs,exc,cfg,rev,sto,hl,pays]=await Promise.all([
       call('admin_overview'),call('admin_list'),call('admin_excuses').catch(()=>[]),call('get_app_config').catch(()=>({})),
       call('admin_revenue').catch(()=>[]),call('admin_storage').catch(()=>[]),call('admin_health').catch(()=>({})),
-      sb.from('payments').select('id,user_id,amount,currency,method,note,paid_at,created_at').order('created_at',{ascending:false}).limit(40).then(r=>r.data||[]).catch(()=>[])
+      safePays
     ]);
     D.ov=ov||{};D.docs=docs||[];D.exc=exc||[];D.cfg=cfg||{};D.rev=rev||[];D.sto=sto||[];D.hl=hl||{};D.pays=pays||[];
     $('lastUpd').textContent='آخر تحديث '+new Date().toLocaleTimeString('ar-EG',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
@@ -797,22 +798,24 @@ function openDrawer(id){
     <button class="btn btn-pri" style="padding:12px" onclick="saveDrawer('${d.id}')">حفظ التغييرات ✓</button>
     <div style="border-top:1px solid var(--border);padding-top:12px">
       <div class="field" style="margin-bottom:8px"><label>🔑 تعيين كلمة سر مؤقتة جديدة (المشفّرة لا تُعرض أبدًا)</label><input id="dr_newpw" class="inp" dir="ltr" placeholder="كلمة سر جديدة 6 أحرف فأكثر"></div>
-      <button class="btn btn-ghost" style="width:100%" onclick="resetUserPassword('${d.id}','${esc(d.email||'')}')">تحديث كلمة السر الآن</button>
+      <button class="btn btn-ghost" style="width:100%" onclick="resetUserPassword('${d.id}')">تحديث كلمة السر الآن</button>
     </div>
     <div style="border-top:1px solid var(--border);padding-top:12px;display:flex;flex-direction:column;gap:8px">
-      <button class="btn btn-pri" style="width:100%" onclick="exportDoctorExcel('${d.id}','${esc((d.email||'doctor').replace(/[^a-zA-Z0-9._-]/g,'_'))}')">📊 تنزيل تقرير Excel شامل (يفتح في Excel علطول)</button>
-      <button class="btn btn-ghost" style="width:100%" onclick="exportDoctorArchive('${d.id}','${esc((d.email||'doctor').replace(/[^a-zA-Z0-9._-]/g,'_'))}')">⬇ نسخة استعادة تقنية (.json للـ Drive أو التطبيق)</button>
+      <button class="btn btn-pri" style="width:100%" onclick="exportDoctorExcel('${d.id}')">📊 تنزيل تقرير Excel شامل (يفتح في Excel علطول)</button>
+      <button class="btn btn-ghost" style="width:100%" onclick="exportDoctorArchive('${d.id}')">⬇ نسخة استعادة تقنية (.json للـ Drive أو التطبيق)</button>
     </div>
   `;
   $('drawerBg').classList.add('on');
 }
-function xmlEsc(s){return String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')}
+function xmlEsc(s){return String(s??'').replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g,'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')}
 function makeSheetXml(name,headers,rows){
   const hdr='<Row ss:StyleID="hdr">'+headers.map(h=>`<Cell><Data ss:Type="String">${xmlEsc(h)}</Data></Cell>`).join('')+'</Row>';
   const body=rows.map(r=>'<Row>'+r.map(v=>typeof v==='number'&&isFinite(v)?`<Cell><Data ss:Type="Number">${v}</Data></Cell>`:`<Cell><Data ss:Type="String">${xmlEsc(v)}</Data></Cell>`).join('')+'</Row>').join('');
   return `<Worksheet ss:Name="${xmlEsc(name.slice(0,31))}" ss:RightToLeft="1"><Table>${hdr}${body}</Table></Worksheet>`;
 }
-async function exportDoctorExcel(id,safeMail){
+async function exportDoctorExcel(id){
+  const docObj=(D.docs||[]).find(x=>x.id===id);
+  const safeMail=((docObj?.email)||'doctor').replace(/[^a-zA-Z0-9._-]/g,'_');
   try{
     toast('جاري تجهيز تقرير Excel شامل للدكتور...');
     const b=await call('admin_export_doctor_bundle',{p_doctor_id:id});
@@ -887,7 +890,9 @@ async function createAdminAccount(){
     loadAll();
   }catch(e){toast('خطأ: '+e.message,true)}
 }
-async function resetUserPassword(id,email){
+async function resetUserPassword(id){
+  const docObj=(D.docs||[]).find(x=>x.id===id);
+  const email=docObj?.email||id;
   const password=$('dr_newpw').value;
   if(password.length<6){toast('كلمة السر الجديدة 6 أحرف على الأقل',true);return}
   if(!confirm(`تأكيد تغيير كلمة سر الحساب ${email}؟`))return;
@@ -898,7 +903,9 @@ async function resetUserPassword(id,email){
     toast('تم تعيين كلمة السر الجديدة بنجاح ✓ — سلّمها للدكتور');
   }catch(e){toast('خطأ: '+e.message,true)}
 }
-async function exportDoctorArchive(id,safeMail){
+async function exportDoctorArchive(id){
+  const docObj=(D.docs||[]).find(x=>x.id===id);
+  const safeMail=((docObj?.email)||'doctor').replace(/[^a-zA-Z0-9._-]/g,'_');
   try{
     toast('جاري تجهيز نسخة الاستعادة (.json)...');
     const bundle=await call('admin_export_doctor_bundle',{p_doctor_id:id});

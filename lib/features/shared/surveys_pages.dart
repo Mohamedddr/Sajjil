@@ -223,7 +223,10 @@ class _StudentSurveysPageState extends State<StudentSurveysPage> {
     final ar = appLang.value == 'ar';
     final qs = (sv['questions'] as List?) ?? [];
     final first = qs.isNotEmpty ? Map<String, dynamic>.from(qs.first as Map) : <String, dynamic>{};
-    final opts = ((first['options'] as List?) ?? ['ممتاز', 'جيد', 'مقبول']).map((e) => '$e').toList();
+    final opts = ((first['options'] as List?) ?? []).map((e) => '$e').where((s) => s.trim().isNotEmpty).toList();
+    if (opts.isEmpty) {
+      opts.addAll(['ممتاز', 'جيد', 'مقبول']);
+    }
     String selected = opts.first;
     final ok = await showDialog<bool>(
       context: context,

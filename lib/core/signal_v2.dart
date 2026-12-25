@@ -72,7 +72,7 @@ class SignalV2 {
   static const List<int> hopOptions = [0, 1, 2, 3, 5, 9]; // 9 = unlimited practical cap
 
   static final RegExp brPattern = RegExp(r'^SB(\d{5})([0-9])([0-5])([0-9a-f]{8})$');
-  static final RegExp atPattern = RegExp(r'^SA(\d{5,20})(\d{4})$');
+  static final RegExp atPattern = RegExp(r'^SA(\d{5,16})(\d{4})$');
 
   static int accIndexForHours(int hours) {
     final idx = windowOptionsHours.indexOf(hours);
@@ -220,10 +220,13 @@ class SignalV2 {
   }
 
   static String _bcdEncode(String digits, int nbytes) {
-    final p = digits.padRight(nbytes * 2, '0');
+    final clean = digits.replaceAll(RegExp(r'\D'), '');
+    final p = clean.length > nbytes * 2 ? clean.substring(0, nbytes * 2) : clean.padRight(nbytes * 2, '0');
     final sb = StringBuffer();
     for (var i = 0; i < nbytes * 2; i += 2) {
-      final byte = (int.parse(p[i]) << 4) | int.parse(p[i + 1]);
+      final hi = int.tryParse(p[i]) ?? 0;
+      final lo = int.tryParse(p[i + 1]) ?? 0;
+      final byte = (hi << 4) | lo;
       sb.write(byte.toRadixString(16).padLeft(2, '0'));
     }
     return sb.toString();
@@ -241,35 +244,43 @@ class SignalV2 {
   }
 
   static List<int> encodeSigV2Student(String studentId, String code4) {
+    final cleanId = studentId.replaceAll(RegExp(r'\D'), '');
+    final cleanCode = code4.replaceAll(RegExp(r'\D'), '');
+    if (cleanId.length < 5 || cleanId.length > 16 || cleanCode.length != 4) {
+      throw const FormatException('SigV2 student ID must be 5-16 digits and code must be 4 digits.');
+    }
     final b = List<int>.filled(15, 0);
     b[0] = magicByte0; // 'S'
     b[1] = magicByte1; // 'J'
     b[2] = 0x11; // v1, type 1 = student SA
-    b[3] = studentId.length;
-    final ib = _bcdEncode(studentId, 8);
-    final cb = _bcdEncode(code4, 2);
+    b[3] = cleanId.length;
+    final ib = _bcdEncode(cleanId, 8);
+    final cb = _bcdEncode(cleanCode, 2);
     for (var i = 0; i < 8; i++) {
-      b[4 + i] = int.parse(ib.substring(i * 2, i * 2 + 2), radix: 16);
+      b[4 + i] = int.tryParse(ib.substring(i * 2, i * 2 + 2), radix: 16) ?? 0;
     }
     for (var i = 0; i < 2; i++) {
-      b[12 + i] = int.parse(cb.substring(i * 2, i * 2 + 2), radix: 16);
+      b[12 + i] = int.tryParse(cb.substring(i * 2, i * 2 + 2), radix: 16) ?? 0;
     }
     return [...b, _crc8(b)];
   }
 
   static List<int> encodeSigV2Doctor(String code5, int hop, int accIndex, String tokenHex8) {
+    final c = int.tryParse(code5.replaceAll(RegExp(r'\D'), ''));
+    if (c == null || c < 30000 || c > 89999) {
+      throw const FormatException('SigV2 doctor code must be between 30000 and 89999.');
+    }
     final b = List<int>.filled(15, 0);
     b[0] = magicByte0; // 'S'
     b[1] = magicByte1; // 'J'
     b[2] = 0x12; // v1, type 2 = doctor SB
-    final c = int.parse(code5);
     b[3] = (c >> 16) & 0xFF;
     b[4] = (c >> 8) & 0xFF;
     b[5] = c & 0xFF;
     b[6] = ((hop.clamp(0, 9) & 15) << 4) | (accIndex.clamp(0, 5) & 15);
-    final tok = tokenHex8.toLowerCase().padRight(8, '0').substring(0, 8);
+    final tok = tokenHex8.toLowerCase().replaceAll(RegExp(r'[^0-9a-f]'), '').padRight(8, '0').substring(0, 8);
     for (var i = 0; i < 4; i++) {
-      b[7 + i] = int.parse(tok.substring(i * 2, i * 2 + 2), radix: 16);
+      b[7 + i] = int.tryParse(tok.substring(i * 2, i * 2 + 2), radix: 16) ?? 0;
     }
     return [...b, _crc8(b)];
   }

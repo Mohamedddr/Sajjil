@@ -86,11 +86,14 @@ Deno.serve(async (req) => {
         locked: false,
       }).eq('id', created.user.id);
 
-      await adminClient.from('audit_logs').insert({
-        actor_email: userRes.user.email ?? 'admin',
-        action: 'admin_create_user',
-        target: `${email} (${role}/${plan})`,
-      }).catch(() => {});
+      try {
+        await adminClient.from('audit_logs').insert({
+          actor_id: userRes.user.id,
+          action: 'admin_create_user',
+          target: email,
+          details: { role, plan },
+        });
+      } catch (_) {}
 
       return new Response(
         JSON.stringify({ ok: true, id: created.user.id, email, role, plan }),
@@ -117,11 +120,14 @@ Deno.serve(async (req) => {
         );
       }
 
-      await adminClient.from('audit_logs').insert({
-        actor_email: userRes.user.email ?? 'admin',
-        action: 'admin_reset_password',
-        target: updated.user.email ?? userId,
-      }).catch(() => {});
+      try {
+        await adminClient.from('audit_logs').insert({
+          actor_id: userRes.user.id,
+          action: 'admin_reset_password',
+          target: updated.user.email ?? userId,
+          details: { user_id: userId },
+        });
+      } catch (_) {}
 
       return new Response(
         JSON.stringify({ ok: true, id: updated.user.id, email: updated.user.email }),
@@ -130,7 +136,7 @@ Deno.serve(async (req) => {
     }
 
     return new Response(JSON.stringify({ ok: false, error: 'unknown_action' }), { status: 400, headers: CORS });
-  } catch (err) {
-    return new Response(JSON.stringify({ ok: false, error: String(err) }), { status: 500, headers: CORS });
+  } catch (_err) {
+    return new Response(JSON.stringify({ ok: false, error: 'internal_error', message: 'حدث خطأ داخلي في الخادم.' }), { status: 500, headers: CORS });
   }
 });
