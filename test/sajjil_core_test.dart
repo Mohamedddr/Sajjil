@@ -1,5 +1,7 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
+import 'package:archive/archive.dart' as ar;
 import 'package:excel/excel.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sajjil/core/i18n.dart';
@@ -133,6 +135,120 @@ void main() {
         () => ReportService.parseSpreadsheetBytes([0xD0, 0xCF, 0x11, 0xE0], 'old.xls'),
         throwsA(isA<FormatException>()),
       );
+    });
+
+    test('rejects binary garbage even when disguised with .csv or no extension', () {
+      final garbage = List<int>.generate(128, (i) => i % 256);
+      expect(
+        () => ReportService.parseSpreadsheetBytes(garbage, 'students.csv'),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => ReportService.parseSpreadsheetBytes([0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1], 'students'),
+        throwsA(isA<FormatException>()),
+      );
+      final highBytes = List<int>.filled(200, 0xFF);
+      expect(
+        () => ReportService.parseSpreadsheetBytes(highBytes, 'unknown_file'),
+        throwsA(isA<FormatException>()),
+      );
+    });
+
+    test('parses non-standard xlsx via manual archive+XML reader (sharedStrings, inlineStr, namespace, largest sheet)', () {
+      final archive = ar.Archive();
+      void addXml(String name, String xml) {
+        final data = utf8.encode(xml);
+        archive.addFile(ar.ArchiveFile(name, data.length, data));
+      }
+
+      addXml(
+        'xl/sharedStrings.xml',
+        '''<?xml version="1.0" encoding="UTF-8"?>
+<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+  <si><t>الرقم الجامعي</t></si>
+  <si><r><t>أحمد </t></r><r><t>خالد &amp; علي</t></r></si>
+</sst>''',
+      );
+      addXml(
+        'xl/worksheets/sheet1.xml',
+        '''<x:worksheet xmlns:x="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+  <x:sheetData><x:row r="1"><x:c r="A1" t="inlineStr"><x:is><x:t>Cover</x:t></x:is></x:c></x:row></x:sheetData>
+</x:worksheet>''',
+      );
+      addXml(
+        'xl/worksheets/sheet2.xml',
+        '''<x:worksheet xmlns:x="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+  <x:sheetData>
+    <x:row r="1">
+      <x:c r="A1" t="s"><x:v>0</x:v></x:c>
+      <x:c r="B1" t="inlineStr"><x:is><x:t>اسم الطالب</x:t></x:is></x:c>
+    </x:row>
+    <x:row r="2">
+      <x:c r="A2"><x:v>2.02610012E+8</x:v></x:c>
+      <x:c r="B2" t="s"><x:v>1</x:v></x:c>
+    </x:row>
+    <x:row r="3">
+      <x:c r="A3"><x:v>202610019.0</x:v></x:c>
+      <x:c r="B3" t="inlineStr"><x:is><x:t>مريم عادل</x:t></x:is></x:c>
+    </x:row>
+  </x:sheetData>
+</x:worksheet>''',
+      );
+
+      final zipBytes = ar.ZipEncoder().encode(archive)!;
+      final parsed = ReportService.parseSpreadsheetBytes(zipBytes, 'portal_export.xlsx');
+      expect(parsed.rows.length, 3);
+      expect(parsed.rows[0], ['الرقم الجامعي', 'اسم الطالب']);
+      expect(parsed.rows[1][0], '202610012');
+      expect(parsed.rows[1][1], 'أحمد خالد & علي');
+      expect(parsed.rows[2][0], '202610019');
+      expect(parsed.rows[2][1], 'مريم عادل');
+    });
+
+    test('rejects ZIP archives that are not Excel spreadsheets', () {
+      final archive = ar.Archive();
+      final data = utf8.encode('<w:document/>');
+      archive.addFile(ar.ArchiveFile('word/document.xml', data.length, data));
+      final zipBytes = ar.ZipEncoder().encode(archive)!;
+      expect(
+        () => ReportService.parseSpreadsheetBytes(zipBytes, 'notes.docx'),
+        throwsA(isA<FormatException>()),
+      );
+    });
+
+    test('parses HTML-table fake .xls exported by university portals', () {
+      const html = '''<!doctype html><html><body><table>
+        <tr><th>الرقم الجامعي</th><th>الاسم</th></tr>
+        <tr><td>202610055</td><td>يوسف&nbsp;طارق</td></tr>
+      </table></body></html>''';
+      final parsed = ReportService.parseSpreadsheetBytes(utf8.encode(html), 'ibn_elhaitham.xls');
+      expect(parsed.rows.length, 2);
+      expect(parsed.rows[1], ['202610055', 'يوسف طارق']);
+    });
+
+    test('parses Excel 2003 SpreadsheetML XML with sparse ss:Index', () {
+      const xml = '''<?xml version="1.0"?>
+<Workbook xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">
+  <Worksheet ss:Name="Students"><Table>
+    <Row><Cell><Data>ID</Data></Cell><Cell ss:Index="3"><Data>Name</Data></Cell></Row>
+    <Row><Cell><Data>202610077</Data></Cell><Cell ss:Index="3"><Data>سارة محمد</Data></Cell></Row>
+  </Table></Worksheet>
+</Workbook>''';
+      final parsed = ReportService.parseSpreadsheetBytes(utf8.encode(xml), 'roster.xls');
+      expect(parsed.rows.length, 2);
+      expect(parsed.rows[1][0], '202610077');
+      expect(parsed.rows[1][2], 'سارة محمد');
+    });
+
+    test('parses UTF-16LE Excel Unicode Text TSV', () {
+      const tsv = 'الرقم\tالاسم\n202610088\tكريم حسن\n';
+      final buf = BytesBuilder()..add([0xFF, 0xFE]);
+      for (final cu in tsv.codeUnits) {
+        buf.add([cu & 0xFF, (cu >> 8) & 0xFF]);
+      }
+      final parsed = ReportService.parseSpreadsheetBytes(buf.toBytes(), 'unicode.txt');
+      expect(parsed.rows.length, 2);
+      expect(parsed.rows[1], ['202610088', 'كريم حسن']);
     });
 
     test('auto-detects Arabic ID & Name columns inside 5-column sheet', () {

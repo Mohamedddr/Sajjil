@@ -674,6 +674,16 @@ class LocalDb {
     );
   }
 
+  /// Soft-deletes ALL students in a subject locally (handy after clearing a bad import).
+  static Future<int> deleteAllStudents(String subjectId) async {
+    return db.update(
+      'students',
+      {'deleted': 1, 'updated_at': _now()},
+      where: 'subject_id = ? AND deleted = 0',
+      whereArgs: [subjectId],
+    );
+  }
+
   // ---- Lecture Sessions & Confirmation Rounds ----
   static Future<List<LectureSession>> getSessions(String subjectId) async {
     final rows = await db.query(

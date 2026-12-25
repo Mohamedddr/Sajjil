@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:archive/archive.dart' as ar;
 import 'package:excel/excel.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:path/path.dart' as p;
@@ -46,56 +47,336 @@ class ReportService {
       if (d == d.truncateToDouble()) return d.toInt().toString();
       return d.toString();
     }
-    if (v is TextCellValue) return v.value.toString().trim();
+    if (v is TextCellValue) return _cleanNumericString(v.value.toString().trim());
     if (v is FormulaCellValue) return v.formula.trim();
-    return v.toString().trim();
+    return _cleanNumericString(v.toString().trim());
   }
 
-  /// Pure, unit-testable parser supporting:
-  ///   - `.xlsx` (auto-detected by extension OR ZIP magic bytes `PK\x03\x04`!)
-  ///   - `.csv` / `.tsv` (UTF-8 BOM safe, auto-detects `,`, `;`, or `\t` delimiter!)
+  /// Cleans Excel raw numeric XML text such as `202610012.0` or `2.02610012E+8`.
+  static String _cleanNumericString(String raw) {
+    final s = raw.trim();
+    if (s.isEmpty) return s;
+    if (RegExp(r'^-?\d+\.0+$').hasMatch(s)) {
+      return s.substring(0, s.indexOf('.'));
+    }
+    if (RegExp(r'^-?\d+(\.\d+)?[eE][+-]?\d+$').hasMatch(s)) {
+      final d = double.tryParse(s);
+      if (d != null && d.isFinite && d == d.truncateToDouble() && d.abs() < 1e18) {
+        return d.toInt().toString();
+      }
+    }
+    return s;
+  }
+
+  static String _xmlUnescape(String t) {
+    return t
+        .replaceAllMapped(RegExp(r'&#x([0-9a-fA-F]+);'), (m) {
+          final code = int.tryParse(m[1]!, radix: 16);
+          return code != null && code > 0 && code <= 0x10FFFF ? String.fromCharCode(code) : '';
+        })
+        .replaceAllMapped(RegExp(r'&#(\d+);'), (m) {
+          final code = int.tryParse(m[1]!);
+          return code != null && code > 0 && code <= 0x10FFFF ? String.fromCharCode(code) : '';
+        })
+        .replaceAll('&nbsp;', ' ')
+        .replaceAll('&lt;', '<')
+        .replaceAll('&gt;', '>')
+        .replaceAll('&quot;', '"')
+        .replaceAll('&apos;', "'")
+        .replaceAll('&#39;', "'")
+        .replaceAll('&amp;', '&');
+  }
+
+  static String _xmlTexts(String xml) {
+    final sb = StringBuffer();
+    for (final m in RegExp(r'<(?:[A-Za-z0-9_]+:)?t(?:\s[^>]*)?>(.*?)</(?:[A-Za-z0-9_]+:)?t>', dotAll: true).allMatches(xml)) {
+      sb.write(_xmlUnescape(m[1] ?? ''));
+    }
+    return sb.toString();
+  }
+
+  static int _colIndex(String ref) {
+    var n = 0;
+    for (final u in ref.codeUnits) {
+      if (u >= 65 && u <= 90) {
+        n = n * 26 + (u - 64);
+      } else if (u >= 97 && u <= 122) {
+        n = n * 26 + (u - 96);
+      } else {
+        break;
+      }
+    }
+    return n > 0 ? n - 1 : 0;
+  }
+
+  /// Battle-tested manual `.xlsx` reader (inspired by Mawgood, hardened further):
+  ///   - Decodes the ZIP directly with `package:archive`, bypassing `excel: ^4`'s brittle decoder!
+  ///   - Supports `sharedStrings.xml`, rich text runs, `inlineStr`, formula `str`, booleans, numeric IDs.
+  ///   - Handles case/backslash-normalized paths & optional XML namespace prefixes (`<x:row>`, `<x:c>`).
+  ///   - Picks the worksheet with the MOST non-empty rows automatically.
+  static List<List<String>> parseXlsxManual(List<int> bytes) {
+    final zip = ar.ZipDecoder().decodeBytes(bytes);
+
+    String normZipPath(String name) => name.replaceAll('\\', '/').toLowerCase();
+
+    String? readEntry(String lowerPath) {
+      for (final f in zip.files) {
+        if (normZipPath(f.name) == lowerPath) {
+          return utf8.decode(f.content as List<int>, allowMalformed: true);
+        }
+      }
+      return null;
+    }
+
+    final hasWorksheet = zip.files.any((f) => RegExp(r'^xl/worksheets/[^/]+\.xml$').hasMatch(normZipPath(f.name)));
+    if (!hasWorksheet) {
+      throw const FormatException('الملف المضغوط ده مش جدول Excel (.xlsx) — ممكن يكون ملف Word أو أرشيف عادي.');
+    }
+
+    final shared = <String>[];
+    final ss = readEntry('xl/sharedstrings.xml');
+    if (ss != null) {
+      for (final m in RegExp(r'<(?:[A-Za-z0-9_]+:)?si(?:\s[^>]*)?>(.*?)</(?:[A-Za-z0-9_]+:)?si>', dotAll: true).allMatches(ss)) {
+        shared.add(_xmlTexts(m[1] ?? ''));
+      }
+    }
+
+    List<List<String>> best = [];
+    for (final f in zip.files) {
+      final path = normZipPath(f.name);
+      if (!RegExp(r'^xl/worksheets/[^/]+\.xml$').hasMatch(path)) continue;
+      final xml = utf8.decode(f.content as List<int>, allowMalformed: true);
+      final rows = <List<String>>[];
+
+      for (final rm in RegExp(r'<(?:[A-Za-z0-9_]+:)?row\b[^>]*(?<!/)>(.*?)</(?:[A-Za-z0-9_]+:)?row>', dotAll: true).allMatches(xml)) {
+        final cells = <int, String>{};
+        var auto = 0;
+        final rowBody = rm[1] ?? '';
+
+        for (final cm in RegExp(r'<(?:[A-Za-z0-9_]+:)?c\b([^>]*?)(?:/>|>(.*?)</(?:[A-Za-z0-9_]+:)?c>)', dotAll: true).allMatches(rowBody)) {
+          final attrs = cm[1] ?? '';
+          final body = cm[2] ?? '';
+          final ref = RegExp(r'\br="([A-Za-z]+)\d+"').firstMatch(attrs)?[1];
+          final col = ref != null ? _colIndex(ref) : auto;
+          auto = col + 1;
+
+          final type = RegExp(r'\bt="([^"]*)"').firstMatch(attrs)?[1] ?? 'n';
+          String val = '';
+          if (type == 'inlineStr') {
+            val = _xmlTexts(body);
+          } else {
+            final v = RegExp(r'<(?:[A-Za-z0-9_]+:)?v(?:\s[^>]*)?>(.*?)</(?:[A-Za-z0-9_]+:)?v>', dotAll: true).firstMatch(body)?[1];
+            if (v != null) {
+              if (type == 's') {
+                final i = int.tryParse(v.trim());
+                if (i != null && i >= 0 && i < shared.length) val = shared[i];
+              } else if (type == 'str') {
+                val = _xmlUnescape(v);
+              } else if (type == 'b') {
+                val = v.trim() == '1' ? 'TRUE' : 'FALSE';
+              } else {
+                val = _cleanNumericString(_xmlUnescape(v));
+              }
+            }
+          }
+          if (col >= 0 && col < 200) {
+            cells[col] = val.trim();
+          }
+        }
+        if (cells.isEmpty) continue;
+        final maxC = cells.keys.reduce((a, b) => a > b ? a : b);
+        final row = List<String>.generate(maxC + 1, (i) => cells[i] ?? '');
+        if (row.any((c) => c.isNotEmpty)) rows.add(row);
+      }
+      if (rows.length > best.length) best = rows;
+    }
+    return best;
+  }
+
+  /// Parses HTML-table `.xls` files exported by Egyptian university portals (e.g., Ibn El-Haitham / LMS).
+  static List<List<String>> parseHtmlTable(String text) {
+    final rows = <List<String>>[];
+    for (final rm in RegExp(r'<tr\b[^>]*>(.*?)</tr>', caseSensitive: false, dotAll: true).allMatches(text)) {
+      final cells = <String>[];
+      for (final cm in RegExp(r'<t[dh]\b[^>]*>(.*?)</t[dh]>', caseSensitive: false, dotAll: true).allMatches(rm[1] ?? '')) {
+        final raw = (cm[1] ?? '')
+            .replaceAll(RegExp(r'<br\s*/?>', caseSensitive: false), ' ')
+            .replaceAll(RegExp(r'<[^>]*>'), '');
+        cells.add(_cleanNumericString(_xmlUnescape(raw).replaceAll(RegExp(r'\s+'), ' ').trim()));
+      }
+      if (cells.any((c) => c.isNotEmpty)) rows.add(cells);
+    }
+    return rows;
+  }
+
+  /// Parses Excel 2003 SpreadsheetML XML (`.xml` / fake `.xls`).
+  static List<List<String>> parseSpreadsheetXml(String text) {
+    final rows = <List<String>>[];
+    for (final rm in RegExp(r'<(?:[A-Za-z0-9_]+:)?Row\b[^>]*(?<!/)>(.*?)</(?:[A-Za-z0-9_]+:)?Row>', caseSensitive: false, dotAll: true).allMatches(text)) {
+      final cells = <int, String>{};
+      var auto = 0;
+      for (final cm in RegExp(r'<(?:[A-Za-z0-9_]+:)?Cell\b([^>]*?)(?:/>|>(.*?)</(?:[A-Za-z0-9_]+:)?Cell>)', caseSensitive: false, dotAll: true).allMatches(rm[1] ?? '')) {
+        final attrs = cm[1] ?? '';
+        final body = cm[2] ?? '';
+        final idxAttr = RegExp(r'Index="(\d+)"', caseSensitive: false).firstMatch(attrs)?[1];
+        final col = idxAttr != null ? (int.tryParse(idxAttr) ?? (auto + 1)) - 1 : auto;
+        auto = col + 1;
+        final data = RegExp(r'<(?:[A-Za-z0-9_]+:)?Data\b[^>]*>(.*?)</(?:[A-Za-z0-9_]+:)?Data>', caseSensitive: false, dotAll: true).firstMatch(body)?[1] ?? '';
+        final cleaned = _cleanNumericString(_xmlUnescape(data.replaceAll(RegExp(r'<[^>]*>'), '')).trim());
+        if (col >= 0 && col < 200) cells[col] = cleaned;
+      }
+      if (cells.isEmpty) continue;
+      final maxC = cells.keys.reduce((a, b) => a > b ? a : b);
+      final row = List<String>.generate(maxC + 1, (i) => cells[i] ?? '');
+      if (row.any((c) => c.isNotEmpty)) rows.add(row);
+    }
+    return rows;
+  }
+
+  /// Decodes text bytes safely (handles UTF-8 BOM, UTF-16LE/BE Excel Unicode Text).
+  /// Returns `null` if the bytes look like raw binary data so garbage can NEVER enter SQLite!
+  static String? _decodeTextSafely(List<int> bytes) {
+    if (bytes.length >= 2 && bytes[0] == 0xFF && bytes[1] == 0xFE) {
+      // UTF-16LE (Excel "Unicode Text")
+      final out = <int>[];
+      for (var i = 2; i + 1 < bytes.length; i += 2) {
+        out.add(bytes[i] | (bytes[i + 1] << 8));
+      }
+      return String.fromCharCodes(out);
+    }
+    if (bytes.length >= 2 && bytes[0] == 0xFE && bytes[1] == 0xFF) {
+      // UTF-16BE
+      final out = <int>[];
+      for (var i = 2; i + 1 < bytes.length; i += 2) {
+        out.add((bytes[i] << 8) | bytes[i + 1]);
+      }
+      return String.fromCharCodes(out);
+    }
+
+    // Strict binary guard: reject NUL bytes or excessive control bytes immediately!
+    final sampleLen = bytes.length < 4096 ? bytes.length : 4096;
+    int controlCount = 0;
+    for (var i = 0; i < sampleLen; i++) {
+      final b = bytes[i];
+      if (b == 0x00) return null;
+      if (b < 0x09 || (b >= 0x0E && b <= 0x1F)) controlCount++;
+    }
+    if (sampleLen > 0 && controlCount / sampleLen > 0.02) return null;
+
+    var text = utf8.decode(bytes, allowMalformed: true);
+    if (text.startsWith('\uFEFF')) text = text.substring(1);
+
+    // Reject if decoded string contains too many replacement chars (non-UTF8 binary noise)!
+    final checkLen = text.length < 2000 ? text.length : 2000;
+    int badChars = 0;
+    for (var i = 0; i < checkLen; i++) {
+      if (text.codeUnitAt(i) == 0xFFFD) badChars++;
+    }
+    if (checkLen > 0 && badChars / checkLen > 0.03) return null;
+    return text;
+  }
+
+  static bool _startsWithBytes(List<int> bytes, List<int> magic) {
+    if (bytes.length < magic.length) return false;
+    for (var i = 0; i < magic.length; i++) {
+      if (bytes[i] != magic[i]) return false;
+    }
+    return true;
+  }
+
+  /// Pure, unit-testable spreadsheet parser driven by MAGIC BYTES (never trusts Android extensions!):
+  ///   1. `.xlsx` ZIP (`PK\x03\x04`) -> manual `archive` + XML parser FIRST (like Mawgood), `excel` fallback.
+  ///   2. Legacy binary `.xls` OLE2 (`D0 CF 11 E0`) -> clear Arabic FormatException (NEVER garbage CSV!).
+  ///   3. Fake `.xls` HTML `<table>` (Ibn El-Haitham) & SpreadsheetML XML -> clean table extraction!
+  ///   4. UTF-8 / UTF-16LE CSV / TSV -> strict binary guard blocks ANY corrupted/non-text bytes!
   static ImportTable parseSpreadsheetBytes(List<int> bytes, String fileName) {
     if (bytes.isEmpty) {
       throw const FormatException('الملف فاضي (0 بايت).');
     }
-    final ext = p.extension(fileName).toLowerCase();
-    final isZipXlsx = bytes.length >= 4 && bytes[0] == 0x50 && bytes[1] == 0x4B;
-    final rows = <List<String>>[];
 
-    if (ext == '.xls' && !isZipXlsx) {
-      throw const FormatException('صيغة .xls القديمة مش مدعومة — افتح الملف في Excel واحفظه كـ .xlsx أو .csv.');
+    final ext = p.extension(fileName).toLowerCase();
+    final isZip = _startsWithBytes(bytes, const [0x50, 0x4B, 0x03, 0x04]) ||
+        _startsWithBytes(bytes, const [0x50, 0x4B, 0x05, 0x06]) ||
+        _startsWithBytes(bytes, const [0x50, 0x4B, 0x07, 0x08]);
+    final isOle2 = _startsWithBytes(bytes, const [0xD0, 0xCF, 0x11, 0xE0]);
+    final isPdf = _startsWithBytes(bytes, const [0x25, 0x50, 0x44, 0x46]);
+    final isImageOrArchive = _startsWithBytes(bytes, const [0xFF, 0xD8, 0xFF]) ||
+        _startsWithBytes(bytes, const [0x89, 0x50, 0x4E, 0x47]) ||
+        _startsWithBytes(bytes, const [0x52, 0x61, 0x72, 0x21]) ||
+        _startsWithBytes(bytes, const [0x1F, 0x8B]);
+
+    if (isOle2) {
+      throw const FormatException(
+        'الملف ده بصيغة Excel قديمة (.xls) — افتحه في Excel أو Google Sheets واحفظه كـ (.xlsx) أو (.csv) وبعدين استورده.',
+      );
+    }
+    if (isPdf) {
+      throw const FormatException('ده ملف PDF مش Excel — صدّره أو احفظه كـ (.xlsx) أو (.csv) الأول.');
+    }
+    if (isImageOrArchive) {
+      throw const FormatException('نوع الملف مش مدعوم — اختار ملف Excel (.xlsx) أو (.csv).');
     }
 
-    if (isZipXlsx || ext == '.xlsx') {
-      final book = Excel.decodeBytes(bytes);
-      if (book.tables.isEmpty) {
-        throw const FormatException('ملف Excel لا يحتوي على أي صفحات (Sheets).');
+    List<List<String>> rows = [];
+
+    if (isZip) {
+      FormatException? nonExcelZip;
+      try {
+        rows = parseXlsxManual(bytes);
+      } on FormatException catch (fe) {
+        nonExcelZip = fe;
+      } catch (_) {}
+
+      if (rows.isEmpty && nonExcelZip != null) {
+        throw nonExcelZip;
       }
-      // Pick the first non-empty sheet!
-      for (final sheet in book.tables.values) {
-        if (sheet.rows.isEmpty) continue;
-        for (final row in sheet.rows) {
-          final parsed = row.map(extractCellText).toList();
-          if (parsed.any((c) => c.isNotEmpty)) {
-            rows.add(parsed);
+
+      if (rows.isEmpty) {
+        try {
+          final book = Excel.decodeBytes(bytes);
+          for (final sheet in book.tables.values) {
+            final candidate = <List<String>>[];
+            for (final row in sheet.rows) {
+              final parsed = row.map(extractCellText).toList();
+              if (parsed.any((c) => c.isNotEmpty)) candidate.add(parsed);
+            }
+            if (candidate.length > rows.length) rows = candidate;
           }
+        } catch (_) {
+          throw const FormatException(
+            'ملف الـ Excel (.xlsx) فيه تنسيق غير قياسي — افتحه في Google Sheets أو Excel واعمل Save As بصيغة .xlsx أو .csv وجرّب تاني.',
+          );
         }
-        if (rows.isNotEmpty) break;
       }
     } else {
-      var text = utf8.decode(bytes, allowMalformed: true);
-      if (text.startsWith('\uFEFF')) text = text.substring(1); // Strip UTF-8 BOM
-      final lines = const LineSplitter().convert(text).where((l) => l.trim().isNotEmpty).toList();
-      if (lines.isEmpty) {
-        throw const FormatException('الملف النصي فاضي.');
+      final text = _decodeTextSafely(bytes);
+      if (text == null) {
+        throw FormatException(
+          ext == '.xls'
+              ? 'الملف ده بصيغة Excel قديمة (.xls) — افتحه في Excel أو Google Sheets واحفظه كـ (.xlsx) أو (.csv).'
+              : 'محتوى الملف مش نص ولا Excel قياسي (ممكن يكون تالف أو بصيغة .xls قديمة) — احفظه كـ .xlsx أو .csv وجرّب تاني.',
+        );
       }
-      final sample = lines.first;
-      final delim = sample.contains('\t')
-          ? '\t'
-          : (sample.split(';').length > sample.split(',').length ? ';' : ',');
-      for (final line in lines) {
-        final cells = _splitCsvLine(line, delim);
-        if (cells.any((c) => c.isNotEmpty)) rows.add(cells);
+
+      final head = text.trimLeft();
+      final lowerHead = head.length > 2000 ? head.substring(0, 2000).toLowerCase() : head.toLowerCase();
+      if (lowerHead.contains('<html') || lowerHead.contains('<table') || lowerHead.contains('<!doctype')) {
+        rows = parseHtmlTable(text);
+      } else if (lowerHead.contains('<workbook') || (lowerHead.contains('<worksheet') && lowerHead.contains('<row'))) {
+        rows = parseSpreadsheetXml(text);
+      } else {
+        final lines = const LineSplitter().convert(text).where((l) => l.trim().isNotEmpty).toList();
+        if (lines.isEmpty) {
+          throw const FormatException('الملف النصي فاضي.');
+        }
+        final sample = lines.first;
+        final delim = _countUnquoted(sample, '\t') > 0
+            ? '\t'
+            : (_countUnquoted(sample, ';') > _countUnquoted(sample, ',') ? ';' : ',');
+        for (final line in lines) {
+          final cells = _splitCsvLine(line, delim);
+          if (cells.any((c) => c.isNotEmpty)) rows.add(cells);
+        }
       }
     }
 
@@ -105,6 +386,20 @@ class ReportService {
     return ImportTable(rows: rows, fileName: fileName);
   }
 
+  static int _countUnquoted(String line, String delim) {
+    var inQuotes = false;
+    var count = 0;
+    for (var i = 0; i < line.length; i++) {
+      final ch = line[i];
+      if (ch == '"') {
+        inQuotes = !inQuotes;
+      } else if (ch == delim && !inQuotes) {
+        count++;
+      }
+    }
+    return count;
+  }
+
   static List<String> _splitCsvLine(String line, String delim) {
     final out = <String>[];
     final buf = StringBuffer();
@@ -112,19 +407,24 @@ class ReportService {
     for (var i = 0; i < line.length; i++) {
       final ch = line[i];
       if (ch == '"') {
-        inQuotes = !inQuotes;
+        if (inQuotes && i + 1 < line.length && line[i + 1] == '"') {
+          buf.write('"');
+          i++;
+        } else {
+          inQuotes = !inQuotes;
+        }
       } else if (ch == delim && !inQuotes) {
-        out.add(buf.toString().trim());
+        out.add(_cleanNumericString(buf.toString().trim()));
         buf.clear();
       } else {
         buf.write(ch);
       }
     }
-    out.add(buf.toString().trim());
+    out.add(_cleanNumericString(buf.toString().trim()));
     return out;
   }
 
-  /// Picks an `.xlsx` or `.csv` file reliably across ALL Android file managers (`FileType.any`).
+  /// Picks an `.xlsx`, `.xls` (HTML/XML exports supported!), or `.csv` file reliably across ALL Android file managers.
   static Future<ImportTable?> pickSpreadsheet() async {
     final result = await FilePicker.platform.pickFiles(
       type: FileType.any,

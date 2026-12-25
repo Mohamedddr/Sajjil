@@ -31,6 +31,7 @@ dependencies:
   # Share / PDF / Excel
   file_picker: ^8.1.2
   excel: ^4.0.6
+  archive: ^3.6.1
   pdf: ^3.11.1
   share_plus: ^10.0.2
   intl: any

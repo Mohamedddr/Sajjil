@@ -1427,63 +1427,114 @@ class _SubjectDetailPageState extends State<_SubjectDetailPage>
       return;
     }
     if (table == null || !mounted) return;
-    if (table.rows.isEmpty) {
+    final parsedTable = table;
+    if (parsedTable.rows.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(ar ? 'الملف فاضي — مفيش صفوف طلاب.' : 'File is empty.')),
       );
       return;
     }
-    final colCount = table.rows.map((r) => r.length).reduce((a, b) => a > b ? a : b);
+    final colCount = parsedTable.rows.map((r) => r.length).reduce((a, b) => a > b ? a : b);
     if (colCount == 0) return;
 
-    final detected = ReportService.detectStudentColumns(table.rows);
+    final detected = ReportService.detectStudentColumns(parsedTable.rows);
     int idCol = detected.idCol.clamp(0, colCount - 1);
     int nameCol = detected.nameCol.clamp(0, colCount - 1);
 
     String sampleOf(int c) {
-      for (final r in table!.rows.take(5)) {
+      final samples = <String>[];
+      for (final r in parsedTable.rows.take(8)) {
         if (c < r.length && r[c].trim().isNotEmpty) {
           final t = r[c].trim();
-          return t.length > 18 ? '${t.substring(0, 18)}…' : t;
+          samples.add(t.length > 16 ? '${t.substring(0, 16)}…' : t);
+          if (samples.length == 2) break;
         }
       }
-      return '—';
+      return samples.isEmpty ? '—' : samples.join(' | ');
+    }
+
+    int countValid(int idC, int nameC) {
+      final seen = <String>{};
+      for (final row in parsedTable.rows) {
+        if (row.length <= idC || row.length <= nameC) continue;
+        final cleanId = normalizeDigits(row[idC]).replaceAll(RegExp(r'\D'), '');
+        final name = row[nameC].trim();
+        if (cleanId.length >= 4 && cleanId.length <= 20 && name.isNotEmpty) {
+          seen.add(cleanId);
+        }
+      }
+      return seen.length;
     }
 
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setD) => AlertDialog(
-          title: Text(tr('map_columns')),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                ar ? 'تم قراءة ${table!.rows.length} صف من «${table.fileName}»' : 'Read ${table!.rows.length} rows from "${table.fileName}"',
-                style: TextStyle(fontSize: 12, color: Theme.of(ctx).colorScheme.onSurfaceVariant),
-              ),
-              const SizedBox(height: 12),
-              DropdownButtonFormField<int>(
-                initialValue: idCol,
-                decoration: InputDecoration(labelText: tr('col_id')),
-                items: List.generate(colCount, (c) => DropdownMenuItem(value: c, child: Text('${ar ? "عمود" : "Col"} ${c + 1}: ${sampleOf(c)}', overflow: TextOverflow.ellipsis))),
-                onChanged: (v) => setD(() => idCol = v ?? 0),
-              ),
-              const SizedBox(height: 10),
-              DropdownButtonFormField<int>(
-                initialValue: nameCol,
-                decoration: InputDecoration(labelText: tr('col_name')),
-                items: List.generate(colCount, (c) => DropdownMenuItem(value: c, child: Text('${ar ? "عمود" : "Col"} ${c + 1}: ${sampleOf(c)}', overflow: TextOverflow.ellipsis))),
-                onChanged: (v) => setD(() => nameCol = v ?? 0),
+        builder: (ctx, setD) {
+          final validCount = countValid(idCol, nameCol);
+          final skippedCount = parsedTable.rows.length - validCount;
+          return AlertDialog(
+            scrollable: true,
+            title: Text(tr('map_columns')),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  ar ? 'تم قراءة ${parsedTable.rows.length} صف من «${parsedTable.fileName}»' : 'Read ${parsedTable.rows.length} rows from "${parsedTable.fileName}"',
+                  style: TextStyle(fontSize: 12, color: Theme.of(ctx).colorScheme.onSurfaceVariant),
+                ),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<int>(
+                  initialValue: idCol,
+                  isExpanded: true,
+                  decoration: InputDecoration(labelText: tr('col_id')),
+                  items: List.generate(colCount, (c) => DropdownMenuItem(value: c, child: Text('${ar ? "عمود" : "Col"} ${c + 1}: ${sampleOf(c)}', overflow: TextOverflow.ellipsis))),
+                  onChanged: (v) => setD(() => idCol = v ?? 0),
+                ),
+                const SizedBox(height: 10),
+                DropdownButtonFormField<int>(
+                  initialValue: nameCol,
+                  isExpanded: true,
+                  decoration: InputDecoration(labelText: tr('col_name')),
+                  items: List.generate(colCount, (c) => DropdownMenuItem(value: c, child: Text('${ar ? "عمود" : "Col"} ${c + 1}: ${sampleOf(c)}', overflow: TextOverflow.ellipsis))),
+                  onChanged: (v) => setD(() => nameCol = v ?? 0),
+                ),
+                const SizedBox(height: 12),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: (validCount > 0 ? SajjilTheme.emerald : SajjilTheme.crimson).withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        ar ? 'طلاب صالحين للاستيراد: $validCount' : 'Valid students: $validCount',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 12.5,
+                          color: validCount > 0 ? SajjilTheme.emerald : SajjilTheme.crimson,
+                        ),
+                      ),
+                      Text(
+                        ar ? 'صفوف متجاهَلة (عناوين/فارغة/مكررة): $skippedCount' : 'Skipped rows: $skippedCount',
+                        style: TextStyle(fontSize: 11.5, color: Theme.of(ctx).colorScheme.onSurfaceVariant),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('cancel'))),
+              FilledButton(
+                onPressed: validCount == 0 ? null : () => Navigator.pop(ctx, true),
+                child: Text(tr('import_btn')),
               ),
             ],
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('cancel'))),
-            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(tr('import_btn'))),
-          ],
-        ),
+          );
+        },
       ),
     );
     if (confirmed != true) return;
@@ -1864,13 +1915,52 @@ class _SubjectDetailPageState extends State<_SubjectDetailPage>
               ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-                child: TextField(
-                  decoration: InputDecoration(
-                    prefixIcon: const Icon(Icons.search_rounded),
-                    hintText: appLang.value == 'ar' ? 'ابحث عن طالب بالاسم أو الرقم...' : 'Search students...',
-                    isDense: true,
-                  ),
-                  onChanged: (v) => setState(() => _stuQuery = v.trim().toLowerCase()),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        decoration: InputDecoration(
+                          prefixIcon: const Icon(Icons.search_rounded),
+                          hintText: appLang.value == 'ar' ? 'ابحث عن طالب بالاسم أو الرقم...' : 'Search students...',
+                          isDense: true,
+                        ),
+                        onChanged: (v) => setState(() => _stuQuery = v.trim().toLowerCase()),
+                      ),
+                    ),
+                    if (_students.isNotEmpty) ...[
+                      const SizedBox(width: 6),
+                      IconButton(
+                        tooltip: appLang.value == 'ar' ? 'مسح كل الطلاب' : 'Clear all students',
+                        icon: const Icon(Icons.delete_sweep_outlined, color: SajjilTheme.crimson),
+                        onPressed: () async {
+                          final ar = appLang.value == 'ar';
+                          final ok = await showDialog<bool>(
+                            context: context,
+                            builder: (dCtx) => AlertDialog(
+                              title: Text(ar ? 'مسح كل طلاب المادة؟' : 'Clear all students?'),
+                              content: Text(
+                                ar
+                                    ? 'سيتم مسح ${_students.length} طالب من القائمة المحلية للمادة «${widget.subject.name}».'
+                                    : 'This removes ${_students.length} students from the local list.',
+                              ),
+                              actions: [
+                                TextButton(onPressed: () => Navigator.pop(dCtx, false), child: Text(tr('cancel'))),
+                                FilledButton(
+                                  style: FilledButton.styleFrom(backgroundColor: SajjilTheme.crimson, foregroundColor: Colors.white),
+                                  onPressed: () => Navigator.pop(dCtx, true),
+                                  child: Text(ar ? 'مسح الكل' : 'Clear all'),
+                                ),
+                              ],
+                            ),
+                          );
+                          if (ok == true) {
+                            await LocalDb.deleteAllStudents(widget.subject.id);
+                            await _load();
+                          }
+                        },
+                      ),
+                    ],
+                  ],
                 ),
               ),
               Expanded(
