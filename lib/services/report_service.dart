@@ -360,10 +360,10 @@ class ReportService {
 
       final head = text.trimLeft();
       final lowerHead = head.length > 2000 ? head.substring(0, 2000).toLowerCase() : head.toLowerCase();
-      if (lowerHead.contains('<html') || lowerHead.contains('<table') || lowerHead.contains('<!doctype')) {
-        rows = parseHtmlTable(text);
-      } else if (lowerHead.contains('<workbook') || (lowerHead.contains('<worksheet') && lowerHead.contains('<row'))) {
+      if (lowerHead.contains('<workbook') || (lowerHead.contains('<worksheet') && lowerHead.contains('<row'))) {
         rows = parseSpreadsheetXml(text);
+      } else if (lowerHead.contains('<html') || lowerHead.contains('<!doctype') || RegExp(r'<table\b').hasMatch(lowerHead)) {
+        rows = parseHtmlTable(text);
       } else {
         final lines = const LineSplitter().convert(text).where((l) => l.trim().isNotEmpty).toList();
         if (lines.isEmpty) {
