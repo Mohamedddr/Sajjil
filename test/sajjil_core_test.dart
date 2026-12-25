@@ -134,6 +134,17 @@ void main() {
         throwsA(isA<FormatException>()),
       );
     });
+
+    test('auto-detects Arabic ID & Name columns inside 5-column sheet', () {
+      final rows = [
+        ['#', 'القسم', 'المستوى', 'الرقم الجامعي', 'اسم الطالب'],
+        ['1', 'CS', '3', '202610012', 'أحمد خالد السيد'],
+        ['2', 'CS', '3', '202610013', 'مريم عادل إبراهيم'],
+      ];
+      final det = ReportService.detectStudentColumns(rows);
+      expect(det.idCol, 3);
+      expect(det.nameCol, 4);
+    });
   });
 
   group('Helpers & Backup formatting', () {

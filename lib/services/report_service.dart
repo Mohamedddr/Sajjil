@@ -139,7 +139,7 @@ class ReportService {
     return parseSpreadsheetBytes(bytes, file.name);
   }
 
-  /// Auto-detects `(idCol, nameCol)` from the first 10 rows of a spreadsheet!
+  /// Auto-detects `(idCol, nameCol)` using BOTH header keywords (AR/EN) AND data-pattern scoring!
   static ({int idCol, int nameCol}) detectStudentColumns(List<List<String>> rows) {
     if (rows.isEmpty) return (idCol: 0, nameCol: 0);
     int maxCols = 0;
@@ -148,15 +148,24 @@ class ReportService {
     }
     if (maxCols <= 1) return (idCol: 0, nameCol: 0);
 
+    final idKeywords = ['الرقم الجامعي', 'رقم الطالب', 'رقم الجلوس', 'الرقم', 'كود الطالب', 'student id', 'student_id', 'uni id', 'id', 'code', 'كود'];
+    final nameKeywords = ['اسم الطالب', 'الاسم الكامل', 'الاسم', 'الطالب', 'student name', 'full name', 'name', 'اسم'];
+
     int bestIdCol = 0;
     int bestIdScore = -1;
     int bestNameCol = 1;
     int bestNameScore = -1;
-    final checkRows = rows.length > 12 ? rows.sublist(0, 12) : rows;
+    final header = rows.first;
+    final checkRows = rows.length > 15 ? rows.sublist(0, 15) : rows;
 
     for (var c = 0; c < maxCols; c++) {
       int idScore = 0;
       int nameScore = 0;
+      if (c < header.length) {
+        final h = header[c].trim().toLowerCase();
+        if (idKeywords.any((k) => h.contains(k))) idScore += 10;
+        if (nameKeywords.any((k) => h.contains(k))) nameScore += 10;
+      }
       for (final r in checkRows) {
         if (c >= r.length) continue;
         final v = normalizeDigits(r[c]).trim();

@@ -291,7 +291,23 @@ tbody tr:hover td{background:var(--surface2)}
       <!-- 2. USERS DIRECTORY + SLIDE-OVER DRAWER -->
       <section id="v_users" hidden>
         <div class="page-head">
-          <div><h1>المستخدمين والدكاترة <span class="chip c-sky" id="userCountChip">0</span></h1><p>اضغط على «إدارة» بجانب أي مستخدم لتعديل الدور، الخطة، القفل، الاستثناءات، أو الملاحظات الداخلية.</p></div>
+          <div><h1>المستخدمين والدكاترة <span class="chip c-sky" id="userCountChip">0</span></h1><p>اضغط على «إدارة» لتعديل الخطة/القفل/الباسورد المؤقت، أو أنشئ حساب دكتور/معيد فورًا زي أنظمة الجامعات.</p></div>
+          <button class="btn btn-pri" onclick="openCreateUserModal()">+ إنشاء حساب جديد</button>
+        </div>
+        <div id="createUserCard" class="card" hidden style="margin-bottom:14px;border:1px solid var(--brand)">
+          <div class="sec-h"><h2>إنشاء حساب دكتور / معيد مباشر (بدون إيميل تأكيد)</h2><button class="btn btn-ghost" onclick="$('createUserCard').hidden=true">إغلاق</button></div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px">
+            <div class="field" style="margin:0"><label>الاسم الكامل</label><input id="cu_name" class="inp" placeholder="د. أحمد محمد"></div>
+            <div class="field" style="margin:0"><label>البريد الإلكتروني *</label><input id="cu_email" class="inp" dir="ltr" placeholder="doc@univ.edu.eg"></div>
+            <div class="field" style="margin:0"><label>كلمة سر مؤقتة *</label><input id="cu_pass" class="inp" dir="ltr" placeholder="6 أحرف فأكثر"></div>
+            <div class="field" style="margin:0"><label>الدور</label><select id="cu_role" class="inp"><option value="doctor">doctor</option><option value="assistant">assistant</option><option value="student">student</option></select></div>
+            <div class="field" style="margin:0"><label>الخطة</label><select id="cu_plan" class="inp"><option value="free">free</option><option value="pro">pro</option><option value="ai_pro">ai_pro</option><option value="institution">institution</option></select></div>
+            <div class="field" style="margin:0"><label>انتهاء المجاني/الاشتراك</label><input id="cu_until" type="date" class="inp"></div>
+          </div>
+          <div style="margin-top:10px;display:flex;gap:8px;align-items:center">
+            <button class="btn btn-pri" onclick="createAdminAccount()">إنشاء الحساب وتفعيله فورًا ✓</button>
+            <small style="color:var(--muted)">الباسورد بيتشفّر فورًا جوه Supabase Auth — سلّمه للدكتور ويقدر يغيّره بعدين.</small>
+          </div>
         </div>
         <div class="filter-bar" id="userFilters">
           <button class="fchip on" data-f="all" onclick="setUserFilter('all')">الكل</button>
@@ -779,6 +795,10 @@ function openDrawer(id){
     <div class="field"><label>رسالة القفل</label><input id="dr_note" class="inp" value="${esc(d.lock_note||'')}"></div>
     <div class="field"><label>ملاحظة إدارية داخلية (لا تظهر للمستخدم)</label><textarea id="dr_adm" rows="3" class="inp" placeholder="تفاصيل التعاقد أو سبب الاستثناء...">${esc(d.admin_note||'')}</textarea></div>
     <button class="btn btn-pri" style="padding:12px" onclick="saveDrawer('${d.id}')">حفظ التغييرات ✓</button>
+    <div style="border-top:1px solid var(--border);padding-top:12px">
+      <div class="field" style="margin-bottom:8px"><label>🔑 تعيين كلمة سر مؤقتة جديدة (المشفّرة لا تُعرض أبدًا)</label><input id="dr_newpw" class="inp" dir="ltr" placeholder="كلمة سر جديدة 6 أحرف فأكثر"></div>
+      <button class="btn btn-ghost" style="width:100%" onclick="resetUserPassword('${d.id}','${esc(d.email||'')}')">تحديث كلمة السر الآن</button>
+    </div>
     <div style="border-top:1px solid var(--border);padding-top:12px;display:flex;flex-direction:column;gap:8px">
       <button class="btn btn-pri" style="width:100%" onclick="exportDoctorExcel('${d.id}','${esc((d.email||'doctor').replace(/[^a-zA-Z0-9._-]/g,'_'))}')">📊 تنزيل تقرير Excel شامل (يفتح في Excel علطول)</button>
       <button class="btn btn-ghost" style="width:100%" onclick="exportDoctorArchive('${d.id}','${esc((d.email||'doctor').replace(/[^a-zA-Z0-9._-]/g,'_'))}')">⬇ نسخة استعادة تقنية (.json للـ Drive أو التطبيق)</button>
@@ -849,6 +869,34 @@ ${makeSheetXml('الأعذار',['المادة','الرقم الجامعي','ا�
     setTimeout(()=>URL.revokeObjectURL(a.href),1500);
     toast('تم تنزيل تقرير Excel الكامل ✓ (يفتح في Excel مباشرة!)');
   }catch(e){toast('خطأ في تجهيز Excel: '+e.message,true)}
+}
+function openCreateUserModal(){
+  $('createUserCard').hidden=false;
+  $('cu_email').focus();
+}
+async function createAdminAccount(){
+  const email=$('cu_email').value.trim(),password=$('cu_pass').value,full_name=$('cu_name').value.trim();
+  const role=$('cu_role').value,plan=$('cu_plan').value,free_until=$('cu_until').value||null;
+  if(!email.includes('@')||password.length<6){toast('اكتب إيميل صحيح وباسورد 6 أحرف فأكثر',true);return}
+  try{
+    const {data,error}=await sb.functions.invoke('admin-accounts',{body:{action:'create',email,password,full_name,role,plan,free_until}});
+    if(error||!data?.ok)throw new Error(data?.message||error?.message||'فشل إنشاء الحساب');
+    toast('تم إنشاء الحساب وتفعيله فورًا ✓');
+    $('createUserCard').hidden=true;
+    ['cu_name','cu_email','cu_pass','cu_until'].forEach(i=>$(i).value='');
+    loadAll();
+  }catch(e){toast('خطأ: '+e.message,true)}
+}
+async function resetUserPassword(id,email){
+  const password=$('dr_newpw').value;
+  if(password.length<6){toast('كلمة السر الجديدة 6 أحرف على الأقل',true);return}
+  if(!confirm(`تأكيد تغيير كلمة سر الحساب ${email}؟`))return;
+  try{
+    const {data,error}=await sb.functions.invoke('admin-accounts',{body:{action:'reset_password',user_id:id,password}});
+    if(error||!data?.ok)throw new Error(data?.message||error?.message||'فشل تغيير كلمة السر');
+    $('dr_newpw').value='';
+    toast('تم تعيين كلمة السر الجديدة بنجاح ✓ — سلّمها للدكتور');
+  }catch(e){toast('خطأ: '+e.message,true)}
 }
 async function exportDoctorArchive(id,safeMail){
   try{

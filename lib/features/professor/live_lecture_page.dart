@@ -1237,6 +1237,27 @@ class _LiveLecturePageState extends State<LiveLecturePage>
                     ),
                   ),
                 ),
+                const SizedBox(height: 10),
+                // Prominent Confirmation Rounds Anti-Cheat Trigger!
+                SizedBox(
+                  height: 44,
+                  child: OutlinedButton.icon(
+                    onPressed: _openRoundsSheet,
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: SajjilTheme.cobaltSky,
+                      side: BorderSide(color: SajjilTheme.cobaltSky.withValues(alpha: 0.55)),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                    icon: const Icon(Icons.verified_user_outlined, size: 18),
+                    label: Text(
+                      ar
+                          ? 'جولة تأكيدية ثانية لمنع الغش (الحالي: جولة ${_rounds.length + 1})'
+                          : 'Confirmation Round (${_rounds.length + 1})',
+                      style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ),
               ],
             ),
           ),
