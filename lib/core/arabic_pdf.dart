@@ -17,7 +17,7 @@ class ArabicPdfHelper {
 
     void flush() {
       if (buf.isEmpty || curLtr == null) return;
-      tokens.add((isLtr: curLtr!, text: buf.toString()));
+      tokens.add((isLtr: curLtr, text: buf.toString()));
       buf.clear();
     }
 
