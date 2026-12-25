@@ -42,3 +42,12 @@ subprojects {
         afterEvaluate { applyFix(this) }
     }
 }
+
+// Disable Android Lint vital tasks (avoids Java 17 List.removeLast() crash inside AGP CommentDetector on plugins)
+allprojects {
+    tasks.configureEach {
+        if (name.startsWith("lintVital")) {
+            enabled = false
+        }
+    }
+}
