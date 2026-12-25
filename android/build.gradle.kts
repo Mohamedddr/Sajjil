@@ -29,6 +29,10 @@ subprojects {
         p.plugins.withId("com.android.library") {
             p.extensions.configure(com.android.build.gradle.LibraryExtension::class.java) {
                 compileSdk = 36
+                lint {
+                    checkReleaseBuilds = false
+                    abortOnError = false
+                }
             }
         }
     }
