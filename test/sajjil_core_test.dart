@@ -210,6 +210,91 @@ void main() {
       expect(parsed.rows[2][1], 'مريم عادل');
     });
 
+    test('recovers .xlsx when Central Directory triggers Invalid Zip Signature or missing EOCD', () {
+      final xl = Excel.createExcel();
+      final sh = xl[xl.getDefaultSheet()!];
+      sh.appendRow([TextCellValue('الاسم'), TextCellValue('الرقم الجامعي')]);
+      sh.appendRow([TextCellValue('يوسف طارق'), IntCellValue(202610044)]);
+      final validBytes = Uint8List.fromList(xl.encode()!);
+
+      // Case A: Exact trigger for ArchiveException('Invalid Zip Signature') — valid EOCD + shifted localHeaderOffset in Central Directory!
+      final badLocalOffset = Uint8List.fromList(validBytes);
+      for (var i = 0; i <= badLocalOffset.length - 46; i++) {
+        if (badLocalOffset[i] == 0x50 &&
+            badLocalOffset[i + 1] == 0x4B &&
+            badLocalOffset[i + 2] == 0x01 &&
+            badLocalOffset[i + 3] == 0x02) {
+          badLocalOffset[i + 42] = 0x07; // corrupt low byte of localHeaderOffset
+        }
+      }
+      expect(
+        () => ar.ZipDecoder().decodeBytes(badLocalOffset),
+        throwsA(predicate((e) => '$e'.contains('Invalid Zip Signature'))),
+      );
+      final recA = ReportService.parseSpreadsheetBytes(badLocalOffset, 'bad_offset.xlsx');
+      expect(recA.rows.length, 2);
+      expect(recA.rows[1][0], 'يوسف طارق');
+      expect(recA.rows[1][1], '202610044');
+
+      // Case B: Missing EOCD altogether
+      final noEocd = Uint8List.fromList(validBytes);
+      for (var i = 0; i <= noEocd.length - 4; i++) {
+        if (noEocd[i] == 0x50 && noEocd[i + 1] == 0x4B && noEocd[i + 2] == 0x05 && noEocd[i + 3] == 0x06) {
+          noEocd[i + 2] = 0xFF;
+        }
+      }
+      expect(() => ar.ZipDecoder().decodeBytes(noEocd), throwsA(isA<FormatException>()));
+      final recB = ReportService.parseSpreadsheetBytes(noEocd, 'corrupt_eocd.xlsx');
+      expect(recB.rows.length, 2);
+      expect(recB.rows[1][1], '202610044');
+    });
+
+    test('recovers streaming .xlsx using Data Descriptor (flags=0x08, compSize=0) & prepended prefix bytes', () {
+      final xml = '''<worksheet><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>202610091</t></is></c><c r="B1" t="inlineStr"><is><t>منى سامي</t></is></c></row></sheetData></worksheet>''';
+      final rawXml = utf8.encode(xml);
+      final deflated = ar.Deflate(rawXml).getBytes();
+      const name = 'xl/worksheets/sheet1.xml';
+      final nameBytes = utf8.encode(name);
+
+      final out = BytesBuilder();
+      out.add([0xEF, 0xBB, 0xBF, 0x00, 0x00]); // prepended wrapper garbage
+      // Local file header with bit 3 Data Descriptor flag (0x08) and compSize=0, method=8
+      out.add([0x50, 0x4B, 0x03, 0x04]); // PK\x03\x04
+      out.add([0x14, 0x00]); // version 20
+      out.add([0x08, 0x00]); // flags = 0x08 (Data Descriptor!)
+      out.add([0x08, 0x00]); // method = 8 (DEFLATE)
+      out.add([0, 0, 0, 0]); // time/date
+      out.add([0, 0, 0, 0]); // crc32=0
+      out.add([0, 0, 0, 0]); // compSize=0
+      out.add([0, 0, 0, 0]); // uncompSize=0
+      out.add([nameBytes.length & 0xFF, (nameBytes.length >> 8) & 0xFF]);
+      out.add([0, 0]); // extraLen=0
+      out.add(nameBytes);
+      out.add(deflated);
+      out.add([0x50, 0x4B, 0x07, 0x08, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]); // Data Descriptor without Central Directory!
+
+      final parsed = ReportService.parseSpreadsheetBytes(out.toBytes(), 'streamed.xlsx');
+      expect(parsed.rows.length, 1);
+      expect(parsed.rows[0], ['202610091', 'منى سامي']);
+    });
+
+    test('parses OpenDocument .ods spreadsheet (Google Sheets / LibreOffice export)', () {
+      final archive = ar.Archive();
+      final mime = utf8.encode('application/vnd.oasis.opendocument.spreadsheet');
+      archive.addFile(ar.ArchiveFile('mimetype', mime.length, mime));
+      final xml = utf8.encode('''<?xml version="1.0" encoding="UTF-8"?>
+<office:document-content><office:body><office:spreadsheet><table:table>
+  <table:table-row><table:table-cell><text:p>الرقم الجامعي</text:p></table:table-cell><table:table-cell><text:p>الاسم</text:p></table:table-cell></table:table-row>
+  <table:table-row><table:table-cell><text:p>202610066</text:p></table:table-cell><table:table-cell><text:p>هبة صلاح</text:p></table:table-cell></table:table-row>
+</table:table></office:spreadsheet></office:body></office:document-content>''');
+      archive.addFile(ar.ArchiveFile('content.xml', xml.length, xml));
+      final odsBytes = ar.ZipEncoder().encode(archive)!;
+
+      final parsed = ReportService.parseSpreadsheetBytes(odsBytes, 'sheet.ods');
+      expect(parsed.rows.length, 2);
+      expect(parsed.rows[1], ['202610066', 'هبة صلاح']);
+    });
+
     test('rejects ZIP archives that are not Excel spreadsheets', () {
       final archive = ar.Archive();
       final data = utf8.encode('<w:document/>');

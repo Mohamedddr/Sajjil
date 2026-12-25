@@ -16,6 +16,11 @@ import '../core/i18n.dart';
 import '../data/local_db.dart';
 import '../data/models.dart';
 
+class _NonSpreadsheetArchiveException implements Exception {
+  final String message;
+  const _NonSpreadsheetArchiveException(this.message);
+}
+
 class ImportTable {
   final List<List<String>> rows;
   final String fileName;
@@ -111,28 +116,188 @@ class ReportService {
     return n > 0 ? n - 1 : 0;
   }
 
-  /// Battle-tested manual `.xlsx` reader (inspired by Mawgood, hardened further):
-  ///   - Decodes the ZIP directly with `package:archive`, bypassing `excel: ^4`'s brittle decoder!
-  ///   - Supports `sharedStrings.xml`, rich text runs, `inlineStr`, formula `str`, booleans, numeric IDs.
-  ///   - Handles case/backslash-normalized paths & optional XML namespace prefixes (`<x:row>`, `<x:c>`).
-  ///   - Picks the worksheet with the MOST non-empty rows automatically.
-  static List<List<String>> parseXlsxManual(List<int> bytes) {
-    final zip = ar.ZipDecoder().decodeBytes(bytes);
+  static int _u16le(List<int> b, int o) => (b[o] & 0xFF) | ((b[o + 1] & 0xFF) << 8);
 
-    String normZipPath(String name) => name.replaceAll('\\', '/').toLowerCase();
+  static int _u32le(List<int> b, int o) =>
+      (b[o] & 0xFF) | ((b[o + 1] & 0xFF) << 8) | ((b[o + 2] & 0xFF) << 16) | ((b[o + 3] & 0xFF) << 24);
 
-    String? readEntry(String lowerPath) {
-      for (final f in zip.files) {
-        if (normZipPath(f.name) == lowerPath) {
-          return utf8.decode(f.content as List<int>, allowMalformed: true);
-        }
+  static int _findNextLocalZipHeader(List<int> b, int from, {int? limit}) {
+    final end = (limit != null && limit < b.length) ? limit : b.length;
+    for (var i = from < 0 ? 0 : from; i + 30 <= end; i++) {
+      if (b[i] == 0x50 && b[i + 1] == 0x4B && b[i + 2] == 0x03 && b[i + 3] == 0x04) {
+        return i;
       }
-      return null;
+    }
+    return -1;
+  }
+
+  static String _normZipPath(String name) => name.replaceAll('\\', '/').replaceFirst(RegExp(r'^/+'), '').toLowerCase();
+
+  /// Fallback sequential Local File Header ZIP extractor:
+  /// Recovers valid `.xlsx` / `.ods` XML entries even when `archive`'s `ZipDecoder` throws
+  /// `ArchiveException: Invalid Zip Signature` (false EOCD, shifted offsets, streaming flags, corrupt tail).
+  static Map<String, List<int>> scanLocalZipEntries(List<int> bytes) {
+    final out = <String, List<int>>{};
+    var pos = _findNextLocalZipHeader(bytes, 0);
+    while (pos != -1 && pos + 30 <= bytes.length) {
+      final flags = _u16le(bytes, pos + 6);
+      final method = _u16le(bytes, pos + 8);
+      final compSize = _u32le(bytes, pos + 18);
+      final uncompSize = _u32le(bytes, pos + 22);
+      final nameLen = _u16le(bytes, pos + 26);
+      final extraLen = _u16le(bytes, pos + 28);
+      final dataStart = pos + 30 + nameLen + extraLen;
+
+      if (nameLen <= 0 || nameLen > 512 || dataStart > bytes.length || (flags & 0x01) != 0) {
+        pos = _findNextLocalZipHeader(bytes, pos + 4);
+        continue;
+      }
+
+      final name = _normZipPath(utf8.decode(bytes.sublist(pos + 30, pos + 30 + nameLen), allowMalformed: true));
+      final hasDataDescriptor = (flags & 0x08) != 0;
+      var nextSearchFrom = dataStart;
+
+      try {
+        if (!name.endsWith('/')) {
+          if (method == 0) {
+            if (compSize > 0 && dataStart + compSize <= bytes.length) {
+              out[name] = bytes.sublist(dataStart, dataStart + compSize);
+              nextSearchFrom = dataStart + compSize;
+            }
+          } else if (method == 8) {
+            if (compSize > 0 && !hasDataDescriptor && dataStart + compSize <= bytes.length) {
+              final stream = ar.InputStream(bytes, start: dataStart, length: compSize);
+              out[name] = ar.Inflate.buffer(stream, uncompSize > 0 ? uncompSize : null).getBytes();
+              nextSearchFrom = dataStart + compSize;
+            } else {
+              final stream = ar.InputStream(bytes, start: dataStart);
+              final inflated = ar.Inflate.buffer(stream, uncompSize > 0 ? uncompSize : null).getBytes();
+              out[name] = inflated;
+              nextSearchFrom = dataStart + (stream.position > 0 ? stream.position : 1);
+            }
+          }
+        }
+      } catch (_) {
+        nextSearchFrom = pos + 4;
+      }
+
+      pos = _findNextLocalZipHeader(bytes, nextSearchFrom);
+    }
+    return out;
+  }
+
+  static Map<String, List<int>> _extractZipEntriesRobust(List<int> bytes) {
+    final entries = <String, List<int>>{};
+
+    void collectArchive(ar.Archive zip) {
+      for (final f in zip.files) {
+        if (!f.isFile) continue;
+        try {
+          entries[_normZipPath(f.name)] = f.content as List<int>;
+        } catch (_) {}
+      }
     }
 
-    final hasWorksheet = zip.files.any((f) => RegExp(r'^xl/worksheets/[^/]+\.xml$').hasMatch(normZipPath(f.name)));
-    if (!hasWorksheet) {
-      throw const FormatException('الملف المضغوط ده مش جدول Excel (.xlsx) — ممكن يكون ملف Word أو أرشيف عادي.');
+    try {
+      collectArchive(ar.ZipDecoder().decodeBytes(bytes));
+      if (entries.isNotEmpty) return entries;
+    } catch (_) {}
+
+    final firstSig = _findNextLocalZipHeader(bytes, 0, limit: 4096);
+    if (firstSig > 0) {
+      try {
+        collectArchive(ar.ZipDecoder().decodeBytes(bytes.sublist(firstSig)));
+        if (entries.isNotEmpty) return entries;
+      } catch (_) {}
+    }
+
+    final scanned = scanLocalZipEntries(bytes);
+    if (scanned.isNotEmpty) return scanned;
+
+    throw const FormatException('ZIP_UNREADABLE');
+  }
+
+  /// Parses OpenDocument Spreadsheet (`.ods`) `content.xml`.
+  static List<List<String>> parseOdsXml(String xml) {
+    final rows = <List<String>>[];
+    for (final rm in RegExp(r'<table:table-row\b[^>]*>(.*?)</table:table-row>', dotAll: true).allMatches(xml)) {
+      final row = <String>[];
+      for (final cm in RegExp(r'<table:table-cell\b([^>]*?)(?:/>|>(.*?)</table:table-cell>)', dotAll: true).allMatches(rm[1] ?? '')) {
+        final attrs = cm[1] ?? '';
+        final body = cm[2] ?? '';
+        final repStr = RegExp(r'table:number-columns-repeated="(\d+)"').firstMatch(attrs)?[1];
+        final repeat = (int.tryParse(repStr ?? '1') ?? 1).clamp(1, 50);
+        final parts = <String>[];
+        for (final pm in RegExp(r'<text:p\b[^>]*>(.*?)</text:p>', dotAll: true).allMatches(body)) {
+          parts.add(_xmlUnescape((pm[1] ?? '').replaceAll(RegExp(r'<[^>]*>'), '')).trim());
+        }
+        final val = _cleanNumericString(parts.where((s) => s.isNotEmpty).join(' ').trim());
+        if (repeat > 10 && val.isEmpty) continue;
+        for (var k = 0; k < repeat && row.length < 200; k++) {
+          row.add(val);
+        }
+      }
+      while (row.isNotEmpty && row.last.isEmpty) {
+        row.removeLast();
+      }
+      if (row.any((c) => c.isNotEmpty)) rows.add(row);
+    }
+    return rows;
+  }
+
+  /// Parses Word `.docx` `<w:tbl>` tables when professors export a roster from Word.
+  static List<List<String>> parseDocxXml(String xml) {
+    final rows = <List<String>>[];
+    for (final rm in RegExp(r'<w:tr\b[^>]*>(.*?)</w:tr>', dotAll: true).allMatches(xml)) {
+      final row = <String>[];
+      for (final cm in RegExp(r'<w:tc\b[^>]*>(.*?)</w:tc>', dotAll: true).allMatches(rm[1] ?? '')) {
+        final parts = <String>[];
+        for (final tm in RegExp(r'<w:t\b[^>]*>(.*?)</w:t>', dotAll: true).allMatches(cm[1] ?? '')) {
+          parts.add(_xmlUnescape(tm[1] ?? ''));
+        }
+        row.add(_cleanNumericString(parts.join('').replaceAll(RegExp(r'\s+'), ' ').trim()));
+      }
+      if (row.any((c) => c.isNotEmpty)) rows.add(row);
+    }
+    return rows;
+  }
+
+  /// Battle-tested manual `.xlsx` / `.ods` / `.docx` ZIP reader:
+  ///   - Tries `archive` ZipDecoder, offset-trimmed ZipDecoder, AND sequential Local File Header scanner.
+  ///   - Supports `sharedStrings.xml`, rich text runs, `inlineStr`, formula `str`, booleans, numeric IDs, `.ods`, and `.docx` tables.
+  ///   - Picks the worksheet with the MOST non-empty rows automatically.
+  static List<List<String>> parseXlsxManual(List<int> bytes) {
+    final entries = _extractZipEntriesRobust(bytes);
+
+    String? readEntry(String lowerPath) {
+      final raw = entries[lowerPath];
+      return raw == null ? null : utf8.decode(raw, allowMalformed: true);
+    }
+
+    final worksheetKeys = entries.keys
+        .where((p) => RegExp(r'^xl/worksheets/[^/]+\.xml$').hasMatch(p))
+        .toList();
+
+    if (worksheetKeys.isEmpty) {
+      final odsContent = readEntry('content.xml');
+      if (odsContent != null && entries['mimetype'] != null) {
+        final mime = utf8.decode(entries['mimetype']!, allowMalformed: true).toLowerCase();
+        if (mime.contains('spreadsheet') || odsContent.contains('<table:table')) {
+          final odsRows = parseOdsXml(odsContent);
+          if (odsRows.isNotEmpty) return odsRows;
+        }
+      }
+      final docXml = readEntry('word/document.xml');
+      if (docXml != null) {
+        final docRows = parseDocxXml(docXml);
+        if (docRows.length >= 2) return docRows;
+        throw const _NonSpreadsheetArchiveException(
+          'ده ملف Word (.docx) مفهوش جدول طلاب — انسخ الجدول في Excel واحفظه كـ (.xlsx) أو (.csv).',
+        );
+      }
+      throw const _NonSpreadsheetArchiveException(
+        'الملف المضغوط ده مش جدول Excel (.xlsx) — ممكن يكون ملف مضغوط عادي أو تالف.',
+      );
     }
 
     final shared = <String>[];
@@ -144,10 +309,10 @@ class ReportService {
     }
 
     List<List<String>> best = [];
-    for (final f in zip.files) {
-      final path = normZipPath(f.name);
-      if (!RegExp(r'^xl/worksheets/[^/]+\.xml$').hasMatch(path)) continue;
-      final xml = utf8.decode(f.content as List<int>, allowMalformed: true);
+    for (final path in worksheetKeys) {
+      final rawXml = entries[path];
+      if (rawXml == null) continue;
+      final xml = utf8.decode(rawXml, allowMalformed: true);
       final rows = <List<String>>[];
 
       for (final rm in RegExp(r'<(?:[A-Za-z0-9_]+:)?row\b[^>]*(?<!/)>(.*?)</(?:[A-Za-z0-9_]+:)?row>', dotAll: true).allMatches(xml)) {
@@ -164,7 +329,7 @@ class ReportService {
 
           final type = RegExp(r'\bt="([^"]*)"').firstMatch(attrs)?[1] ?? 'n';
           String val = '';
-          if (type == 'inlineStr') {
+          if (type == 'inlineStr' || body.contains('<is>') || body.contains(':is>')) {
             val = _xmlTexts(body);
           } else {
             final v = RegExp(r'<(?:[A-Za-z0-9_]+:)?v(?:\s[^>]*)?>(.*?)</(?:[A-Za-z0-9_]+:)?v>', dotAll: true).firstMatch(body)?[1];
@@ -301,7 +466,7 @@ class ReportService {
     }
 
     final ext = p.extension(fileName).toLowerCase();
-    final isZip = _startsWithBytes(bytes, const [0x50, 0x4B, 0x03, 0x04]) ||
+    final isZipAtStart = _startsWithBytes(bytes, const [0x50, 0x4B, 0x03, 0x04]) ||
         _startsWithBytes(bytes, const [0x50, 0x4B, 0x05, 0x06]) ||
         _startsWithBytes(bytes, const [0x50, 0x4B, 0x07, 0x08]);
     final isOle2 = _startsWithBytes(bytes, const [0xD0, 0xCF, 0x11, 0xE0]);
@@ -323,23 +488,27 @@ class ReportService {
       throw const FormatException('نوع الملف مش مدعوم — اختار ملف Excel (.xlsx) أو (.csv).');
     }
 
+    final embeddedZipOffset = isZipAtStart ? 0 : _findNextLocalZipHeader(bytes, 0, limit: 512);
+    final isZip = isZipAtStart || embeddedZipOffset >= 0;
+
     List<List<String>> rows = [];
 
     if (isZip) {
-      FormatException? nonExcelZip;
+      final zipBytes = embeddedZipOffset > 0 ? bytes.sublist(embeddedZipOffset) : bytes;
+      String? nonExcelMsg;
       try {
-        rows = parseXlsxManual(bytes);
-      } on FormatException catch (fe) {
-        nonExcelZip = fe;
+        rows = parseXlsxManual(zipBytes);
+      } on _NonSpreadsheetArchiveException catch (ne) {
+        nonExcelMsg = ne.message;
       } catch (_) {}
 
-      if (rows.isEmpty && nonExcelZip != null) {
-        throw nonExcelZip;
+      if (rows.isEmpty && nonExcelMsg != null) {
+        throw FormatException(nonExcelMsg);
       }
 
       if (rows.isEmpty) {
         try {
-          final book = Excel.decodeBytes(bytes);
+          final book = Excel.decodeBytes(zipBytes);
           for (final sheet in book.tables.values) {
             final candidate = <List<String>>[];
             for (final row in sheet.rows) {
@@ -349,8 +518,9 @@ class ReportService {
             if (candidate.length > rows.length) rows = candidate;
           }
         } catch (_) {
-          throw const FormatException(
-            'ملف الـ Excel (.xlsx) فيه تنسيق غير قياسي — افتحه في Google Sheets أو Excel واعمل Save As بصيغة .xlsx أو .csv وجرّب تاني.',
+          final sig = bytes.take(4).map((b) => b.toRadixString(16).padLeft(2, '0').toUpperCase()).join(' ');
+          throw FormatException(
+            'ملف الـ Excel ($fileName، ${bytes.length} بايت، التوقيع: $sig) فيه ضغط أو هيكل تالف/محمي — افتحه في Google Sheets أو Excel واعمل Save As بصيغة .xlsx أو .csv وجرّب تاني.',
           );
         }
       }
@@ -430,7 +600,7 @@ class ReportService {
     return out;
   }
 
-  /// Picks an `.xlsx`, `.xls` (HTML/XML exports supported!), or `.csv` file reliably across ALL Android file managers.
+  /// Picks an `.xlsx`, `.ods`, `.xls` (HTML/XML exports supported!), `.docx` table, or `.csv` reliably across ALL Android file managers.
   static Future<ImportTable?> pickSpreadsheet() async {
     final result = await FilePicker.platform.pickFiles(
       type: FileType.any,
@@ -438,7 +608,22 @@ class ReportService {
     );
     if (result == null || result.files.isEmpty) return null;
     final file = result.files.first;
-    final bytes = file.bytes ?? (file.path != null ? await File(file.path!).readAsBytes() : null);
+
+    List<int>? pathBytes;
+    if (file.path != null && file.path!.isNotEmpty) {
+      try {
+        final f = File(file.path!);
+        if (await f.exists()) {
+          pathBytes = await f.readAsBytes();
+        }
+      } catch (_) {}
+    }
+
+    final memBytes = file.bytes;
+    final bytes = (pathBytes != null && pathBytes.length >= (memBytes?.length ?? 0))
+        ? pathBytes
+        : (memBytes ?? pathBytes);
+
     if (bytes == null || bytes.isEmpty) {
       throw const FormatException('تعذّر قراءة محتوى الملف — جرّب تنزيله على الجهاز الأول.');
     }
