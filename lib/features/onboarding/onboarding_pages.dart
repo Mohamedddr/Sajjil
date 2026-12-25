@@ -516,6 +516,43 @@ class _RolePickPageState extends State<RolePickPage> {
                                       style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
                                     ),
                             ),
+                            const SizedBox(height: 10),
+                            OutlinedButton.icon(
+                              onPressed: _busy
+                                  ? null
+                                  : () async {
+                                      setState(() {
+                                        _busy = true;
+                                        _error = null;
+                                        _success = null;
+                                      });
+                                      try {
+                                        final res = await SupabaseService.signInWithGoogle();
+                                        if (res != null && mounted) {
+                                          final gName = '${res.user?.userMetadata?['full_name'] ?? ''}'.trim();
+                                          if (gName.isNotEmpty) {
+                                            await LocalDb.setKv(_role == 'student' ? 'stu_name' : 'prof_name', gName);
+                                          }
+                                          await _enterLocally(_role);
+                                        }
+                                      } catch (e) {
+                                        if (mounted) {
+                                          setState(() => _error = SupabaseService.friendlyAuthError(e, ar: ar));
+                                        }
+                                      } finally {
+                                        if (mounted) setState(() => _busy = false);
+                                      }
+                                    },
+                              style: OutlinedButton.styleFrom(
+                                padding: const EdgeInsets.symmetric(vertical: 12),
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                              ),
+                              icon: const Icon(Icons.g_mobiledata_rounded, size: 26),
+                              label: Text(
+                                ar ? 'المتابعة بحساب Google' : 'Continue with Google',
+                                style: const TextStyle(fontWeight: FontWeight.w700),
+                              ),
+                            ),
                           ],
                         ),
                       ),

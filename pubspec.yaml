@@ -41,6 +41,7 @@ dependencies:
   connectivity_plus: ^6.1.0
   # Live Supabase Backend (dedicated Sajjil project)
   supabase_flutter: ^2.8.0
+  google_sign_in: ^6.2.2
   # Background sync + Local reminders (works even when app is closed!)
   flutter_local_notifications: ^17.2.4
   timezone: ^0.9.4

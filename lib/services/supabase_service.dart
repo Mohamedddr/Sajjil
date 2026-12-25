@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../core/supabase_config.dart';
@@ -172,7 +173,33 @@ class SupabaseService {
     return ar ? 'حصل خطأ غير متوقع، حاول تاني بعد شوية.' : e.toString();
   }
 
+  /// Native Google Sign-In via Supabase `signInWithIdToken` (no browser redirect loops!).
+  /// Returns `null` if the user cancelled the Google account picker.
+  static Future<AuthResponse?> signInWithGoogle() async {
+    final c = client;
+    if (c == null) throw StateError('لا يوجد اتصال بالسيرفر حاليًا');
+    final googleSignIn = GoogleSignIn(
+      serverClientId: SajjilSupabaseConfig.googleWebClientId,
+    );
+    final googleUser = await googleSignIn.signIn();
+    if (googleUser == null) return null; // User cancelled picker
+    final googleAuth = await googleUser.authentication;
+    final idToken = googleAuth.idToken;
+    final accessToken = googleAuth.accessToken;
+    if (idToken == null || idToken.isEmpty) {
+      throw StateError('تعذّر استلام رمز التحقق من Google.');
+    }
+    return c.auth.signInWithIdToken(
+      provider: OAuthProvider.google,
+      idToken: idToken,
+      accessToken: accessToken,
+    );
+  }
+
   static Future<void> signOut() async {
+    try {
+      await GoogleSignIn().signOut();
+    } catch (_) {}
     await client?.auth.signOut();
   }
 

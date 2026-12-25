@@ -357,6 +357,41 @@ class _AccountPageState extends State<AccountPage> {
                           ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
                           : Text(_isSignUp ? (ar ? 'إنشاء الحساب' : 'Create Account') : (ar ? 'دخول' : 'Sign In')),
                     ),
+                    const SizedBox(height: 10),
+                    OutlinedButton.icon(
+                      onPressed: _busy
+                          ? null
+                          : () async {
+                              setState(() {
+                                _busy = true;
+                                _msg = null;
+                                _isError = false;
+                              });
+                              try {
+                                final res = await SupabaseService.signInWithGoogle();
+                                if (res != null && mounted) {
+                                  setState(() {
+                                    _isError = false;
+                                    _msg = ar ? 'تم تسجيل الدخول بحساب Google بنجاح ✓' : 'Signed in with Google ✓';
+                                  });
+                                }
+                              } catch (e) {
+                                if (mounted) {
+                                  setState(() {
+                                    _isError = true;
+                                    _msg = SupabaseService.friendlyAuthError(e, ar: ar);
+                                  });
+                                }
+                              } finally {
+                                if (mounted) setState(() => _busy = false);
+                              }
+                            },
+                      icon: const Icon(Icons.g_mobiledata_rounded, size: 26),
+                      label: Text(
+                        ar ? 'المتابعة بحساب Google' : 'Continue with Google',
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                    ),
                     const SizedBox(height: 8),
                     TextButton.icon(
                       onPressed: () => Navigator.of(context).push(
