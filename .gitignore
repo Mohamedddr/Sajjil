@@ -46,6 +46,7 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+**/.kotlin/
 
 # Crash logs, binaries, and signing secrets
 hs_err_pid*.log

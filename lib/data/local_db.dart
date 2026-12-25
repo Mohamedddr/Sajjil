@@ -1032,10 +1032,18 @@ extension LocalDbSignalV2 on LocalDb {
         token TEXT NOT NULL,
         window_hours INTEGER NOT NULL DEFAULT 48,
         status TEXT NOT NULL DEFAULT 'pending',
+        reject_reason TEXT NOT NULL DEFAULT '',
         captured_at INTEGER NOT NULL,
         UNIQUE(lecture_code, slot)
       )
     ''');
+    try {
+      final cols = await d.rawQuery('PRAGMA table_info(proof_queue)');
+      final names = cols.map((c) => c['name'] as String).toSet();
+      if (!names.contains('reject_reason')) {
+        await d.execute("ALTER TABLE proof_queue ADD COLUMN reject_reason TEXT NOT NULL DEFAULT ''");
+      }
+    } catch (_) {}
     await d.execute('''
       CREATE TABLE IF NOT EXISTS removed_attendance (
         session_id TEXT NOT NULL,

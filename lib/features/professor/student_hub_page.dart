@@ -298,10 +298,17 @@ class _StudentProfileCardPageState extends State<StudentProfileCardPage> {
     );
     if (ok != true) return;
     await LocalDb.unbindDeviceTag(subId, widget.studentId);
+    final serverOk = await SupabaseService.unbindStudentDevice(widget.studentId);
     await _load();
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(ar ? 'تم فك ربط الجهاز بنجاح ✓' : 'Device unbound ✓')),
+        SnackBar(
+          content: Text(
+            serverOk
+                ? (ar ? 'تم فك ربط الجهاز محليًا وعلى السيرفر ✓' : 'Device unbound locally & on server ✓')
+                : (ar ? 'تم فك ربط الجهاز محليًا ✓' : 'Device unbound locally ✓'),
+          ),
+        ),
       );
     }
   }

@@ -1,41 +1,28 @@
-# سجّل — Sajjil
+# سجّل — Sajjil Attendance & Campus OS
 
-تطبيق حضور جامعي موحّد (أستاذ + طالب) يعمل **أوفلاين بالكامل** بدون إنترنت، مصمم بمعمارية **Flutter** نظيفة ومقسّمة ومنفصلة تماماً عن Mawgood Prof.
+تطبيق **سجّل (Sajjil)** لنظام الحضور الجامعي الموثوق **بدون إنترنت أولًا (Offline-First)** عبر:
+- **البلوتوث منخفض الطاقة (BLE)** بوضعين: البث التفاعلي من الطالب أو البث واسع النطاق من الدكتور (SigV2 + HMAC-SHA256 المتزامن مع الخادم + دعم iOS & Android).
+- **مسح/توليد QR متزامن وموقّت**.
+- **قفل الجهاز المزدوج Anti-Proxy** لمنع تسجيل الحضور بالإنابة أو تبديل أرقام الطلاب بين الهواتف (`student_device_locks` + `register_student_device` + `submit_proof_anywhere`).
+- **تقارير PDF عربية متصلّة ومشكّلة (Amiri TTF + `ArabicPdfHelper`)** وتصدير/استيراد **Excel** ذكي (`.xlsx` / `.xls` / `.csv`).
+- **مساعد سجل الذكي (AI / AI Pro)** متصل عبر Edge Function `sajjil-assistant` مع نظام حصص متوازن وذاكرة محلية.
+- **لوحة إدارة متكاملة (`admin/index.html`)** لإدارة الحسابات، الكتالوج الجامعي (20 جامعة / 240 كلية)، الفواتير والأسعار، والدعم.
 
-## أهم المزايا (الفرق عن Mawgood Prof)
-- **تطبيق واحد موحّد** لكل المنصات: Android / iOS / Windows (مع دعم `sqflite_common_ffi` لتفادي شاشة الويندوز البيضاء).
-- **تحضير هجين ضد الغش:**
-  1. **BLE Offline** (بث/مسح بلوتوث بكود المحاضرة 4 أرقام + معرف الجهاز).
-  2. **Dynamic QR Code** يتغيّر تلقائياً كل **10 ثواني** (HMAC-SHA256) على شاشة الدكتور/البروجيكتور — مثالي للمدرجات الكبيرة والموبايلات القديمة.
-  3. **Device Binding** (ربط الرقم الجامعي بالجهاز + مهلة 3 دقائق قبل تعديل بيانات الطالب + كشف أي جهاز يحاول تسجيل رقمين في نفس المحاضرة).
-- **استيراد/تصدير كامل:**
-  - استيراد طلاب المادة من ملف **Excel** (مع اختيار الأعمدة تلقائياً).
-  - تصدير حضور المادة كـ **Excel** أو تقرير **PDF** جاهز للمشاركة على جروب الدفعة.
-- **مخطط الطالب + الأعذار:** جدول مواد الطالب + سجل حضوره + تقديم أعذار محلية جاهزة للمزامنة.
-- **جاهز للمزامنة السحابية Row-Level Sync:** كل سجل يحمل `id` (UUID) و`updated_at` و`deleted` (تجنّب تعارض الـ JSON blob).
+---
 
-## البناء على Codemagic (500 دقيقة مجانية/شهر على M2 Mac)
-1. ارفع فولدر `C:\MY\Sajjil` إلى مستودع Git جديد (على **GitHub** أو **GitLab** أو **Bitbucket** — الاستضافة مجانية حتى لو دقايق GitHub Actions خلصت).
-2. افتح **Codemagic** → **Add application** → اختر المستودع الجديد.
-3. Codemagic هتقرأ ملف `codemagic.yaml` تلقائياً وتظهرلك 2 workflows:
-   - `Sajjil Android APK (Free M2)` → يطلعلك ملف **`.apk` جاهز** للتحميل.
-   - `Sajjil iOS Unsigned IPA` → يطلعلك ملف **`.ipa`** جاهز لـ Sideloadly أو تجهيز TestFlight.
-4. اضغط **Start new build** وحمّل الملف من **Artifacts**.
+## البناء والتشغيل (Build & CI)
 
-## هيكل المشروع
-```text
-lib/
-  main.dart                    # نقطة التشغيل + تهيئة SQLite (موبايل + ويندوز)
-  core/
-    i18n.dart                  # ترجمة عربي / إنجليزي (RTL/LTR)
-    theme.dart                 # Material 3 Navy + Emerald (Light / Dark)
-    security.dart              # Dynamic QR token (HMAC-SHA256 كل 10 ثواني) + Device ID
-  data/
-    models.dart                # University, Subject, Student, Session, Attendance, Adjustment, Excuse
-    local_db.dart              # SQLite offline-first + Row-level sync metadata
-  features/
-    onboarding/                # اختيار اللغة + اختيار الدور (دكتور / طالب)
-    professor/                 # الجامعات، المواد، الطلاب، المحاضرة الحية (BLE + QR)، تقارير Excel/PDF
-    student/                   # تسجيل البيانات (Device Binding)، تسجيل الحضور (BLE + QR)، جدول موادي، الأعذار
-    settings/                  # اللغة، المظهر (فاتح/داكن)، تغيير الدور، معلومات الجهاز
-```
+- **الفرع الرئيسي:** `main` على GitHub (`Mohamedddr/Sajjil`)
+- **البناء السحابي المعتمد (Release Signed APK + Analyzer + Unit Tests):** [`.github/workflows/build-apk.yml`](.github/workflows/build-apk.yml)
+- **ملفات CI القديمة (مؤرشفة فقط للمرجعية):** [`docs/legacy_ci/`](docs/legacy_ci/)
+- **خريطة المشروع والملفات:** [`docs/PROJECT_MAP.md`](docs/PROJECT_MAP.md)
+- **متابعة التقدم والخطوات:** [`docs/PROGRESS_TRACKER.md`](docs/PROGRESS_TRACKER.md)
+- **سياسة الخصوصية:** [`PRIVACY.md`](PRIVACY.md)
+
+## قاعدة البيانات والخدمات السحابية (Supabase)
+
+- المشروع المخصّص لـ **سجّل**: `ewnvyqsmrxtvszhogjtm` (مستقل تمامًا عن أي مشروع آخر).
+- Edge Functions:
+  - `supabase/functions/sajjil-assistant/index.ts`
+  - `supabase/functions/admin-accounts/index.ts`
+- لتحديث خطط Supabase أو قاعدة البيانات، راجع [`backend/schema.sql`](backend/schema.sql).

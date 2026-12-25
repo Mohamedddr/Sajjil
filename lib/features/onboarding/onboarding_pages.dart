@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show OtpType;
 
 import '../../core/i18n.dart';
+import '../../core/security.dart';
 import '../../core/theme.dart';
 import '../../data/local_db.dart';
 import '../../services/supabase_service.dart';
@@ -124,6 +125,7 @@ class RolePickPage extends StatefulWidget {
 
 class _RolePickPageState extends State<RolePickPage> {
   bool _isSignUp = true;
+  bool _showEmailForm = false;
   bool _showPassword = false;
   bool _busy = false;
   String _role = 'professor'; // 'professor' | 'assistant' | 'student'
@@ -200,6 +202,19 @@ class _RolePickPageState extends State<RolePickPage> {
     setState(() => _busy = true);
     try {
       if (_isSignUp) {
+        if (_role == 'student' && cleanId.isNotEmpty) {
+          final devId = await LocalDb.getOrCreateDeviceId();
+          final lock = await SupabaseService.registerStudentDevice(
+            studentId: cleanId,
+            deviceTag: SajjilSecurity.shortDeviceTag(devId),
+          );
+          if (lock != null && lock['ok'] != true) {
+            if (mounted) {
+              setState(() => _error = SupabaseService.friendlyProofRejectReason('${lock['reason'] ?? ''}', ar: ar));
+            }
+            return;
+          }
+        }
         final mappedDbRole = _role == 'professor' ? 'doctor' : _role;
         final res = await SupabaseService.signUp(
           email: email,
@@ -222,6 +237,20 @@ class _RolePickPageState extends State<RolePickPage> {
         final serverId = (profile?['academic_id'] as String?) ?? '';
         final serverRole = (profile?['role'] as String?) ?? _role;
         final mappedRole = serverRole == 'doctor' ? 'professor' : serverRole;
+        if (mappedRole == 'student' && serverId.length >= 4) {
+          final devId = await LocalDb.getOrCreateDeviceId();
+          final lock = await SupabaseService.registerStudentDevice(
+            studentId: serverId,
+            deviceTag: SajjilSecurity.shortDeviceTag(devId),
+          );
+          if (lock != null && lock['ok'] != true) {
+            await SupabaseService.signOut();
+            if (mounted) {
+              setState(() => _error = SupabaseService.friendlyProofRejectReason('${lock['reason'] ?? ''}', ar: ar));
+            }
+            return;
+          }
+        }
         if (serverName.isNotEmpty) {
           await LocalDb.setKv(mappedRole == 'student' ? 'stu_name' : 'prof_name', serverName);
         }
@@ -349,175 +378,15 @@ class _RolePickPageState extends State<RolePickPage> {
                     ),
                     const SizedBox(height: 14),
 
-                    // Modern Glass Auth Card
+                    // Clean Uncluttered Auth Card (Google 1-tap first; Email form on tap!)
                     Card(
                       child: Padding(
                         padding: const EdgeInsets.all(20),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            SegmentedButton<bool>(
-                              segments: [
-                                ButtonSegment(value: true, label: Text(ar ? 'حساب جديد' : 'Sign Up')),
-                                ButtonSegment(value: false, label: Text(ar ? 'تسجيل دخول' : 'Sign In')),
-                              ],
-                              selected: {_isSignUp},
-                              onSelectionChanged: (s) => setState(() {
-                                _isSignUp = s.first;
-                                _error = null;
-                                _success = null;
-                              }),
-                            ),
-                            const SizedBox(height: 16),
-
-                            if (_isSignUp) ...[
-                              TextField(
-                                controller: _nameC,
-                                decoration: InputDecoration(
-                                  prefixIcon: const Icon(Icons.person_outline_rounded),
-                                  labelText: tr('name'),
-                                ),
-                              ),
-                              const SizedBox(height: 10),
-                              if (_role == 'student') ...[
-                                TextField(
-                                  controller: _idC,
-                                  keyboardType: TextInputType.number,
-                                  decoration: InputDecoration(
-                                    prefixIcon: const Icon(Icons.badge_outlined),
-                                    labelText: tr('student_id'),
-                                  ),
-                                ),
-                                const SizedBox(height: 10),
-                              ],
-                              TextField(
-                                controller: _uniC,
-                                decoration: InputDecoration(
-                                  prefixIcon: const Icon(Icons.account_balance_outlined),
-                                  labelText: ar ? 'الجامعة / الكلية (اختياري)' : 'University / Faculty (optional)',
-                                ),
-                              ),
-                              const SizedBox(height: 10),
-                            ],
-
-                            if (_role == 'student') ...[
-                              Container(
-                                margin: const EdgeInsets.only(bottom: 12),
-                                padding: const EdgeInsets.all(10),
-                                decoration: BoxDecoration(
-                                  color: SajjilTheme.emerald.withValues(alpha: 0.12),
-                                  borderRadius: BorderRadius.circular(12),
-                                  border: Border.all(color: SajjilTheme.emerald.withValues(alpha: 0.4)),
-                                ),
-                                child: Text(
-                                  ar
-                                      ? 'كن طالب مش محتاج إيميل خالص — اضغط زر «تخطي والدخول أوفلاين كـ طالب» تحت وسجّل برقمك الجامعي فورًا!'
-                                      : 'Students don\'t need an email — tap Continue Offline below and enter your ID!',
-                                  textAlign: TextAlign.center,
-                                  style: const TextStyle(fontSize: 12, color: SajjilTheme.emerald, fontWeight: FontWeight.w700),
-                                ),
-                              ),
-                            ],
-
-                            TextField(
-                              controller: _emailC,
-                              keyboardType: TextInputType.emailAddress,
-                              textDirection: TextDirection.ltr,
-                              decoration: InputDecoration(
-                                prefixIcon: const Icon(Icons.email_outlined),
-                                labelText: ar ? 'البريد الإلكتروني' : 'Email',
-                              ),
-                            ),
-                            const SizedBox(height: 10),
-                            TextField(
-                              controller: _passC,
-                              obscureText: !_showPassword,
-                              textDirection: TextDirection.ltr,
-                              decoration: InputDecoration(
-                                prefixIcon: const Icon(Icons.lock_outline_rounded),
-                                labelText: ar ? 'كلمة المرور' : 'Password',
-                                suffixIcon: IconButton(
-                                  icon: Icon(_showPassword ? Icons.visibility_off_rounded : Icons.visibility_rounded),
-                                  onPressed: () => setState(() => _showPassword = !_showPassword),
-                                ),
-                              ),
-                            ),
-                            if (_isSignUp) ...[
-                              const SizedBox(height: 10),
-                              TextField(
-                                controller: _confirmPassC,
-                                obscureText: !_showPassword,
-                                textDirection: TextDirection.ltr,
-                                decoration: InputDecoration(
-                                  prefixIcon: const Icon(Icons.lock_reset_rounded),
-                                  labelText: ar ? 'تأكيد كلمة المرور (اكتبها مرتين)' : 'Confirm Password',
-                                ),
-                              ),
-                            ],
-
-                            if (!_isSignUp)
-                              Row(
-                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                children: [
-                                  TextButton(
-                                    onPressed: () async {
-                                      final em = _emailC.text.trim();
-                                      if (!em.contains('@')) {
-                                        setState(() => _error = ar ? 'اكتب بريدك الإلكتروني الأول' : 'Enter email first');
-                                        return;
-                                      }
-                                      final ok = await showEmailOtpDialog(context, email: em, isRecovery: false);
-                                      if (ok && mounted) await _enterLocally(_role);
-                                    },
-                                    child: Text(ar ? 'عندي كود تأكيد' : 'Enter code', style: const TextStyle(fontSize: 12)),
-                                  ),
-                                  TextButton(
-                                    onPressed: _forgotPassword,
-                                    child: Text(ar ? 'نسيت كلمة المرور؟' : 'Forgot password?', style: const TextStyle(fontSize: 12.5)),
-                                  ),
-                                ],
-                              ),
-
-                            if (_error != null) ...[
-                              const SizedBox(height: 8),
-                              Container(
-                                padding: const EdgeInsets.all(10),
-                                decoration: BoxDecoration(
-                                  color: SajjilTheme.crimson.withValues(alpha: 0.14),
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                                child: Text(_error!, textAlign: TextAlign.center, style: const TextStyle(color: SajjilTheme.crimson, fontSize: 12.5, fontWeight: FontWeight.w600)),
-                              ),
-                            ],
-                            if (_success != null) ...[
-                              const SizedBox(height: 8),
-                              Container(
-                                padding: const EdgeInsets.all(10),
-                                decoration: BoxDecoration(
-                                  color: SajjilTheme.emerald.withValues(alpha: 0.14),
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                                child: Text(_success!, textAlign: TextAlign.center, style: const TextStyle(color: SajjilTheme.emerald, fontSize: 12.5, fontWeight: FontWeight.w700)),
-                              ),
-                            ],
-
-                            const SizedBox(height: 14),
-                            FilledButton(
-                              onPressed: _busy ? null : _submitAuth,
-                              style: FilledButton.styleFrom(
-                                backgroundColor: SajjilTheme.cobaltDeep,
-                                foregroundColor: Colors.white,
-                                padding: const EdgeInsets.symmetric(vertical: 15),
-                              ),
-                              child: _busy
-                                  ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white))
-                                  : Text(
-                                      _isSignUp ? (ar ? 'إنشاء حساب وابدأ الآن' : 'Create Account & Start') : (ar ? 'دخول' : 'Sign In'),
-                                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
-                                    ),
-                            ),
-                            const SizedBox(height: 10),
-                            OutlinedButton.icon(
+                            // 1) Primary 1-Tap Google Sign-In / Sign-Up CTA
+                            FilledButton.icon(
                               onPressed: _busy
                                   ? null
                                   : () async {
@@ -529,7 +398,25 @@ class _RolePickPageState extends State<RolePickPage> {
                                       try {
                                         final res = await SupabaseService.signInWithGoogle();
                                         if (res != null && mounted) {
-                                          final gName = '${res.user?.userMetadata?['full_name'] ?? ''}'.trim();
+                                          final gName = '${res.user?.userMetadata?['full_name'] ?? _nameC.text}'.trim();
+                                          await SupabaseService.claimOnboardingRole(role: _role, fullName: gName);
+                                          final profile = await SupabaseService.fetchMyProfile();
+                                          final serverId = '${profile?['academic_id'] ?? ''}'.trim();
+                                          if (_role == 'student' && serverId.length >= 4) {
+                                            final devId = await LocalDb.getOrCreateDeviceId();
+                                            final lock = await SupabaseService.registerStudentDevice(
+                                              studentId: serverId,
+                                              deviceTag: SajjilSecurity.shortDeviceTag(devId),
+                                            );
+                                            if (lock != null && lock['ok'] != true) {
+                                              await SupabaseService.signOut();
+                                              if (mounted) {
+                                                setState(() => _error = SupabaseService.friendlyProofRejectReason('${lock['reason'] ?? ''}', ar: ar));
+                                              }
+                                              return;
+                                            }
+                                            await LocalDb.setKv('stu_id', serverId);
+                                          }
                                           if (gName.isNotEmpty) {
                                             await LocalDb.setKv(_role == 'student' ? 'stu_name' : 'prof_name', gName);
                                           }
@@ -543,16 +430,226 @@ class _RolePickPageState extends State<RolePickPage> {
                                         if (mounted) setState(() => _busy = false);
                                       }
                                     },
-                              style: OutlinedButton.styleFrom(
-                                padding: const EdgeInsets.symmetric(vertical: 12),
+                              style: FilledButton.styleFrom(
+                                backgroundColor: SajjilTheme.emeraldDark,
+                                foregroundColor: Colors.white,
+                                padding: const EdgeInsets.symmetric(vertical: 14),
                                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                               ),
-                              icon: const Icon(Icons.g_mobiledata_rounded, size: 26),
+                              icon: const Icon(Icons.g_mobiledata_rounded, size: 28),
                               label: Text(
                                 ar ? 'المتابعة بحساب Google' : 'Continue with Google',
-                                style: const TextStyle(fontWeight: FontWeight.w700),
+                                style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800),
                               ),
                             ),
+                            const SizedBox(height: 6),
+                            Text(
+                              ar
+                                  ? 'دخول أو إنشاء حساب جديد في ثانية — بدون تعقيد'
+                                  : 'Sign in or create account in 1 tap',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(fontSize: 11.5, color: Theme.of(context).colorScheme.onSurfaceVariant),
+                            ),
+                            const SizedBox(height: 12),
+
+                            // 2) Clean Email Sign-In / Sign-Up Expander Buttons
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: OutlinedButton(
+                                    style: OutlinedButton.styleFrom(
+                                      backgroundColor: (_showEmailForm && !_isSignUp)
+                                          ? SajjilTheme.cobalt.withValues(alpha: 0.14)
+                                          : null,
+                                    ),
+                                    onPressed: () => setState(() {
+                                      if (_showEmailForm && !_isSignUp) {
+                                        _showEmailForm = false;
+                                      } else {
+                                        _showEmailForm = true;
+                                        _isSignUp = false;
+                                      }
+                                      _error = null;
+                                      _success = null;
+                                    }),
+                                    child: Text(ar ? 'دخول بالبريد' : 'Email Sign In', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5)),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: OutlinedButton(
+                                    style: OutlinedButton.styleFrom(
+                                      backgroundColor: (_showEmailForm && _isSignUp)
+                                          ? SajjilTheme.cobalt.withValues(alpha: 0.14)
+                                          : null,
+                                    ),
+                                    onPressed: () => setState(() {
+                                      if (_showEmailForm && _isSignUp) {
+                                        _showEmailForm = false;
+                                      } else {
+                                        _showEmailForm = true;
+                                        _isSignUp = true;
+                                      }
+                                      _error = null;
+                                      _success = null;
+                                    }),
+                                    child: Text(ar ? 'إنشاء حساب جديد' : 'Create Account', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5)),
+                                  ),
+                                ),
+                              ],
+                            ),
+
+                            if (_role == 'student') ...[
+                              const SizedBox(height: 10),
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                                decoration: BoxDecoration(
+                                  color: SajjilTheme.emerald.withValues(alpha: 0.10),
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: Text(
+                                  ar
+                                      ? 'كطالب تقدر تكمل أوفلاين برقمك الجامعي فورًا — وجهازك بيتربط برقمك لمنع التسجيل بالنيابة.'
+                                      : 'Students can continue offline with University ID (device locked against proxy check-ins).',
+                                  textAlign: TextAlign.center,
+                                  style: const TextStyle(fontSize: 11.5, color: SajjilTheme.emerald, fontWeight: FontWeight.w700),
+                                ),
+                              ),
+                            ],
+
+                            if (_error != null) ...[
+                              const SizedBox(height: 10),
+                              Container(
+                                padding: const EdgeInsets.all(10),
+                                decoration: BoxDecoration(
+                                  color: SajjilTheme.crimson.withValues(alpha: 0.14),
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: Text(_error!, textAlign: TextAlign.center, style: const TextStyle(color: SajjilTheme.crimson, fontSize: 12.5, fontWeight: FontWeight.w600)),
+                              ),
+                            ],
+                            if (_success != null) ...[
+                              const SizedBox(height: 10),
+                              Container(
+                                padding: const EdgeInsets.all(10),
+                                decoration: BoxDecoration(
+                                  color: SajjilTheme.emerald.withValues(alpha: 0.14),
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: Text(_success!, textAlign: TextAlign.center, style: const TextStyle(color: SajjilTheme.emerald, fontSize: 12.5, fontWeight: FontWeight.w700)),
+                              ),
+                            ],
+
+                            if (_showEmailForm) ...[
+                              const SizedBox(height: 14),
+                              const Divider(height: 1),
+                              const SizedBox(height: 14),
+
+                              if (_isSignUp) ...[
+                                TextField(
+                                  controller: _nameC,
+                                  decoration: InputDecoration(
+                                    prefixIcon: const Icon(Icons.person_outline_rounded),
+                                    labelText: tr('name'),
+                                  ),
+                                ),
+                                const SizedBox(height: 10),
+                                if (_role == 'student') ...[
+                                  TextField(
+                                    controller: _idC,
+                                    keyboardType: TextInputType.number,
+                                    decoration: InputDecoration(
+                                      prefixIcon: const Icon(Icons.badge_outlined),
+                                      labelText: tr('student_id'),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 10),
+                                ],
+                                TextField(
+                                  controller: _uniC,
+                                  decoration: InputDecoration(
+                                    prefixIcon: const Icon(Icons.account_balance_outlined),
+                                    labelText: ar ? 'الجامعة / الكلية (اختياري)' : 'University / Faculty (optional)',
+                                  ),
+                                ),
+                                const SizedBox(height: 10),
+                              ],
+
+                              TextField(
+                                controller: _emailC,
+                                keyboardType: TextInputType.emailAddress,
+                                textDirection: TextDirection.ltr,
+                                decoration: InputDecoration(
+                                  prefixIcon: const Icon(Icons.email_outlined),
+                                  labelText: ar ? 'البريد الإلكتروني' : 'Email',
+                                ),
+                              ),
+                              const SizedBox(height: 10),
+                              TextField(
+                                controller: _passC,
+                                obscureText: !_showPassword,
+                                textDirection: TextDirection.ltr,
+                                decoration: InputDecoration(
+                                  prefixIcon: const Icon(Icons.lock_outline_rounded),
+                                  labelText: ar ? 'كلمة المرور' : 'Password',
+                                  suffixIcon: IconButton(
+                                    icon: Icon(_showPassword ? Icons.visibility_off_rounded : Icons.visibility_rounded),
+                                    onPressed: () => setState(() => _showPassword = !_showPassword),
+                                  ),
+                                ),
+                              ),
+                              if (_isSignUp) ...[
+                                const SizedBox(height: 10),
+                                TextField(
+                                  controller: _confirmPassC,
+                                  obscureText: !_showPassword,
+                                  textDirection: TextDirection.ltr,
+                                  decoration: InputDecoration(
+                                    prefixIcon: const Icon(Icons.lock_reset_rounded),
+                                    labelText: ar ? 'تأكيد كلمة المرور (اكتبها مرتين)' : 'Confirm Password',
+                                  ),
+                                ),
+                              ],
+
+                              if (!_isSignUp)
+                                Row(
+                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    TextButton(
+                                      onPressed: () async {
+                                        final em = _emailC.text.trim();
+                                        if (!em.contains('@')) {
+                                          setState(() => _error = ar ? 'اكتب بريدك الإلكتروني الأول' : 'Enter email first');
+                                          return;
+                                        }
+                                        final ok = await showEmailOtpDialog(context, email: em, isRecovery: false);
+                                        if (ok && mounted) await _enterLocally(_role);
+                                      },
+                                      child: Text(ar ? 'عندي كود تأكيد' : 'Enter code', style: const TextStyle(fontSize: 12)),
+                                    ),
+                                    TextButton(
+                                      onPressed: _forgotPassword,
+                                      child: Text(ar ? 'نسيت كلمة المرور؟' : 'Forgot password?', style: const TextStyle(fontSize: 12.5)),
+                                    ),
+                                  ],
+                                ),
+
+                              const SizedBox(height: 12),
+                              FilledButton(
+                                onPressed: _busy ? null : _submitAuth,
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: SajjilTheme.cobaltDeep,
+                                  foregroundColor: Colors.white,
+                                  padding: const EdgeInsets.symmetric(vertical: 14),
+                                ),
+                                child: _busy
+                                    ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white))
+                                    : Text(
+                                        _isSignUp ? (ar ? 'إنشاء حساب بالبريد' : 'Create Email Account') : (ar ? 'دخول بالبريد' : 'Sign In'),
+                                        style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+                                      ),
+                              ),
+                            ],
                           ],
                         ),
                       ),

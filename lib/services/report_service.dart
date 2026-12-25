@@ -4,12 +4,14 @@ import 'dart:io';
 import 'package:archive/archive.dart' as ar;
 import 'package:excel/excel.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:share_plus/share_plus.dart';
 
+import '../core/arabic_pdf.dart';
 import '../core/i18n.dart';
 import '../data/local_db.dart';
 import '../data/models.dart';
@@ -617,7 +619,24 @@ class ReportService {
     return filePath;
   }
 
-  /// Generates a clean printable PDF report for a single lecture session and shares it.
+  static pw.ThemeData? _cachedPdfTheme;
+
+  static Future<pw.ThemeData?> _loadArabicPdfTheme() async {
+    if (_cachedPdfTheme != null) return _cachedPdfTheme;
+    try {
+      final regData = await rootBundle.load('assets/fonts/Amiri-Regular.ttf');
+      final boldData = await rootBundle.load('assets/fonts/Amiri-Bold.ttf');
+      _cachedPdfTheme = pw.ThemeData.withFont(
+        base: pw.Font.ttf(regData),
+        bold: pw.Font.ttf(boldData),
+      );
+      return _cachedPdfTheme;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Generates a clean printable PDF report (with full Arabic font + RTL support) and shares it.
   static Future<String> shareSessionPdf({
     required Subject subject,
     required LectureSession session,
@@ -625,8 +644,11 @@ class ReportService {
     final students = await LocalDb.getStudents(subject.id);
     final entries = await LocalDb.getAttendance(session.id);
     final presentMap = {for (final e in entries) e.studentId: e};
+    final pdfTheme = await _loadArabicPdfTheme();
+    final ar = appLang.value == 'ar';
+    String tx(String s) => pdfTheme != null ? ArabicPdfHelper.format(s) : s;
 
-    final doc = pw.Document();
+    final doc = pw.Document(theme: pdfTheme);
     doc.addPage(
       pw.MultiPage(
         pageFormat: PdfPageFormat.a4,
@@ -636,24 +658,38 @@ class ReportService {
             child: pw.Column(
               crossAxisAlignment: pw.CrossAxisAlignment.start,
               children: [
-                pw.Text('Sajjil - Attendance Report', style: pw.TextStyle(fontSize: 20, fontWeight: pw.FontWeight.bold)),
+                pw.Text(
+                  tx(ar ? 'تقرير حضور سجّل' : 'Sajjil - Attendance Report'),
+                  style: pw.TextStyle(fontSize: 20, fontWeight: pw.FontWeight.bold),
+                ),
                 pw.SizedBox(height: 4),
-                pw.Text('Subject: ${subject.name} (${subject.code})'),
-                pw.Text('Lecture Code: ${session.code} | Date: ${fmtDateTime(session.startedAt)}'),
-                pw.Text('Present: ${presentMap.length} / ${students.length}'),
+                pw.Text(tx(ar ? 'المادة: ${subject.name} (${subject.code})' : 'Subject: ${subject.name} (${subject.code})')),
+                pw.Text(tx(ar ? 'كود المحاضرة: ${session.code} | ${fmtDateTime(session.startedAt)}' : 'Lecture Code: ${session.code} | Date: ${fmtDateTime(session.startedAt)}')),
+                pw.Text(tx(ar ? 'الحضور: ${presentMap.length} / ${students.length}' : 'Present: ${presentMap.length} / ${students.length}')),
               ],
             ),
           ),
           pw.SizedBox(height: 12),
           pw.TableHelper.fromTextArray(
-            headers: const ['#', 'Student ID', 'Name', 'Status', 'Method'],
+            headers: ar
+                ? [tx('الطريقة'), tx('الحالة'), tx('الاسم'), tx('الرقم الجامعي'), '#']
+                : const ['#', 'Student ID', 'Name', 'Status', 'Method'],
             data: List<List<String>>.generate(students.length, (i) {
               final st = students[i];
               final entry = presentMap[st.studentId];
+              if (ar) {
+                return [
+                  entry?.method.toUpperCase() ?? '-',
+                  tx(entry != null ? 'حاضر' : 'غائب'),
+                  tx(st.name),
+                  st.studentId,
+                  '${i + 1}',
+                ];
+              }
               return [
                 '${i + 1}',
                 st.studentId,
-                st.name,
+                tx(st.name),
                 entry != null ? 'Present' : 'Absent',
                 entry?.method.toUpperCase() ?? '-',
               ];
@@ -754,14 +790,22 @@ class ReportService {
     return (path: filePath, rowCount: rows.length);
   }
 
-  /// Exports a CUSTOM filtered PDF report with clean readable title-based filename!
+  /// Exports a CUSTOM filtered PDF report (with Arabic font + RTL shaping) & readable filename!
   static Future<({String path, int rowCount})> exportCustomPdf({
     required String title,
     required String subtitle,
     required List<String> headers,
     required List<List<String>> rows,
   }) async {
-    final doc = pw.Document();
+    final pdfTheme = await _loadArabicPdfTheme();
+    String tx(String s) => pdfTheme != null ? ArabicPdfHelper.format(s) : s;
+    final hasAr = ArabicPdfHelper.hasArabic(title) || headers.any(ArabicPdfHelper.hasArabic);
+    final shapedHeaders = hasAr ? headers.reversed.map(tx).toList() : headers.map(tx).toList();
+    final shapedRows = rows
+        .map((r) => (hasAr ? r.reversed : r).map(tx).toList())
+        .toList();
+
+    final doc = pw.Document(theme: pdfTheme);
     doc.addPage(
       pw.MultiPage(
         pageFormat: PdfPageFormat.a4,
@@ -771,15 +815,15 @@ class ReportService {
             child: pw.Column(
               crossAxisAlignment: pw.CrossAxisAlignment.start,
               children: [
-                pw.Text('Sajjil - Custom Report', style: pw.TextStyle(fontSize: 18, fontWeight: pw.FontWeight.bold)),
+                pw.Text(tx(title), style: pw.TextStyle(fontSize: 18, fontWeight: pw.FontWeight.bold)),
                 pw.SizedBox(height: 4),
-                pw.Text(subtitle),
-                pw.Text('Rows: ${rows.length} | Generated: ${fmtDateTime(DateTime.now().millisecondsSinceEpoch)}'),
+                pw.Text(tx(subtitle)),
+                pw.Text(tx('العدد: ${rows.length} | ${fmtDateTime(DateTime.now().millisecondsSinceEpoch)}')),
               ],
             ),
           ),
           pw.SizedBox(height: 10),
-          pw.TableHelper.fromTextArray(headers: headers, data: rows),
+          pw.TableHelper.fromTextArray(headers: shapedHeaders, data: shapedRows),
         ],
       ),
     );

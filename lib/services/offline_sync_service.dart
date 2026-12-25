@@ -373,7 +373,13 @@ class OfflineSyncService {
         } else if (state == 'queued_waiting_doctor') {
           await LocalDb.db.update('proof_queue', {'status': 'waiting_doctor'}, where: 'id = ?', whereArgs: [r['id']]);
         } else if (state == 'rejected') {
-          await LocalDb.db.update('proof_queue', {'status': 'rejected'}, where: 'id = ?', whereArgs: [r['id']]);
+          final reason = '${res['reason'] ?? ''}'.trim();
+          await LocalDb.db.update(
+            'proof_queue',
+            {'status': 'rejected', 'reject_reason': reason},
+            where: 'id = ?',
+            whereArgs: [r['id']],
+          );
           await cancelProofReminders(code);
         }
       }

@@ -239,7 +239,14 @@ class _SettingsPageState extends State<SettingsPage> {
               ),
               trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 16),
               onTap: () => Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => const AccountPage()),
+                MaterialPageRoute(
+                  builder: (_) => AccountPage(
+                    onSwitchRole: () {
+                      Navigator.of(context).popUntil((r) => r.isFirst);
+                      widget.onSwitchRole();
+                    },
+                  ),
+                ),
               ),
             ),
           ),

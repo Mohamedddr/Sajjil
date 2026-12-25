@@ -174,13 +174,18 @@ class SupabaseService {
   }
 
   /// Native Google Sign-In via Supabase `signInWithIdToken` (no browser redirect loops!).
-  /// Returns `null` if the user cancelled the Google account picker.
-  static Future<AuthResponse?> signInWithGoogle() async {
+  /// Set [forceAccountPicker] true when switching Google accounts so the picker always opens.
+  static Future<AuthResponse?> signInWithGoogle({bool forceAccountPicker = false}) async {
     final c = client;
     if (c == null) throw StateError('لا يوجد اتصال بالسيرفر حاليًا');
     final googleSignIn = GoogleSignIn(
       serverClientId: SajjilSupabaseConfig.googleWebClientId,
     );
+    if (forceAccountPicker) {
+      try {
+        await googleSignIn.signOut();
+      } catch (_) {}
+    }
     final googleUser = await googleSignIn.signIn();
     if (googleUser == null) return null; // User cancelled picker
     final googleAuth = await googleUser.authentication;
@@ -194,6 +199,82 @@ class SupabaseService {
       idToken: idToken,
       accessToken: accessToken,
     );
+  }
+
+  /// Claims initial role ('professor'|'assistant'|'student') right after first Google Sign-In
+  /// so new doctors/TAs get their real server role & Founding Promo automatically.
+  static Future<Map<String, dynamic>?> claimOnboardingRole({
+    required String role,
+    String fullName = '',
+  }) async {
+    final c = client;
+    if (c == null || !isSignedIn) return null;
+    final dbRole = role == 'professor' ? 'doctor' : (role == 'assistant' ? 'assistant' : 'student');
+    try {
+      final res = await c.rpc('claim_onboarding_role', params: {
+        'p_role': dbRole,
+        'p_full_name': fullName.trim(),
+      }).timeout(const Duration(seconds: 10));
+      if (res is Map) return Map<String, dynamic>.from(res);
+    } catch (_) {}
+    return null;
+  }
+
+  /// Enforces two-way anti-proxy binding (1 Student ID <-> 1 Phone) on Supabase.
+  static Future<Map<String, dynamic>?> registerStudentDevice({
+    required String studentId,
+    required String deviceTag,
+  }) async {
+    final c = client;
+    if (c == null) return null;
+    try {
+      final res = await c.rpc('register_student_device', params: {
+        'p_student_id': studentId.trim(),
+        'p_device_tag': deviceTag.trim(),
+      }).timeout(const Duration(seconds: 10));
+      if (res is Map) return Map<String, dynamic>.from(res);
+    } catch (_) {}
+    return null;
+  }
+
+  /// Allows professor/admin to release a student's server device lock when they buy a new phone.
+  static Future<bool> unbindStudentDevice(String studentId) async {
+    final c = client;
+    if (c == null || !isSignedIn) return false;
+    try {
+      final res = await c.rpc('doctor_unbind_student_device', params: {
+        'p_student_id': studentId.trim(),
+      }).timeout(const Duration(seconds: 10));
+      return res is Map && res['ok'] == true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Translates server proof/device-lock rejection codes into clear Egyptian Arabic or English.
+  static String friendlyProofRejectReason(String? reason, {bool ar = true}) {
+    switch ((reason ?? '').trim()) {
+      case 'device_used_by_another_student':
+        return ar
+            ? 'هذا الموبايل سجّل حضور لطالب تاني — ممنوع تسجيل حضور زميلك من نفس الجهاز!'
+            : 'This device already checked in another student.';
+      case 'student_bound_to_other_device':
+        return ar
+            ? 'الرقم الجامعي ده مربوط بموبايل تاني حاليًا — تقدر تنقله بعد 7 أيام أو اطلب من الدكتور «فك ربط الجهاز».'
+            : 'Student ID is bound to another device (ask professor to unbind).';
+      case 'outside_broadcast_window':
+        return ar ? 'توقيت الإشارة خارج وقت بث المحاضرة.' : 'Signal captured outside broadcast window.';
+      case 'window_expired':
+        return ar ? 'انتهت مهلة رفع الإثبات لهذه المحاضرة.' : 'Proof upload window expired.';
+      case 'hop_limit_exceeded':
+        return ar ? 'تجاوزت حد قفزات إعادة البث المسموح للمحاضرة.' : 'Relay hop limit exceeded.';
+      case 'removed_by_doctor':
+        return ar ? 'الدكتور استبعد هذا التسجيل من الكشف.' : 'Removed by professor.';
+      case 'bad_timestamp':
+        return ar ? 'توقيت الهاتف غير مضبوط — اضبط الساعة وحاول تاني.' : 'Phone clock mismatch.';
+      default:
+        return ar ? 'تعذّر اعتماد الإثبات من السيرفر.' : 'Rejected by server.';
+    }
   }
 
   static Future<void> signOut() async {

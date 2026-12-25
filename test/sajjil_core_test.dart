@@ -1,14 +1,19 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:archive/archive.dart' as ar;
 import 'package:excel/excel.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pdf/pdf.dart';
+import 'package:pdf/widgets.dart' as pw;
+import 'package:sajjil/core/arabic_pdf.dart';
 import 'package:sajjil/core/i18n.dart';
 import 'package:sajjil/core/security.dart';
 import 'package:sajjil/core/signal_v2.dart';
 import 'package:sajjil/services/backup_service.dart';
 import 'package:sajjil/services/report_service.dart';
+import 'package:sajjil/services/supabase_service.dart';
 
 void main() {
   group('SignalV2 protocol', () {
@@ -296,6 +301,49 @@ void main() {
       expect(BackupService.formatBytes(512), '512 B');
       expect(BackupService.formatBytes(2048), '2.0 KB');
       expect(BackupService.formatBytes(2 * 1024 * 1024), '2.00 MB');
+    });
+  });
+
+  group('Arabic PDF Engine & Anti-Proxy Messages', () {
+    test('shapes Arabic connected presentation forms and Lam-Alef ligatures with RTL order', () {
+      final shaped = ArabicPdfHelper.format('الطلاب');
+      expect(shaped, isNot('الطلاب'));
+      // Contains Lam-Alef ligature (0xFEFB or 0xFEFC)
+      expect(shaped.runes.any((r) => r == 0xFEFB || r == 0xFEFC), isTrue);
+
+      final mixed = ArabicPdfHelper.format('مادة CS301 حاضر');
+      expect(mixed.contains('CS301'), isTrue); // Latin/numbers stay readable LTR
+    });
+
+    test('generates real PDF bytes with bundled Amiri Arabic TTF font', () async {
+      final regFile = File('assets/fonts/Amiri-Regular.ttf');
+      final boldFile = File('assets/fonts/Amiri-Bold.ttf');
+      expect(regFile.existsSync(), isTrue);
+      expect(boldFile.existsSync(), isTrue);
+
+      final theme = pw.ThemeData.withFont(
+        base: pw.Font.ttf(ByteData.sublistView(await regFile.readAsBytes())),
+        bold: pw.Font.ttf(ByteData.sublistView(await boldFile.readAsBytes())),
+      );
+      final doc = pw.Document(theme: theme);
+      doc.addPage(
+        pw.Page(
+          pageFormat: PdfPageFormat.a4,
+          build: (_) => pw.Center(
+            child: pw.Text(ArabicPdfHelper.format('أحمد خالد - حاضر CS101')),
+          ),
+        ),
+      );
+      final bytes = await doc.save();
+      expect(bytes.length, greaterThan(1000));
+      expect(ascii.decode(bytes.sublist(0, 5)), '%PDF-');
+    });
+
+    test('translates all server anti-proxy & window rejection codes clearly', () {
+      expect(SupabaseService.friendlyProofRejectReason('device_used_by_another_student'), contains('زميلك'));
+      expect(SupabaseService.friendlyProofRejectReason('student_bound_to_other_device'), contains('7'));
+      expect(SupabaseService.friendlyProofRejectReason('outside_broadcast_window'), isNotEmpty);
+      expect(SupabaseService.friendlyProofRejectReason('removed_by_doctor'), isNotEmpty);
     });
   });
 }

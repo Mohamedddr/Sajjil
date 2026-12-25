@@ -270,10 +270,34 @@ class _StudentHomePageState extends State<StudentHomePage> {
     }
   }
 
-  Future<void> _saveProfile(String name, String id) async {
-    await LocalDb.setKv('stu_name', name.trim());
-    await LocalDb.setKv('stu_id', id.trim());
+  Future<bool> _saveProfile(String name, String id) async {
+    final cleanName = name.trim();
+    final cleanId = id.trim();
+    final deviceTag = await LocalDb.getOrCreateDeviceId();
+    final lockRes = await SupabaseService.registerStudentDevice(
+      studentId: cleanId,
+      deviceTag: deviceTag,
+    );
+    if (lockRes != null && lockRes['ok'] != true) {
+      if (mounted) {
+        final ar = appLang.value == 'ar';
+        final msg = SupabaseService.friendlyProofRejectReason(
+          '${lockRes['reason'] ?? ''}',
+          ar: ar,
+        );
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            backgroundColor: SajjilTheme.crimson,
+            content: Text(msg),
+          ),
+        );
+      }
+      return false;
+    }
+    await LocalDb.setKv('stu_name', cleanName);
+    await LocalDb.setKv('stu_id', cleanId);
     await _init();
+    return true;
   }
 
   Future<void> _stopAll() async {
@@ -570,13 +594,13 @@ class _StudentHomePageState extends State<StudentHomePage> {
       hop: hop,
       deviceTag: tag,
     );
-    if (uploadRes != null && uploadRes['ok'] == true && mounted) {
-      final state = uploadRes['state'];
-      if (state == 'confirmed') {
+    if (uploadRes != null && mounted) {
+      final state = '${uploadRes['state'] ?? ''}';
+      if (uploadRes['ok'] == true && state == 'confirmed') {
         await OfflineSyncService.cancelProofReminders(detected.normalizedCode);
         await LocalDb.db.update(
           'proof_queue',
-          {'status': 'sent'},
+          {'status': 'sent', 'reject_reason': ''},
           where: 'lecture_code = ? AND slot = ?',
           whereArgs: [detected.normalizedCode, _candSlot],
         );
@@ -584,10 +608,11 @@ class _StudentHomePageState extends State<StudentHomePage> {
           _statusColor = SajjilTheme.emerald;
           _statusBanner = tr('proof_confirmed');
         });
-      } else if (state == 'queued_waiting_doctor') {
+        await _init();
+      } else if (uploadRes['ok'] == true && state == 'queued_waiting_doctor') {
         await LocalDb.db.update(
           'proof_queue',
-          {'status': 'waiting_doctor'},
+          {'status': 'waiting_doctor', 'reject_reason': ''},
           where: 'lecture_code = ? AND slot = ?',
           whereArgs: [detected.normalizedCode, _candSlot],
         );
@@ -595,8 +620,26 @@ class _StudentHomePageState extends State<StudentHomePage> {
           _statusColor = SajjilTheme.amber;
           _statusBanner = tr('proof_wait_doc');
         });
+        await _init();
+      } else if (state == 'rejected') {
+        final reasonCode = '${uploadRes['reason'] ?? ''}';
+        await OfflineSyncService.cancelProofReminders(detected.normalizedCode);
+        await LocalDb.db.update(
+          'proof_queue',
+          {'status': 'rejected', 'reject_reason': reasonCode},
+          where: 'lecture_code = ? AND slot = ?',
+          whereArgs: [detected.normalizedCode, _candSlot],
+        );
+        final msg = SupabaseService.friendlyProofRejectReason(
+          reasonCode,
+          ar: appLang.value == 'ar',
+        );
+        setState(() {
+          _statusColor = SajjilTheme.crimson;
+          _statusBanner = msg;
+        });
+        await _init();
       }
-      await _init();
     }
   }
 
@@ -668,7 +711,7 @@ class _StudentHomePageState extends State<StudentHomePage> {
         if (st == 'confirmed') {
           await LocalDb.db.update(
             'proof_queue',
-            {'status': 'sent'},
+            {'status': 'sent', 'reject_reason': ''},
             where: 'lecture_code = ? AND slot = ?',
             whereArgs: [qCode, bslot],
           );
@@ -676,13 +719,23 @@ class _StudentHomePageState extends State<StudentHomePage> {
         } else if (st == 'queued_waiting_doctor') {
           await LocalDb.db.update(
             'proof_queue',
-            {'status': 'waiting_doctor'},
+            {'status': 'waiting_doctor', 'reject_reason': ''},
             where: 'lecture_code = ? AND slot = ?',
             whereArgs: [qCode, bslot],
           );
           qrColor = SajjilTheme.cobaltSky;
           qrMsg = ar ? 'اتسجّل الـ QR على السيرفر وبانتظار اتصال الدكتور ($qCode)' : 'QR queued waiting for professor';
         }
+      } else if (up != null && '${up['state'] ?? ''}' == 'rejected') {
+        final reasonCode = '${up['reason'] ?? ''}';
+        await LocalDb.db.update(
+          'proof_queue',
+          {'status': 'rejected', 'reject_reason': reasonCode},
+          where: 'lecture_code = ? AND slot = ?',
+          whereArgs: [qCode, bslot],
+        );
+        qrColor = SajjilTheme.crimson;
+        qrMsg = SupabaseService.friendlyProofRejectReason(reasonCode, ar: ar);
       } else {
         await OfflineSyncService.scheduleBgProofUpload();
         qrColor = SajjilTheme.amber;
@@ -1289,6 +1342,7 @@ class _StudentHomePageState extends State<StudentHomePage> {
               final win = (p['window_hours'] as int?) ?? 12;
               final cap = (p['captured_at'] as int?) ?? 0;
               final hop = (p['hop'] as int?) ?? 0;
+              final rejectReason = (p['reject_reason'] as String?) ?? '';
 
               String label;
               Color color;
@@ -1319,6 +1373,11 @@ class _StudentHomePageState extends State<StudentHomePage> {
                   color = SajjilTheme.amber;
                   icon = Icons.cloud_off_rounded;
               }
+              final baseSub =
+                  '${fmtDateTime(cap)} • ${ar ? "قفزة $hop" : "hop $hop"} • ${ar ? "مهلة $win س" : "${win}h window"}';
+              final reasonText = st == 'rejected'
+                  ? SupabaseService.friendlyProofRejectReason(rejectReason, ar: ar)
+                  : '';
               return Padding(
                 padding: const EdgeInsets.only(bottom: 8),
                 child: Card(
@@ -1329,8 +1388,11 @@ class _StudentHomePageState extends State<StudentHomePage> {
                     ),
                     title: Text('${ar ? "محاضرة" : "Lecture"} $code • $label', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5, color: color)),
                     subtitle: Text(
-                      '${fmtDateTime(cap)} • ${ar ? "قفزة $hop" : "hop $hop"} • ${ar ? "مهلة $win س" : "${win}h window"}',
-                      style: const TextStyle(fontSize: 12),
+                      reasonText.isNotEmpty ? '$baseSub\n$reasonText' : baseSub,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: st == 'rejected' ? SajjilTheme.crimson : null,
+                      ),
                     ),
                   ),
                 ),
@@ -1547,7 +1609,7 @@ class _StudentHomePageState extends State<StudentHomePage> {
 class _EditInfoCooldownPage extends StatefulWidget {
   final String currentName;
   final String currentId;
-  final Future<void> Function(String name, String id) onSave;
+  final Future<bool> Function(String name, String id) onSave;
 
   const _EditInfoCooldownPage({
     required this.currentName,
@@ -1710,8 +1772,12 @@ class _EditInfoCooldownPageState extends State<_EditInfoCooldownPage>
                       final cleanId = normalizeDigits(_idC.text).replaceAll(RegExp(r'\D'), '');
                       if (_nameC.text.trim().isEmpty || cleanId.length < 4 || cleanId.length > 20) return;
                       _done = true;
+                      final ok = await widget.onSave(_nameC.text, cleanId);
+                      if (!ok) {
+                        _done = false;
+                        return;
+                      }
                       await LocalDb.removeKv(_kvKey);
-                      await widget.onSave(_nameC.text, cleanId);
                       if (context.mounted) Navigator.pop(context);
                     },
               child: Text(tr('save')),
@@ -1732,7 +1798,7 @@ class _EditInfoCooldownPageState extends State<_EditInfoCooldownPage>
 }
 
 class _StudentRegistrationView extends StatefulWidget {
-  final Future<void> Function(String name, String id) onSave;
+  final Future<bool> Function(String name, String id) onSave;
   const _StudentRegistrationView({required this.onSave});
 
   @override
@@ -1742,6 +1808,7 @@ class _StudentRegistrationView extends StatefulWidget {
 class _StudentRegistrationViewState extends State<_StudentRegistrationView> {
   final _nameCtrl = TextEditingController();
   final _idCtrl = TextEditingController();
+  bool _saving = false;
 
   @override
   void dispose() {
@@ -1752,6 +1819,7 @@ class _StudentRegistrationViewState extends State<_StudentRegistrationView> {
 
   @override
   Widget build(BuildContext context) {
+    final ar = appLang.value == 'ar';
     return Scaffold(
       appBar: AppBar(title: Text(tr('reg_title'))),
       body: Center(
@@ -1766,7 +1834,22 @@ class _StudentRegistrationViewState extends State<_StudentRegistrationView> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Text(tr('reg_hint'), style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 12),
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: SajjilTheme.amber.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: SajjilTheme.amber.withValues(alpha: 0.35)),
+                      ),
+                      child: Text(
+                        ar
+                            ? 'تنبيه مهم: هذا الهاتف يُربط برقمك الجامعي رسميًا (قفل جهازين لمدة 7 أيام) لمنع تسجيل الحضور بالإنابة لصديق.'
+                            : 'Security notice: This phone is bound to your Student ID on the server to prevent proxy attendance.',
+                        style: const TextStyle(fontSize: 12, height: 1.4),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
                     TextField(controller: _nameCtrl, decoration: InputDecoration(labelText: tr('name'))),
                     const SizedBox(height: 12),
                     TextField(
@@ -1776,15 +1859,21 @@ class _StudentRegistrationViewState extends State<_StudentRegistrationView> {
                     ),
                     const SizedBox(height: 18),
                     FilledButton(
-                      onPressed: () {
-                        final cleanId = normalizeDigits(_idCtrl.text).replaceAll(RegExp(r'\D'), '');
-                        if (_nameCtrl.text.trim().isEmpty || cleanId.length < 4 || cleanId.length > 20) {
-                          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('err_id'))));
-                          return;
-                        }
-                        widget.onSave(_nameCtrl.text, cleanId);
-                      },
-                      child: Text(tr('save')),
+                      onPressed: _saving
+                          ? null
+                          : () async {
+                              final cleanId = normalizeDigits(_idCtrl.text).replaceAll(RegExp(r'\D'), '');
+                              if (_nameCtrl.text.trim().isEmpty || cleanId.length < 4 || cleanId.length > 20) {
+                                ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('err_id'))));
+                                return;
+                              }
+                              setState(() => _saving = true);
+                              await widget.onSave(_nameCtrl.text, cleanId);
+                              if (mounted) setState(() => _saving = false);
+                            },
+                      child: _saving
+                          ? const SizedBox(height: 18, width: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                          : Text(tr('save')),
                     ),
                   ],
                 ),
