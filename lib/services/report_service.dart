@@ -319,6 +319,7 @@ class ReportService {
   }) async {
     final students = await LocalDb.getStudents(subject.id);
     final entries = await LocalDb.getAttendance(session.id);
+    final bonus = await LocalDb.getAdjustmentTotals(subject.id);
     final presentMap = {for (final e in entries) e.studentId: e};
 
     final excel = Excel.createExcel();
@@ -331,6 +332,7 @@ class ReportService {
       TextCellValue('الرقم الجامعي'),
       TextCellValue('الاسم'),
       TextCellValue('الحالة'),
+      TextCellValue('البونص'),
       TextCellValue('الطريقة'),
       TextCellValue('الجهاز'),
     ]);
@@ -343,6 +345,7 @@ class ReportService {
         TextCellValue(st.studentId),
         TextCellValue(st.name),
         TextCellValue(entry != null ? 'حاضر' : 'غائب'),
+        IntCellValue(bonus[st.studentId] ?? 0),
         TextCellValue(entry?.method.toUpperCase() ?? '-'),
         TextCellValue(entry?.deviceTag ?? '-'),
       ]);

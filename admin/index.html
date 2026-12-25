@@ -228,6 +228,7 @@ tbody tr:hover td{background:var(--surface2)}
     <div class="sb-sec">العمليات</div>
     <button class="nav-btn" data-v="finance"><span class="nav-l">💳 المالية والفواتير</span><span class="sb-badge" id="bdgBills" style="display:none">!</span></button>
     <button class="nav-btn" data-v="control"><span class="nav-l">🎛️ التحكم والإعلانات</span></button>
+    <button class="nav-btn" data-v="courses"><span class="nav-l">🎓 الكورسات والشركاء</span></button>
     <button class="nav-btn" data-v="support"><span class="nav-l">💬 مكتب الدعم</span><span class="sb-badge" id="bdgSup" style="display:none"></span></button>
 
     <div class="sb-sec">النظام</div>
@@ -505,6 +506,35 @@ tbody tr:hover td{background:var(--surface2)}
         </div>
       </section>
 
+      <!-- COURSES DIRECTORY -->
+      <section id="v_courses" hidden>
+        <div class="page-head">
+          <div><h1>دليل الكورسات والتدريب</h1><p>أضف كورسات وأماكن تدريب متعاقدة مع سجّل (تظهر للطلاب في قسم الكورسات كإعلان غير مباشر ومفيد).</p></div>
+        </div>
+        <div class="card" style="margin-bottom:14px">
+          <div class="sec-h"><h2>إضافة / تعديل كورس شريك</h2><button class="btn btn-ghost" onclick="clearCourseForm()">جديد</button></div>
+          <input type="hidden" id="crs_id">
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px">
+            <div class="field" style="margin:0"><label>اسم الكورس *</label><input id="crs_title" class="inp" placeholder="مثال: أساسيات Cyber Security"></div>
+            <div class="field" style="margin:0"><label>الجهة / الأكاديمية</label><input id="crs_prov" class="inp" placeholder="مثال: أكاديمية كذا"></div>
+            <div class="field" style="margin:0"><label>التصنيف</label><select id="crs_cat" class="inp"><option value="cyber">سايبر سيكيورتي</option><option value="programming">برمجة</option><option value="ai">ذكاء اصطناعي</option><option value="design">تصميم</option><option value="english">لغات</option><option value="business">إدارة وتطوير</option><option value="general">عام</option></select></div>
+            <div class="field" style="margin:0"><label>السعر / الخصم</label><input id="crs_price" class="inp" placeholder="مجاني أو خصم 25%"></div>
+            <div class="field" style="margin:0"><label>الطريقة</label><select id="crs_mode" class="inp"><option value="online">أونلاين</option><option value="offline">حضوري</option><option value="hybrid">هجين</option></select></div>
+            <div class="field" style="margin:0"><label>المدينة (للحضوري)</label><input id="crs_city" class="inp" placeholder="شبين الكوم / القاهرة"></div>
+            <div class="field" style="margin:0"><label>رابط التسجيل</label><input id="crs_url" class="inp" dir="ltr" placeholder="https://..."></div>
+          </div>
+          <div class="field" style="margin-top:10px"><label>وصف مختصر</label><textarea id="crs_desc" rows="2" class="inp" placeholder="ماذا سيتعلم الطالب ومزايا الشهادة..."></textarea></div>
+          <div style="display:flex;gap:14px;flex-wrap:wrap;align-items:center;margin-top:10px">
+            <label style="display:flex;gap:6px;align-items:center;font-size:13px"><input type="checkbox" id="crs_feat" class="switch"> مميّز ⭐</label>
+            <label style="display:flex;gap:6px;align-items:center;font-size:13px"><input type="checkbox" id="crs_act" class="switch" checked> ظاهر للطلاب</label>
+            <button class="btn btn-pri" onclick="saveCourse()">حفظ الكورس ✓</button>
+          </div>
+        </div>
+        <div class="card" style="padding:0;overflow:hidden">
+          <div class="tw"><table><thead><tr><th>الكورس</th><th>الجهة</th><th>التصنيف</th><th>الطريقة/السعر</th><th>النقرات</th><th>الحالة</th><th></th></tr></thead><tbody id="coursesBody"></tbody></table></div>
+        </div>
+      </section>
+
       <!-- 8. STORAGE & HEALTH -->
       <section id="v_storage" hidden>
         <div class="page-head"><div><h1>التخزين وصحة قاعدة البيانات</h1><p>حافظ على حجم Supabase صغيرًا بحذف إثباتات البث المؤقتة القديمة بأمان.</p></div></div>
@@ -623,8 +653,49 @@ async function loadAll(silent=false){
     D.ov=ov||{};D.docs=docs||[];D.exc=exc||[];D.cfg=cfg||{};D.rev=rev||[];D.sto=sto||[];D.hl=hl||{};D.pays=pays||[];
     $('lastUpd').textContent='آخر تحديث '+new Date().toLocaleTimeString('ar-EG',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
     renderOverview();renderUsers();renderExcuses();renderFinance();renderControl();renderStorage();
-    loadComm();loadSupport();loadTeam();
+    loadComm();loadSupport();loadTeam();loadCourses();
   }catch(e){if(!silent)toast('خطأ: '+e.message,true)}
+}
+
+async function loadCourses(){
+  try{
+    const list=await call('admin_list_courses');
+    D.courses=list||[];
+    $('coursesBody').innerHTML=D.courses.map(c=>`<tr>
+      <td><b>${esc(c.title)}</b>${c.is_featured?' ⭐':''}</td>
+      <td>${esc(c.provider||'—')}</td>
+      <td><span class="chip c-sky">${esc(c.category)}</span></td>
+      <td>${esc(c.delivery_mode)}${c.price_text?' • '+esc(c.price_text):''}</td>
+      <td><b>${c.clicks_count||0}</b></td>
+      <td><span class="chip ${c.is_active?'c-em':'c-mu'}">${c.is_active?'ظاهر':'مخفي'}</span></td>
+      <td style="white-space:nowrap">
+        <button class="btn btn-ghost" style="padding:4px 8px" onclick="editCourse('${c.id}')">تعديل</button>
+        <button class="btn btn-danger" style="padding:4px 8px" onclick="deleteCourse('${c.id}')">حذف</button>
+      </td>
+    </tr>`).join('')||'<tr><td colspan="7" class="empty">لسه مفيش كورسات مضافة — أضف أول كورس من الفورم فوق</td></tr>';
+  }catch(e){}
+}
+function clearCourseForm(){['crs_id','crs_title','crs_prov','crs_price','crs_city','crs_url','crs_desc'].forEach(i=>$(i).value='');$('crs_cat').value='cyber';$('crs_mode').value='online';$('crs_feat').checked=false;$('crs_act').checked=true}
+function editCourse(id){
+  const c=(D.courses||[]).find(x=>x.id===id);if(!c)return;
+  $('crs_id').value=c.id;$('crs_title').value=c.title||'';$('crs_prov').value=c.provider||'';$('crs_cat').value=c.category||'general';
+  $('crs_price').value=c.price_text||'';$('crs_mode').value=c.delivery_mode||'online';$('crs_city').value=c.city||'';
+  $('crs_url').value=c.url||'';$('crs_desc').value=c.description||'';$('crs_feat').checked=!!c.is_featured;$('crs_act').checked=c.is_active!==false;
+}
+async function saveCourse(){
+  const title=$('crs_title').value.trim();if(!title){toast('اكتب اسم الكورس أولًا',true);return}
+  try{
+    await call('admin_save_course',{
+      p_id:$('crs_id').value||null,p_title:title,p_description:$('crs_desc').value.trim(),p_url:$('crs_url').value.trim(),
+      p_category:$('crs_cat').value,p_provider:$('crs_prov').value.trim(),p_price_text:$('crs_price').value.trim(),
+      p_delivery_mode:$('crs_mode').value,p_city:$('crs_city').value.trim(),p_is_featured:$('crs_feat').checked,p_is_active:$('crs_act').checked
+    });
+    clearCourseForm();toast('تم حفظ الكورس ✓');loadCourses();
+  }catch(e){toast('خطأ: '+e.message,true)}
+}
+async function deleteCourse(id){
+  if(!confirm('متأكد من حذف هذا الكورس؟'))return;
+  try{await call('admin_delete_course',{p_id:id});toast('تم الحذف ✓');loadCourses()}catch(e){toast('خطأ: '+e.message,true)}
 }
 
 function onSearch(){renderUsers()}

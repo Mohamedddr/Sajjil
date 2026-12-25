@@ -7,6 +7,7 @@ import '../../core/theme.dart';
 import '../../data/local_db.dart';
 import '../../services/offline_sync_service.dart';
 import '../../services/supabase_service.dart';
+import '../shared/surveys_pages.dart';
 import 'student_bonus_page.dart';
 import 'student_grades_page.dart';
 
@@ -60,12 +61,14 @@ class StudentAlertsEngine {
       SupabaseService.fetchStudentGrades(studentId),
       SupabaseService.fetchStudentAnnouncements(studentId),
       SupabaseService.fetchStudentMyExcuses(studentId),
+      SupabaseService.fetchAllStudentSurveys(studentId),
     ]);
 
     final bonuses = results[0];
     final grades = results[1];
     final alerts = results[2];
     final excuses = results[3];
+    final surveys = results[4];
 
     final ar = appLang.value == 'ar';
     final items = <StudentAlertItem>[];
@@ -96,7 +99,7 @@ class StudentAlertsEngine {
     }
 
     for (final g in grades) {
-      final key = 'grade:${g['id'] ?? '${g['subject_name']}_${g['title']}'}';
+      final key = 'grade:${g['sheet_id'] ?? g['id'] ?? '${g['subject_name']}_${g['title']}'}';
       final isNew = !seen.contains(key);
       final score = (g['score'] as num?)?.toDouble() ?? 0;
       final max = (g['max_score'] as num?)?.toDouble() ?? 1;
@@ -105,7 +108,23 @@ class StudentAlertsEngine {
         kind: 'grade',
         title: ar ? '🔒 درجة سرية جديدة — ${g['subject_name'] ?? ""}' : 'New grade — ${g['subject_name'] ?? ""}',
         body: '${g['title'] ?? ''}: ${score % 1 == 0 ? score.toInt() : score} / ${max % 1 == 0 ? max.toInt() : max}',
-        timeStr: shortTs(g['created_at']),
+        timeStr: shortTs(g['published_at'] ?? g['created_at']),
+        unread: isNew,
+      );
+      items.add(it);
+      if (isNew) newOnes.add(it);
+    }
+
+    for (final sv in surveys) {
+      if (sv['answered'] == true) continue;
+      final key = 'survey:${sv['id']}';
+      final isNew = !seen.contains(key);
+      final it = StudentAlertItem(
+        key: key,
+        kind: 'survey',
+        title: ar ? '📊 استبيان جديد — ${sv['subject'] ?? ""}' : 'New survey — ${sv['subject'] ?? ""}',
+        body: '${sv['title'] ?? ''}',
+        timeStr: shortTs(sv['created_at']),
         unread: isNew,
       );
       items.add(it);
@@ -246,6 +265,7 @@ class _StudentAlertsPageState extends State<StudentAlertsPage> {
                           'bonus' => (Icons.stars_rounded, SajjilTheme.amber),
                           'grade' => (Icons.lock_outline_rounded, SajjilTheme.emerald),
                           'excuse' => (Icons.mail_rounded, SajjilTheme.violet),
+                          'survey' => (Icons.poll_rounded, SajjilTheme.mint),
                           _ => (Icons.campaign_rounded, SajjilTheme.cobaltSky),
                         };
                         return Card(
@@ -268,6 +288,8 @@ class _StudentAlertsPageState extends State<StudentAlertsPage> {
                                 Navigator.of(context).push(MaterialPageRoute(builder: (_) => StudentBonusPage(studentId: widget.studentId)));
                               } else if (it.kind == 'grade' || it.kind == 'announcement') {
                                 Navigator.of(context).push(MaterialPageRoute(builder: (_) => StudentGradesPage(studentId: widget.studentId)));
+                              } else if (it.kind == 'survey') {
+                                Navigator.of(context).push(MaterialPageRoute(builder: (_) => StudentSurveysPage(studentId: widget.studentId)));
                               }
                             },
                           ),

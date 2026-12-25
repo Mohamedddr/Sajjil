@@ -59,7 +59,17 @@ class _GradesPageState extends State<GradesPage> {
       return;
     }
 
-    final table = await ReportService.pickSpreadsheet();
+    ImportTable? table;
+    try {
+      table = await ReportService.pickSpreadsheet();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(backgroundColor: SajjilTheme.crimson, content: Text(ar ? 'فشل قراءة الملف: $e' : 'Read error: $e', style: const TextStyle(color: Colors.white))),
+        );
+      }
+      return;
+    }
     if (table == null || !mounted) return;
     final colCount = table.rows.map((r) => r.length).reduce((a, b) => a > b ? a : b);
     if (colCount < 2) {
@@ -67,6 +77,16 @@ class _GradesPageState extends State<GradesPage> {
         SnackBar(content: Text(ar ? 'الملف لازم يكون فيه عمودين على الأقل: الرقم الجامعي والدرجة.' : 'Need at least 2 columns: ID & Score.')),
       );
       return;
+    }
+
+    String sampleOf(int c) {
+      for (final r in table!.rows.take(5)) {
+        if (c < r.length && r[c].trim().isNotEmpty) {
+          final t = r[c].trim();
+          return t.length > 16 ? '${t.substring(0, 16)}…' : t;
+        }
+      }
+      return '—';
     }
 
     final titleC = TextEditingController(text: ar ? 'ميدتيرم' : 'Midterm');
@@ -94,24 +114,27 @@ class _GradesPageState extends State<GradesPage> {
                 const SizedBox(height: 10),
                 DropdownButtonFormField<int>(
                   initialValue: idCol,
+                  isExpanded: true,
                   decoration: InputDecoration(labelText: ar ? 'عمود الرقم الجامعي' : 'Student ID column'),
-                  items: List.generate(colCount, (c) => DropdownMenuItem(value: c, child: Text('${ar ? "عمود" : "Col"} ${c + 1}'))),
+                  items: List.generate(colCount, (c) => DropdownMenuItem(value: c, child: Text('${ar ? "عمود" : "Col"} ${c + 1}: ${sampleOf(c)}', overflow: TextOverflow.ellipsis))),
                   onChanged: (v) => setD(() => idCol = v ?? 0),
                 ),
                 const SizedBox(height: 8),
                 DropdownButtonFormField<int>(
                   initialValue: scoreCol,
+                  isExpanded: true,
                   decoration: InputDecoration(labelText: ar ? 'عمود الدرجة' : 'Score column'),
-                  items: List.generate(colCount, (c) => DropdownMenuItem(value: c, child: Text('${ar ? "عمود" : "Col"} ${c + 1}'))),
+                  items: List.generate(colCount, (c) => DropdownMenuItem(value: c, child: Text('${ar ? "عمود" : "Col"} ${c + 1}: ${sampleOf(c)}', overflow: TextOverflow.ellipsis))),
                   onChanged: (v) => setD(() => scoreCol = v ?? 1),
                 ),
                 const SizedBox(height: 8),
                 DropdownButtonFormField<int>(
                   initialValue: noteCol,
+                  isExpanded: true,
                   decoration: InputDecoration(labelText: ar ? 'عمود ملاحظة (اختياري)' : 'Note column (optional)'),
                   items: [
                     DropdownMenuItem(value: -1, child: Text(ar ? 'بدون ملاحظات' : 'None')),
-                    ...List.generate(colCount, (c) => DropdownMenuItem(value: c, child: Text('${ar ? "عمود" : "Col"} ${c + 1}'))),
+                    ...List.generate(colCount, (c) => DropdownMenuItem(value: c, child: Text('${ar ? "عمود" : "Col"} ${c + 1}: ${sampleOf(c)}', overflow: TextOverflow.ellipsis))),
                   ],
                   onChanged: (v) => setD(() => noteCol = v ?? -1),
                 ),

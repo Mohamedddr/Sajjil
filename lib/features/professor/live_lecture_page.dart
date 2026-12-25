@@ -1808,6 +1808,9 @@ class _LiveLecturePageState extends State<LiveLecturePage>
                             if (chosen == null) return;
                             await LocalDb.unmarkPresent(widget.session.id, st.studentId);
                             await LocalDbSignalV2.blacklistStudent(widget.session.id, st.studentId);
+                            if (SupabaseService.isSignedIn) {
+                              unawaited(SupabaseService.pushRemovedAttendance(sessionId: widget.session.id, studentId: st.studentId));
+                            }
                             _pushAlert(ar ? 'حذف حضور ${st.name}: $chosen' : 'Removed ${st.name}: $chosen');
                           } else {
                             final ok = await showDialog<bool>(

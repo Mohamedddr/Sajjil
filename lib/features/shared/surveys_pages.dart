@@ -202,9 +202,15 @@ class _StudentSurveysPageState extends State<StudentSurveysPage> {
 
   Future<void> _load() async {
     setState(() => _loading = true);
-    final courses = await LocalDb.getStudentCourses();
-    final codes = courses.map((c) => c.hall.trim()).where((s) => s.isNotEmpty).toList();
-    final rows = await SupabaseService.fetchStudentSurveys(shareCodes: codes, studentId: widget.studentId);
+    // Automatically loads surveys across ALL courses enrolled by University ID!
+    var rows = await SupabaseService.fetchAllStudentSurveys(widget.studentId);
+    if (rows.isEmpty) {
+      final courses = await LocalDb.getStudentCourses();
+      final codes = courses.map((c) => c.hall.trim()).where((s) => s.isNotEmpty).toList();
+      if (codes.isNotEmpty) {
+        rows = await SupabaseService.fetchStudentSurveys(shareCodes: codes, studentId: widget.studentId);
+      }
+    }
     if (mounted) {
       setState(() {
         _surveys = rows;

@@ -19,6 +19,7 @@ import '../../widgets/live_widgets.dart';
 import '../profile/profile_page.dart';
 import '../settings/settings_page.dart';
 import '../shared/surveys_pages.dart';
+import 'courses_catalog_page.dart';
 import 'student_alerts_page.dart';
 import 'student_bonus_page.dart';
 import 'student_grades_page.dart';
@@ -1178,6 +1179,30 @@ class _StudentHomePageState extends State<StudentHomePage> {
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
+            Card(
+              color: SajjilTheme.cobalt.withValues(alpha: 0.14),
+              child: ListTile(
+                leading: const CircleAvatar(
+                  backgroundColor: Color(0x2838BDF8),
+                  child: Icon(Icons.explore_rounded, color: SajjilTheme.cobaltSky),
+                ),
+                title: Text(
+                  ar ? 'استكشف الكورسات والتدريب' : 'Explore Courses & Training',
+                  style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5),
+                ),
+                subtitle: Text(
+                  ar
+                      ? 'ابحث عن كورس سايبر سيكيورتي، برمجة، ذكاء اصطناعي أو لغات'
+                      : 'Browse Cyber Security, Coding, AI & partner courses',
+                  style: const TextStyle(fontSize: 11.5),
+                ),
+                trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 15, color: SajjilTheme.cobaltSky),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const CoursesCatalogPage()),
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
             Card(
               child: ListTile(
                 leading: const CircleAvatar(

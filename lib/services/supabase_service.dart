@@ -629,6 +629,68 @@ class SupabaseService {
     return [];
   }
 
+  /// Fetches EVERY active survey across ALL courses where [studentId] is enrolled (no QR join needed!).
+  static Future<List<Map<String, dynamic>>> fetchAllStudentSurveys(String studentId) async {
+    final c = client;
+    if (c == null) return [];
+    final clean = studentId.replaceAll(RegExp(r'\D'), '');
+    if (clean.length < 4) return [];
+    try {
+      final res = await c.rpc('student_all_my_surveys', params: {
+        'p_student_id': clean,
+      }).timeout(const Duration(seconds: 12));
+      if (res is List) return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+    } catch (_) {}
+    return [];
+  }
+
+  /// Syncs a doctor's attendance removal to Supabase `public.removed_attendance`
+  /// so late offline proofs cannot silently re-add the removed student!
+  static Future<bool> pushRemovedAttendance({
+    required String sessionId,
+    required String studentId,
+  }) async {
+    final c = client;
+    final u = currentUser;
+    if (c == null || u == null) return false;
+    try {
+      await c.from('removed_attendance').upsert({
+        'session_id': sessionId,
+        'student_id': studentId.trim(),
+        'removed_by': u.id,
+        'removed_at': DateTime.now().toUtc().toIso8601String(),
+      }, onConflict: 'session_id,student_id').timeout(const Duration(seconds: 10));
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  // ---- Partner Courses & Training Directory (non-intrusive indirect ads!) ----
+  static Future<List<Map<String, dynamic>>> fetchPartnerCourses({
+    String query = '',
+    String category = '',
+  }) async {
+    final c = client;
+    if (c == null) return [];
+    try {
+      final res = await c.rpc('list_partner_courses', params: {
+        'p_query': query.trim(),
+        'p_category': category.trim(),
+      }).timeout(const Duration(seconds: 12));
+      if (res is List) return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+    } catch (_) {}
+    return [];
+  }
+
+  static Future<void> trackCourseClick(String courseId) async {
+    final c = client;
+    if (c == null) return;
+    try {
+      await c.rpc('track_course_click', params: {'p_course_id': courseId});
+    } catch (_) {}
+  }
+
   static Future<bool> answerSurvey({
     required String surveyId,
     required String studentId,
