@@ -290,6 +290,17 @@ class _StudentAlertsPageState extends State<StudentAlertsPage> {
                                 Navigator.of(context).push(MaterialPageRoute(builder: (_) => StudentGradesPage(studentId: widget.studentId)));
                               } else if (it.kind == 'survey') {
                                 Navigator.of(context).push(MaterialPageRoute(builder: (_) => StudentSurveysPage(studentId: widget.studentId)));
+                              } else if (it.kind == 'excuse') {
+                                showDialog<void>(
+                                  context: context,
+                                  builder: (dCtx) => AlertDialog(
+                                    title: Text(it.title),
+                                    content: Text(it.body.isNotEmpty ? it.body : (ar ? 'تم تحديث حالة عذرك من قِبل الدكتور.' : 'Excuse status updated.')),
+                                    actions: [
+                                      FilledButton(onPressed: () => Navigator.pop(dCtx), child: Text(ar ? 'تمام' : 'OK')),
+                                    ],
+                                  ),
+                                );
                               }
                             },
                           ),

@@ -691,6 +691,17 @@ class SupabaseService {
     } catch (_) {}
   }
 
+  /// Compact public RPC: returns official Egyptian universities & nested faculties in 1 tiny payload.
+  static Future<List<Map<String, dynamic>>> fetchUniversitiesCatalog() async {
+    final c = client;
+    if (c == null) return [];
+    try {
+      final res = await c.rpc('list_universities_catalog').timeout(const Duration(seconds: 12));
+      if (res is List) return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+    } catch (_) {}
+    return [];
+  }
+
   static Future<bool> answerSurvey({
     required String surveyId,
     required String studentId,

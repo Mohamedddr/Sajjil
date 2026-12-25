@@ -10,6 +10,7 @@ import '../../core/signal_v2.dart';
 import '../../core/theme.dart';
 import '../../data/local_db.dart';
 import '../../data/models.dart';
+import '../../services/catalog_service.dart';
 import '../../services/entitlement_service.dart';
 import '../../services/offline_sync_service.dart';
 import '../../services/report_service.dart';
@@ -203,16 +204,44 @@ class _ProfHomePageState extends State<ProfHomePage> {
   }
 
   Future<void> _addUniversity() async {
+    final ar = appLang.value == 'ar';
+    final catalog = await CatalogService.load();
+    if (!mounted) return;
     final ctrl = TextEditingController();
     final name = await showDialog<String>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(tr('add_university')),
-        content: TextField(controller: ctrl, autofocus: true, decoration: InputDecoration(labelText: tr('university_name'))),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('cancel'))),
-          FilledButton(onPressed: () => Navigator.pop(ctx, ctrl.text), child: Text(tr('save'))),
-        ],
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setD) => AlertDialog(
+          scrollable: true,
+          title: Text(tr('add_university')),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              DropdownButtonFormField<String>(
+                isExpanded: true,
+                decoration: InputDecoration(
+                  labelText: ar ? 'اختيار سريع من الدليل' : 'Quick pick from catalog',
+                ),
+                items: catalog
+                    .map((u) => DropdownMenuItem(value: u.label(ar), child: Text(u.label(ar), overflow: TextOverflow.ellipsis)))
+                    .toList(),
+                onChanged: (v) {
+                  if (v != null) setD(() => ctrl.text = v);
+                },
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: ctrl,
+                decoration: InputDecoration(labelText: ar ? 'أو اكتب اسم الجامعة/الكلية' : tr('university_name')),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('cancel'))),
+            FilledButton(onPressed: () => Navigator.pop(ctx, ctrl.text), child: Text(tr('save'))),
+          ],
+        ),
       ),
     );
     if (name == null || name.trim().isEmpty) return;

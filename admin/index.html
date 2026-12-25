@@ -229,6 +229,7 @@ tbody tr:hover td{background:var(--surface2)}
     <button class="nav-btn" data-v="finance"><span class="nav-l">💳 المالية والفواتير</span><span class="sb-badge" id="bdgBills" style="display:none">!</span></button>
     <button class="nav-btn" data-v="control"><span class="nav-l">🎛️ التحكم والإعلانات</span></button>
     <button class="nav-btn" data-v="courses"><span class="nav-l">🎓 الكورسات والشركاء</span></button>
+    <button class="nav-btn" data-v="catalog"><span class="nav-l">🏛 الجامعات والكليات</span></button>
     <button class="nav-btn" data-v="support"><span class="nav-l">💬 مكتب الدعم</span><span class="sb-badge" id="bdgSup" style="display:none"></span></button>
 
     <div class="sb-sec">النظام</div>
@@ -551,6 +552,31 @@ tbody tr:hover td{background:var(--surface2)}
         </div>
       </section>
 
+      <!-- UNIVERSITIES & FACULTIES CATALOG -->
+      <section id="v_catalog" hidden>
+        <div class="page-head">
+          <div><h1>كتالوج الجامعات والكليات</h1><p>الدليل الموحّد اللي بيظهر للدكتور والطالب أوفلاين وأونلاين عشان الأسماء متختلفش.</p></div>
+        </div>
+        <div class="bento-2" style="margin-bottom:14px">
+          <div class="card">
+            <div class="sec-h"><h2>إضافة جامعة للدليل</h2></div>
+            <div class="field"><label>اسم الجامعة (عربي) *</label><input id="cat_uar" class="inp" placeholder="مثال: جامعة المنوفية الأهلية"></div>
+            <div class="field"><label>اسم الجامعة (إنجليزي)</label><input id="cat_uen" class="inp" dir="ltr" placeholder="Menoufia National University"></div>
+            <button class="btn btn-pri" onclick="addCatalogUni()">+ إضافة جامعة</button>
+          </div>
+          <div class="card">
+            <div class="sec-h"><h2>إضافة كلية داخل جامعة</h2></div>
+            <div class="field"><label>اختر الجامعة *</label><select id="cat_uid" class="inp"></select></div>
+            <div class="field"><label>اسم الكلية (عربي) *</label><input id="cat_far" class="inp" placeholder="مثال: علوم الحاسب والذكاء الاصطناعي"></div>
+            <div class="field"><label>اسم الكلية (إنجليزي)</label><input id="cat_fen" class="inp" dir="ltr" placeholder="Computer Science & AI"></div>
+            <button class="btn btn-pri" onclick="addCatalogFac()">+ إضافة كلية</button>
+          </div>
+        </div>
+        <div class="card" style="padding:0;overflow:hidden">
+          <div class="tw"><table><thead><tr><th>الجامعة</th><th>الاسم الإنجليزي</th><th>عدد الكليات</th><th>الكليات (مختصر)</th><th></th></tr></thead><tbody id="catBody"></tbody></table></div>
+        </div>
+      </section>
+
       <!-- 8. STORAGE & HEALTH -->
       <section id="v_storage" hidden>
         <div class="page-head"><div><h1>التخزين وصحة قاعدة البيانات</h1><p>حافظ على حجم Supabase صغيرًا بحذف إثباتات البث المؤقتة القديمة بأمان.</p></div></div>
@@ -670,8 +696,37 @@ async function loadAll(silent=false){
     D.ov=ov||{};D.docs=docs||[];D.exc=exc||[];D.cfg=cfg||{};D.rev=rev||[];D.sto=sto||[];D.hl=hl||{};D.pays=pays||[];
     $('lastUpd').textContent='آخر تحديث '+new Date().toLocaleTimeString('ar-EG',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
     renderOverview();renderUsers();renderExcuses();renderFinance();renderControl();renderStorage();
-    loadComm();loadSupport();loadTeam();loadCourses();
+    loadComm();loadSupport();loadTeam();loadCourses();loadCatalog();
   }catch(e){if(!silent)toast('خطأ: '+e.message,true)}
+}
+
+async function loadCatalog(){
+  try{
+    const list=await call('list_universities_catalog');
+    D.catalog=list||[];
+    $('cat_uid').innerHTML=D.catalog.map(u=>`<option value="${u.id}">${esc(u.name_ar)}</option>`).join('');
+    $('catBody').innerHTML=D.catalog.map(u=>`<tr>
+      <td><b>${esc(u.name_ar)}</b></td>
+      <td dir="ltr">${esc(u.name_en||'—')}</td>
+      <td><span class="chip c-sky">${(u.faculties||[]).length}</span></td>
+      <td style="font-size:12px;color:var(--muted)">${esc((u.faculties||[]).slice(0,5).map(f=>f.name_ar).join(' • '))}${(u.faculties||[]).length>5?'…':''}</td>
+      <td><button class="btn btn-danger" style="padding:4px 8px" onclick="delCatalogUni('${u.id}')">حذف</button></td>
+    </tr>`).join('')||'<tr><td colspan="5" class="empty">لا توجد جامعات بعد</td></tr>';
+  }catch(e){}
+}
+async function addCatalogUni(){
+  const name_ar=$('cat_uar').value.trim(),name_en=$('cat_uen').value.trim();
+  if(!name_ar){toast('اكتب اسم الجامعة أولًا',true);return}
+  try{await call('admin_save_university',{p_name_ar:name_ar,p_name_en:name_en});$('cat_uar').value='';$('cat_uen').value='';toast('تمت إضافة الجامعة ✓');loadCatalog()}catch(e){toast('خطأ: '+e.message,true)}
+}
+async function addCatalogFac(){
+  const uid=$('cat_uid').value,name_ar=$('cat_far').value.trim(),name_en=$('cat_fen').value.trim();
+  if(!uid||!name_ar){toast('اختر الجامعة واكتب اسم الكلية',true);return}
+  try{await call('admin_save_faculty',{p_university_id:uid,p_name_ar:name_ar,p_name_en:name_en});$('cat_far').value='';$('cat_fen').value='';toast('تمت إضافة الكلية ✓');loadCatalog()}catch(e){toast('خطأ: '+e.message,true)}
+}
+async function delCatalogUni(id){
+  if(!confirm('حذف الجامعة وكل كلياتها من الدليل؟'))return;
+  try{await call('admin_delete_university',{p_id:id});toast('تم الحذف ✓');loadCatalog()}catch(e){toast('خطأ: '+e.message,true)}
 }
 
 async function loadCourses(){

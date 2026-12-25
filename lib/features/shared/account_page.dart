@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/i18n.dart';
 import '../../core/theme.dart';
+import '../../data/local_db.dart';
 import '../../services/supabase_service.dart';
 import '../onboarding/onboarding_pages.dart' show showEmailOtpDialog;
 import '../professor/backup_page.dart';
@@ -199,8 +200,25 @@ class _AccountPageState extends State<AccountPage> {
                           ),
                         );
                         if (ok == true) {
-                          await SupabaseService.deleteMyAccount();
-                          if (mounted) setState(() {});
+                          try {
+                            await SupabaseService.deleteMyAccount();
+                            await LocalDb.removeKv('cached_entitlements_v1');
+                            if (mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(content: Text(ar ? 'تم حذف حسابك السحابي بنجاح.' : 'Account deleted.')),
+                              );
+                              setState(() {});
+                            }
+                          } catch (e) {
+                            if (mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  backgroundColor: SajjilTheme.crimson,
+                                  content: Text(SupabaseService.friendlyAuthError(e, ar: ar), style: const TextStyle(color: Colors.white)),
+                                ),
+                              );
+                            }
+                          }
                         }
                       },
                       icon: const Icon(Icons.delete_forever_rounded),

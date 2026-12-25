@@ -28,7 +28,8 @@
   - `ble_service.dart` — البث والاستقبال (Android/iOS) وإدارة الأذونات.
   - `offline_sync_service.dart` — المزامنة في الخلفية (`Workmanager`) + الإشعارات والتذكيرات المجدولة.
   - `backup_service.dart` — **النسخ الاحتياطي والاستعادة** (ملف `.json.gz` مضغوط + السحابة + توافق مع تصدير الإدارة).
-  - `report_service.dart` — تصدير واستيراد **Excel / CSV** (وملفات مخصّصة عبر `AI Pro`) و**PDF**.
+  - `report_service.dart` — قارئ جداول ذكي ومحمي (`archive`+XML / HTML `.xls` / SpreadsheetML / UTF-16LE / UTF-8 CSV + حارس بايتات) وتصدير Excel وPDF.
+  - `catalog_service.dart` — كتالوج الجامعات والكليات المصرية (أوفلاين أولًا بكاش صغير من Supabase).
   - `entitlement_service.dart` — إدارة الباقات (`free` / `pro` / `ai_pro` / `institution`) مع الكاش الأوفلاين.
   - `ad_service.dart` — الإعلانات الخفيفة (Wi-Fi مفتوح / حد 10 MB يوميًا على باقة الموبايل).
 - **`lib/features/professor/`**
@@ -38,13 +39,14 @@
   - `backup_page.dart` — شاشة النسخ الاحتياطي والاستعادة.
   - `student_hub_page.dart` — البحث الشامل عن الطلاب وبطاقة الطالب 360°.
   - `bonus_page.dart` / `grades_page.dart` / `excuses_inbox_page.dart` — البونص، الدرجات السرية، صندوق الأعذار.
-- **`lib/features/student/`** — واجهة الطالب (`student_home_page.dart`، البونص، الدرجات، الاستبيانات، الأعذار).
+- **`lib/features/student/`** — واجهة الطالب (`student_home_page.dart`، `student_alerts_page.dart`، `courses_catalog_page.dart`، البونص، الدرجات، الاستبيانات، الأعذار).
 - **`lib/features/shared/`** — الحساب والسحابة (`account_page.dart`)، الدعم (`support_page.dart`)، الاستبيانات (`surveys_pages.dart`).
 - **`lib/features/settings/`** — الإعدادات (`settings_page.dart`).
 - **`lib/features/profile/`** — البروفايل الجامعي (`profile_page.dart`).
 - **`lib/widgets/`** — الكرة الذكية العائمة (`floating_ai_orb.dart`)، الرادار الحي (`live_widgets.dart`)، الإعلان الخفيف (`ad_banner_dialog.dart`).
 - **`admin/index.html`** — لوحة قيادة المؤسس (**Sajjil OS**): إدارة الدكاترة، الباقات، الحصص، الفواتير، تصدير **تقرير Excel كامل** و**نسخة JSON للاستعادة**.
-- **`supabase/functions/sajjil-assistant/index.ts`** — Edge Function الذكاء الاصطناعي (`v6`, `gemini-3.5-flash-lite`).
+- **`supabase/functions/sajjil-assistant/index.ts`** — Edge Function الذكاء الاصطناعي (`v8`, `gemini-3.5-flash-lite`، ذاكرة متعددة الرسائل + 19 فعل).
+- **`supabase/functions/admin-accounts/index.ts`** — Edge Function إدارة حسابات الدكاترة والمعيدين وتعيين كلمات السر المؤقتة (`v2`).
 - **`.github/workflows/build-apk.yml`** — البناء السحابي المجاني الموقّع رسميًا للـ APK (ARM64 + ARM).
 - **`docs/Sajjil_Study_2026.pdf`** — الدراسة المالية والتقنية (6 صفحات عربية).
 - **`backend/schema.sql`** — نسخة مرجعية من مخطط قاعدة البيانات.

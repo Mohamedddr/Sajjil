@@ -4,6 +4,7 @@ import '../../core/i18n.dart';
 import '../../core/security.dart';
 import '../../core/theme.dart';
 import '../../data/local_db.dart';
+import '../../services/catalog_service.dart';
 import '../../services/supabase_service.dart';
 import '../professor/backup_page.dart';
 import '../shared/account_page.dart';
@@ -92,27 +93,73 @@ class _ProfilePageState extends State<ProfilePage> {
 
   Future<void> _editMeta() async {
     final ar = appLang.value == 'ar';
+    final catalog = await CatalogService.load();
+    if (!mounted) return;
     final nCtrl = TextEditingController(text: _name);
     final uCtrl = TextEditingController(text: _university);
     final fCtrl = TextEditingController(text: _faculty);
+    CatalogUniversity? pickedUni = catalog.where((u) => u.nameAr == _university || u.nameEn == _university).firstOrNull;
+    String? pickedFac = _faculty.isNotEmpty ? _faculty : null;
+
     final ok = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(ar ? 'تعديل بياناتي' : 'Edit Profile'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(controller: nCtrl, decoration: InputDecoration(labelText: tr('name'))),
-            const SizedBox(height: 10),
-            TextField(controller: uCtrl, decoration: InputDecoration(labelText: tr('university_name'))),
-            const SizedBox(height: 10),
-            TextField(controller: fCtrl, decoration: InputDecoration(labelText: ar ? 'الكلية / القسم' : 'Faculty / Department')),
-          ],
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('cancel'))),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(tr('save'))),
-        ],
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setD) {
+          final facOptions = pickedUni?.faculties ?? (catalog.isNotEmpty ? catalog.first.faculties : const <CatalogFaculty>[]);
+          final facLabels = facOptions.map((f) => f.label(ar)).toList();
+          final curFacValue = (pickedFac != null && facLabels.contains(pickedFac)) ? pickedFac : null;
+          return AlertDialog(
+            scrollable: true,
+            title: Text(ar ? 'تعديل بياناتي' : 'Edit Profile'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                TextField(controller: nCtrl, decoration: InputDecoration(labelText: tr('name'))),
+                const SizedBox(height: 10),
+                DropdownButtonFormField<String>(
+                  initialValue: pickedUni?.id,
+                  isExpanded: true,
+                  decoration: InputDecoration(labelText: ar ? 'اختر الجامعة (اختياري)' : 'Pick university (optional)'),
+                  items: catalog
+                      .map((u) => DropdownMenuItem(value: u.id, child: Text(u.label(ar), overflow: TextOverflow.ellipsis)))
+                      .toList(),
+                  onChanged: (id) => setD(() {
+                    pickedUni = catalog.where((u) => u.id == id).firstOrNull;
+                    if (pickedUni != null) uCtrl.text = pickedUni!.label(ar);
+                    pickedFac = null;
+                  }),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: uCtrl,
+                  decoration: InputDecoration(labelText: ar ? 'أو اكتب اسم الجامعة يدويًا' : 'Or type university name'),
+                ),
+                const SizedBox(height: 10),
+                if (facLabels.isNotEmpty) ...[
+                  DropdownButtonFormField<String>(
+                    initialValue: curFacValue,
+                    isExpanded: true,
+                    decoration: InputDecoration(labelText: ar ? 'اختر الكلية' : 'Pick faculty'),
+                    items: facLabels
+                        .map((lbl) => DropdownMenuItem(value: lbl, child: Text(lbl, overflow: TextOverflow.ellipsis)))
+                        .toList(),
+                    onChanged: (val) => setD(() {
+                      pickedFac = val;
+                      if (val != null) fCtrl.text = val;
+                    }),
+                  ),
+                  const SizedBox(height: 8),
+                ],
+                TextField(controller: fCtrl, decoration: InputDecoration(labelText: ar ? 'الكلية / القسم' : 'Faculty / Department')),
+              ],
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('cancel'))),
+              FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(tr('save'))),
+            ],
+          );
+        },
       ),
     );
     if (ok != true) return;
