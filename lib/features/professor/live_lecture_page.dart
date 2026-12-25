@@ -446,7 +446,12 @@ class _LiveLecturePageState extends State<LiveLecturePage>
       await BleService.stopBroadcast();
       final now = DateTime.now();
       if (mounted) setState(() => _brActive = false);
-      unawaited(OfflineSyncService.markDoctorSessionEnded(_brSessionId));
+      await LocalDb.db.update(
+        'offline_sessions',
+        {'ended_at': now.millisecondsSinceEpoch},
+        where: 'local_session_id = ?',
+        whereArgs: [_brSessionId],
+      ).catchError((_) => 0);
       unawaited(_syncBrSession(liveActive: false, endedAt: now));
       return;
     }
@@ -457,14 +462,14 @@ class _LiveLecturePageState extends State<LiveLecturePage>
     }
     if (_scanning) await _stopScan();
 
-    // Queue locally IMMEDIATELY (non-blocking — zero UI lag even offline!)
+    // Queue locally IMMEDIATELY using `_brSessionId` (fixes Confirmation Round 2 mismatch!)
     await OfflineSyncService.queueDoctorOfflineSession(
-      localSessionId: widget.session.id,
+      localSessionId: _brSessionId,
       subjectId: widget.subject.id,
       remoteSubjectId: widget.subject.id,
       code: _brCode,
       secret: widget.session.secret,
-      startedAt: widget.session.startedAt,
+      startedAt: _brSessionStartedAt,
       maxHops: _maxHops,
       windowHours: _windowHours,
     );
@@ -566,6 +571,16 @@ class _LiveLecturePageState extends State<LiveLecturePage>
           return;
         }
 
+        // Cross-session device binding alert in AT mode too (matches BR mode!)
+        if (deviceTag.isNotEmpty && student.boundDeviceTag.isNotEmpty && student.boundDeviceTag != deviceTag) {
+          final ar = appLang.value == 'ar';
+          _pushAlert(
+            ar
+                ? 'تغيير جهاز: ${student.name} (متوقّع ${student.boundDeviceTag}، وصل من $deviceTag)'
+                : 'Device changed: ${student.name} (expected ${student.boundDeviceTag}, got $deviceTag)',
+          );
+        }
+
         if (!_presentMap.containsKey(studentId)) {
           final guestFrom = _resolveGuestCheck(student);
           if (guestFrom == null) return;
@@ -586,17 +601,18 @@ class _LiveLecturePageState extends State<LiveLecturePage>
       },
     );
 
-    // 20s auto-restart + 8s stale watchdog (mawgood-merged-main!)
+    // Safe BLE scan watchdog — strictly respects Android's 5-scans-per-30s OS throttle!
     _watchTimer?.cancel();
     _watchTimer = Timer.periodic(const Duration(seconds: 1), (_) async {
       if (!_scanning || !mounted) return;
       final now = DateTime.now();
       _scanTick++;
       _hits.removeWhere((t) => now.difference(t).inSeconds >= 10);
+      final sinceRestart = now.difference(_lastRestart).inSeconds;
       final stale = _lastHitAt != null &&
-          now.difference(_lastHitAt!).inSeconds >= 8 &&
-          now.difference(_lastRestart).inSeconds >= 8;
-      if (_scanTick % 20 == 0 || stale) {
+          now.difference(_lastHitAt!).inSeconds >= 15 &&
+          sinceRestart >= 12;
+      if ((_scanTick % 30 == 0 && sinceRestart >= 12) || stale) {
         _lastRestart = now;
         await BleService.restartRawScan();
       }

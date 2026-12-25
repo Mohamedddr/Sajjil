@@ -39,6 +39,10 @@ class LocalDb {
     _db = await openDatabase(
       dbPath,
       version: 3,
+      onConfigure: (d) async {
+        // Prevents SQLITE_BUSY when Workmanager background isolate writes during foreground use
+        await d.rawQuery('PRAGMA busy_timeout = 5000');
+      },
       onCreate: (d, _) async {
         await _createBaseTables(d);
         await _ensureV3Schema(d);
