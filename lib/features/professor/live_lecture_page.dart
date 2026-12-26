@@ -63,7 +63,6 @@ class _LiveLecturePageState extends State<LiveLecturePage>
   int _brTick = 0;
   int _brCurWin = -1;
   int _brSecLeft = SignalV2.rotationSeconds;
-  String _brToken = '';
   int _maxHops = 2;
   int _windowHours = 12;
   BlePowerLevel _txPower = BlePowerLevel.high;
@@ -295,7 +294,6 @@ class _LiveLecturePageState extends State<LiveLecturePage>
     final win = SignalV2.currentSlot();
     final tok = SignalV2.signToken(secret: widget.session.secret, slot: win);
     final accIdx = SignalV2.accIndexForHours(_windowHours);
-    _brToken = tok;
     _brCurWin = win;
     await BleService.startBrBroadcast(
       code: _brCode,
