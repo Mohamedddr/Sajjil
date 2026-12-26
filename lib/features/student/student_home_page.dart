@@ -1171,8 +1171,8 @@ class _StudentHomePageState extends State<StudentHomePage> {
                   const SizedBox(height: 6),
                   Text(
                     ar
-                        ? 'آخر إثبات: قفزة $_capturedHop • مهلة الرفع: $_capturedHours ساعة'
-                        : 'Last proof: hop $_capturedHop • window: ${_capturedHours}h',
+                        ? 'تم حفظ إشارة الحضور بنجاح • مهلة الرفع: $_capturedHours ساعة'
+                        : 'Check-in saved • upload window: ${_capturedHours}h',
                     textAlign: TextAlign.center,
                     style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
                   ),
@@ -1185,47 +1185,106 @@ class _StudentHomePageState extends State<StudentHomePage> {
     );
   }
 
+  String _formatCourseTime(int minutes, bool ar) {
+    if (minutes < 0 || minutes >= 24 * 60) return '';
+    final h24 = minutes ~/ 60;
+    final m = (minutes % 60).toString().padLeft(2, '0');
+    final isPm = h24 >= 12;
+    final h12 = (h24 % 12 == 0) ? 12 : (h24 % 12);
+    return '$h12:$m ${isPm ? (ar ? "م" : "PM") : (ar ? "ص" : "AM")}';
+  }
+
+  Future<void> _showManualCourseDialog({StudentCourse? existing}) async {
+    final ar = appLang.value == 'ar';
+    final nameCtrl = TextEditingController(text: existing?.name ?? '');
+    final hallCtrl = TextEditingController(text: existing?.hall ?? '');
+    int day = existing != null && existing.day >= 0 && existing.day <= 6 ? existing.day : 0;
+    int minutes = existing?.minutes ?? -1;
+
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setD) => AlertDialog(
+          title: Text(existing == null ? (ar ? 'إضافة مادة يدويًا' : 'Add Subject Manually') : (ar ? 'تعديل المادة' : 'Edit Subject')),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: nameCtrl,
+                  autofocus: true,
+                  decoration: InputDecoration(labelText: tr('subject_name')),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: hallCtrl,
+                  decoration: InputDecoration(labelText: ar ? 'القاعة / المدرج أو الكود (اختياري)' : 'Hall / Room or Code (optional)'),
+                ),
+                const SizedBox(height: 8),
+                DropdownButtonFormField<int>(
+                  initialValue: day,
+                  decoration: InputDecoration(labelText: tr('day')),
+                  items: List.generate(7, (i) => DropdownMenuItem(value: i, child: Text(tr('d$i')))),
+                  onChanged: (v) => setD(() => day = v ?? 0),
+                ),
+                const SizedBox(height: 8),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.schedule_rounded, color: SajjilTheme.cobaltSky),
+                  title: Text(ar ? 'وقت المحاضرة' : 'Lecture Time', style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700)),
+                  subtitle: Text(
+                    minutes >= 0 ? _formatCourseTime(minutes, ar) : (ar ? 'غير محدد (اضغط للاختيار)' : 'Not set (tap to pick)'),
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                  trailing: minutes >= 0
+                      ? IconButton(
+                          icon: const Icon(Icons.close_rounded, size: 18),
+                          onPressed: () => setD(() => minutes = -1),
+                        )
+                      : null,
+                  onTap: () async {
+                    final initial = minutes >= 0
+                        ? TimeOfDay(hour: minutes ~/ 60, minute: minutes % 60)
+                        : const TimeOfDay(hour: 9, minute: 0);
+                    final picked = await showTimePicker(context: ctx, initialTime: initial);
+                    if (picked != null) {
+                      setD(() => minutes = picked.hour * 60 + picked.minute);
+                    }
+                  },
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('cancel'))),
+            FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: SajjilTheme.emeraldDark, foregroundColor: Colors.white),
+              onPressed: () => Navigator.pop(ctx, true),
+              child: Text(tr('save')),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (ok == true && nameCtrl.text.trim().isNotEmpty) {
+      if (existing == null) {
+        await LocalDb.addStudentCourse(nameCtrl.text, hallCtrl.text, day, minutes);
+      } else {
+        await LocalDb.updateStudentCourse(existing.id, nameCtrl.text, hallCtrl.text, day, minutes);
+      }
+      await _init();
+    }
+  }
+
   Widget _buildCoursesTab() {
     final ar = appLang.value == 'ar';
     return Scaffold(
-      floatingActionButton: FloatingActionButton(
-        onPressed: () async {
-          final nameCtrl = TextEditingController();
-          final hallCtrl = TextEditingController();
-          int day = 0;
-          final ok = await showDialog<bool>(
-            context: context,
-            builder: (ctx) => StatefulBuilder(
-              builder: (ctx, setD) => AlertDialog(
-                title: Text(tr('add_subject')),
-                content: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    TextField(controller: nameCtrl, decoration: InputDecoration(labelText: tr('subject_name'))),
-                    const SizedBox(height: 8),
-                    TextField(controller: hallCtrl, decoration: InputDecoration(labelText: tr('hall'))),
-                    const SizedBox(height: 8),
-                    DropdownButtonFormField<int>(
-                      initialValue: day,
-                      decoration: InputDecoration(labelText: tr('day')),
-                      items: List.generate(7, (i) => DropdownMenuItem(value: i, child: Text(tr('d$i')))),
-                      onChanged: (v) => setD(() => day = v ?? 0),
-                    ),
-                  ],
-                ),
-                actions: [
-                  TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('cancel'))),
-                  FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(tr('save'))),
-                ],
-              ),
-            ),
-          );
-          if (ok == true && nameCtrl.text.trim().isNotEmpty) {
-            await LocalDb.addStudentCourse(nameCtrl.text, hallCtrl.text, day, -1);
-            await _init();
-          }
-        },
-        child: const Icon(Icons.add_rounded),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () => _showManualCourseDialog(),
+        backgroundColor: SajjilTheme.emeraldDark,
+        foregroundColor: Colors.white,
+        icon: const Icon(Icons.add_rounded),
+        label: Text(ar ? 'إضافة مادة يدويًا' : 'Add Subject'),
       ),
       body: RefreshIndicator(
         onRefresh: () => _syncEnrolledSubjects(silent: false),
@@ -1279,27 +1338,78 @@ class _StudentHomePageState extends State<StudentHomePage> {
               ),
             ),
             const SizedBox(height: 12),
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    ar ? 'موادي وجدولي (${_courses.length})' : 'My Subjects (${_courses.length})',
+                    style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+                  ),
+                ),
+                FilledButton.tonalIcon(
+                  onPressed: () => _showManualCourseDialog(),
+                  icon: const Icon(Icons.add_rounded, size: 18),
+                  label: Text(ar ? 'مادة يدوية' : 'Add manually'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
             if (_courses.isEmpty)
-              Padding(
-                padding: const EdgeInsets.all(24),
-                child: Text(tr('no_subjects'), textAlign: TextAlign.center),
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(20),
+                  child: Column(
+                    children: [
+                      Text(tr('no_subjects'), textAlign: TextAlign.center),
+                      const SizedBox(height: 10),
+                      FilledButton.icon(
+                        onPressed: () => _showManualCourseDialog(),
+                        icon: const Icon(Icons.add_rounded),
+                        label: Text(ar ? 'إضافة مادة يدويًا' : 'Add subject manually'),
+                      ),
+                    ],
+                  ),
+                ),
               )
             else
               ..._courses.map((c) {
                 final dayTxt = c.day >= 0 && c.day <= 6 ? tr('d${c.day}') : '';
+                final timeTxt = _formatCourseTime(c.minutes, ar);
                 return Padding(
                   padding: const EdgeInsets.only(bottom: 8),
                   child: Card(
                     child: ListTile(
-                      leading: const Icon(Icons.menu_book_rounded, color: SajjilTheme.emerald),
+                      onTap: () => _showManualCourseDialog(existing: c),
+                      leading: const CircleAvatar(
+                        backgroundColor: Color(0x1E10B981),
+                        child: Icon(Icons.menu_book_rounded, color: SajjilTheme.emerald),
+                      ),
                       title: Text(c.name, style: const TextStyle(fontWeight: FontWeight.w700)),
-                      subtitle: Text([dayTxt, c.hall.isNotEmpty ? '${ar ? "كود / قاعة:" : "Code:"} ${c.hall}' : ''].where((e) => e.isNotEmpty).join(' • ')),
-                      trailing: IconButton(
-                        icon: const Icon(Icons.delete_outline_rounded, color: SajjilTheme.crimson),
-                        onPressed: () async {
-                          await LocalDb.deleteStudentCourse(c.id);
-                          await _init();
-                        },
+                      subtitle: Text(
+                        [
+                          dayTxt,
+                          if (timeTxt.isNotEmpty) timeTxt,
+                          if (c.hall.isNotEmpty) '${ar ? "القاعة/الكود:" : "Hall/Code:"} ${c.hall}',
+                        ].where((e) => e.isNotEmpty).join(' • '),
+                      ),
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          IconButton(
+                            tooltip: ar ? 'تعديل' : 'Edit',
+                            icon: const Icon(Icons.edit_outlined, color: SajjilTheme.cobaltSky, size: 20),
+                            onPressed: () => _showManualCourseDialog(existing: c),
+                          ),
+                          IconButton(
+                            tooltip: tr('delete'),
+                            icon: const Icon(Icons.delete_outline_rounded, color: SajjilTheme.crimson, size: 20),
+                            onPressed: () async {
+                              await LocalDb.deleteStudentCourse(c.id);
+                              await _init();
+                            },
+                          ),
+                        ],
                       ),
                     ),
                   ),
@@ -1427,6 +1537,15 @@ class _StudentHomePageState extends State<StudentHomePage> {
     );
   }
 
+  String _friendlyExcuseType(String raw) {
+    final clean = raw.trim();
+    if (clean.isEmpty) return '';
+    final normalized = clean == 'sudden_birth' ? 'family_emergency' : clean;
+    final key = normalized.startsWith('ex_') ? normalized : 'ex_$normalized';
+    final label = tr(key);
+    return label == key ? clean : label;
+  }
+
   Widget _buildExcusesTab() {
     const excuseTypes = [
       'ex_medical',
@@ -1438,7 +1557,7 @@ class _StudentHomePageState extends State<StudentHomePage> {
       'ex_treatment_abroad',
       'ex_official_activity',
       'ex_accident',
-      'ex_sudden_birth',
+      'ex_family_emergency',
     ];
     return Scaffold(
       floatingActionButton: FloatingActionButton.extended(
@@ -1447,52 +1566,92 @@ class _StudentHomePageState extends State<StudentHomePage> {
           final detCtrl = TextEditingController();
           String typeKey = excuseTypes.first;
           String? pickedCourse = _courses.isNotEmpty ? _courses.first.name : null;
+          DateTime absenceDate = DateTime.now();
           final ok = await showDialog<bool>(
             context: context,
             builder: (ctx) => StatefulBuilder(
-              builder: (ctx, setD) => AlertDialog(
-                title: Text(tr('add_excuse')),
-                content: SingleChildScrollView(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (_courses.isNotEmpty) ...[
+              builder: (ctx, setD) {
+                final ar = appLang.value == 'ar';
+                final docHintKey = 'exd_${typeKey.replaceFirst('ex_', '')}';
+                final docHint = tr(docHintKey);
+                final dateStr =
+                    '${absenceDate.year}-${absenceDate.month.toString().padLeft(2, '0')}-${absenceDate.day.toString().padLeft(2, '0')}';
+                return AlertDialog(
+                  title: Text(tr('add_excuse')),
+                  content: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (_courses.isNotEmpty) ...[
+                          DropdownButtonFormField<String>(
+                            initialValue: pickedCourse,
+                            decoration: InputDecoration(labelText: ar ? 'اختر المادة من جدولك' : 'Pick enrolled course'),
+                            items: _courses
+                                .map((c) => DropdownMenuItem(value: c.name, child: Text(c.name, overflow: TextOverflow.ellipsis)))
+                                .toList(),
+                            onChanged: (v) => setD(() {
+                              pickedCourse = v;
+                              if (v != null) subCtrl.text = v;
+                            }),
+                          ),
+                          const SizedBox(height: 8),
+                        ],
+                        TextField(controller: subCtrl, decoration: InputDecoration(labelText: tr('excuse_subject'))),
+                        const SizedBox(height: 8),
                         DropdownButtonFormField<String>(
-                          initialValue: pickedCourse,
-                          decoration: InputDecoration(labelText: appLang.value == 'ar' ? 'اختر المادة من جدولك' : 'Pick enrolled course'),
-                          items: _courses
-                              .map((c) => DropdownMenuItem(value: c.name, child: Text(c.name, overflow: TextOverflow.ellipsis)))
-                              .toList(),
-                          onChanged: (v) => setD(() {
-                            pickedCourse = v;
-                            if (v != null) subCtrl.text = v;
-                          }),
+                          initialValue: typeKey,
+                          decoration: InputDecoration(labelText: ar ? 'نوع العذر' : 'Excuse type'),
+                          items: excuseTypes.map((k) => DropdownMenuItem(value: k, child: Text(tr(k)))).toList(),
+                          onChanged: (v) => setD(() => typeKey = v ?? excuseTypes.first),
+                        ),
+                        if (docHint != docHintKey) ...[
+                          const SizedBox(height: 6),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                            decoration: BoxDecoration(
+                              color: SajjilTheme.cobaltSky.withValues(alpha: 0.12),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Text(
+                              ar ? '📄 المستند المطلوب: $docHint' : '📄 Required document: $docHint',
+                              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: SajjilTheme.cobaltSky),
+                            ),
+                          ),
+                        ],
+                        const SizedBox(height: 8),
+                        OutlinedButton.icon(
+                          onPressed: () async {
+                            final picked = await showDatePicker(
+                              context: ctx,
+                              initialDate: absenceDate,
+                              firstDate: DateTime.now().subtract(const Duration(days: 60)),
+                              lastDate: DateTime.now().add(const Duration(days: 7)),
+                            );
+                            if (picked != null) setD(() => absenceDate = picked);
+                          },
+                          icon: const Icon(Icons.calendar_today_rounded, size: 17),
+                          label: Text(ar ? 'تاريخ الغياب: $dateStr' : 'Absence date: $dateStr'),
                         ),
                         const SizedBox(height: 8),
+                        TextField(controller: detCtrl, maxLines: 3, decoration: InputDecoration(labelText: tr('excuse_note'))),
                       ],
-                      TextField(controller: subCtrl, decoration: InputDecoration(labelText: tr('excuse_subject'))),
-                      const SizedBox(height: 8),
-                      DropdownButtonFormField<String>(
-                        initialValue: typeKey,
-                        decoration: InputDecoration(labelText: appLang.value == 'ar' ? 'نوع العذر' : 'Excuse type'),
-                        items: excuseTypes.map((k) => DropdownMenuItem(value: k, child: Text(tr(k)))).toList(),
-                        onChanged: (v) => setD(() => typeKey = v ?? excuseTypes.first),
-                      ),
-                      const SizedBox(height: 8),
-                      TextField(controller: detCtrl, maxLines: 3, decoration: InputDecoration(labelText: tr('excuse_note'))),
-                    ],
+                    ),
                   ),
-                ),
-                actions: [
-                  TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('cancel'))),
-                  FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(tr('save'))),
-                ],
-              ),
+                  actions: [
+                    TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('cancel'))),
+                    FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(tr('save'))),
+                  ],
+                );
+              },
             ),
           );
           if (ok == true && subCtrl.text.trim().isNotEmpty && detCtrl.text.trim().isNotEmpty) {
             final ar = appLang.value == 'ar';
-            await LocalDb.addExcuse(subCtrl.text, '[${tr(typeKey)}] ${detCtrl.text}');
+            final dateStr =
+                '${absenceDate.year}-${absenceDate.month.toString().padLeft(2, '0')}-${absenceDate.day.toString().padLeft(2, '0')}';
+            final fullDetails = '($dateStr) ${detCtrl.text.trim()}';
+            await LocalDb.addExcuse(subCtrl.text, '[${tr(typeKey)}] $fullDetails');
             final matchCourse = _courses.where((c) => c.name.contains(subCtrl.text.trim()) || c.hall == subCtrl.text.trim()).firstOrNull;
             final shareCode = matchCourse?.hall.trim() ?? subCtrl.text.trim();
             final sent = await SupabaseService.submitStudentExcuse(
@@ -1500,7 +1659,7 @@ class _StudentHomePageState extends State<StudentHomePage> {
               studentId: _studentId,
               studentName: _name,
               excuseType: typeKey.replaceFirst('ex_', ''),
-              details: detCtrl.text.trim(),
+              details: fullDetails,
             );
             if (sent) {
               try {
@@ -1562,7 +1721,7 @@ class _StudentHomePageState extends State<StudentHomePage> {
                               ),
                             ],
                           ),
-                          subtitle: Text('[${rx['excuse_type'] ?? ''}] ${rx['details'] ?? ''}${reply.isNotEmpty ? "\n${ar ? "رد الدكتور:" : "Reply:"} $reply" : ""}'),
+                          subtitle: Text('[${_friendlyExcuseType('${rx['excuse_type'] ?? ''}')}] ${rx['details'] ?? ''}${reply.isNotEmpty ? "\n${ar ? "رد الدكتور:" : "Reply:"} $reply" : ""}'),
                         ),
                       );
                     }),

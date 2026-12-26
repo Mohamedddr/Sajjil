@@ -105,6 +105,7 @@ class LocalDb {
     await addCol('students', 'home_section_id', "TEXT NOT NULL DEFAULT ''");
     await addCol('sessions', 'section_id', "TEXT NOT NULL DEFAULT ''");
     await addCol('sessions', 'week_number', 'INTEGER NOT NULL DEFAULT 1');
+    await addCol('sessions', 'title', "TEXT NOT NULL DEFAULT ''");
     await addCol('attendance', 'guest_from_section_id', "TEXT NOT NULL DEFAULT ''");
   }
 
@@ -144,6 +145,7 @@ class LocalDb {
         id TEXT PRIMARY KEY,
         subject_id TEXT NOT NULL,
         code TEXT NOT NULL,
+        title TEXT NOT NULL DEFAULT '',
         secret TEXT NOT NULL,
         started_at INTEGER NOT NULL,
         note TEXT NOT NULL DEFAULT '',
@@ -710,7 +712,7 @@ class LocalDb {
 
   static Future<List<Map<String, Object?>>> getRecentSessions({int limit = 5}) async {
     return db.rawQuery('''
-      SELECT s.id, s.subject_id, s.code, s.secret, s.started_at, s.note,
+      SELECT s.id, s.subject_id, s.code, s.title, s.secret, s.started_at, s.note,
              s.mode, s.max_hops, s.window_hours, s.parent_session_id,
              s.round_number, s.confirm_policy, s.updated_at, s.deleted,
              sub.name AS subject_name, sub.code AS subject_code, sub.university_id,
@@ -738,6 +740,7 @@ class LocalDb {
   static Future<LectureSession> createSession({
     required String subjectId,
     required String code,
+    String title = '',
     required String secret,
     String mode = 'br',
     int maxHops = 2,
@@ -747,11 +750,13 @@ class LocalDb {
     String sectionId = '',
     int weekNumber = 1,
   }) async {
+    await _ensureV3Schema(db);
     final now = _now();
     final s = LectureSession(
       id: newId(),
       subjectId: subjectId,
       code: code,
+      title: title.trim(),
       secret: secret,
       startedAt: now,
       mode: mode,
@@ -767,6 +772,7 @@ class LocalDb {
       'id': s.id,
       'subject_id': s.subjectId,
       'code': s.code,
+      'title': s.title,
       'secret': s.secret,
       'started_at': s.startedAt,
       'note': '',
@@ -782,6 +788,16 @@ class LocalDb {
       'deleted': 0,
     });
     return s;
+  }
+
+  static Future<void> updateSessionTitle(String sessionId, String title) async {
+    await _ensureV3Schema(db);
+    await db.update(
+      'sessions',
+      {'title': title.trim(), 'updated_at': _now()},
+      where: 'id = ?',
+      whereArgs: [sessionId],
+    );
   }
 
   static Future<void> setConfirmPolicy(String sessionId, String policy) async {
@@ -936,6 +952,20 @@ class LocalDb {
       'day': day,
       'minutes': minutes,
     });
+  }
+
+  static Future<void> updateStudentCourse(String id, String name, String hall, int day, int minutes) async {
+    await db.update(
+      'student_courses',
+      {
+        'name': name.trim(),
+        'hall': hall.trim(),
+        'day': day,
+        'minutes': minutes,
+      },
+      where: 'id = ?',
+      whereArgs: [id],
+    );
   }
 
   static Future<void> deleteStudentCourse(String id) async {

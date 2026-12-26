@@ -398,6 +398,8 @@ class _AiAssistantPageState extends State<AiAssistantPage> {
         return ar ? '📊 تصدير Excel: ${act['title'] ?? ''}' : 'Export custom Excel';
       case 'export_custom_pdf':
         return ar ? '📄 تصدير PDF: ${act['title'] ?? ''}' : 'Export custom PDF';
+      case 'rename_lecture':
+        return ar ? '🏷️ تسمية محاضرة إلى «${act['new_title'] ?? ''}»' : 'Rename lecture';
       default:
         return '⚡ $t';
     }
@@ -536,6 +538,36 @@ class _AiAssistantPageState extends State<AiAssistantPage> {
             ? (ar ? '✓ وصلت الرسالة لـ $totalTargets طالب في $sentSubs مادة' : '✓ Sent to $totalTargets student(s)')
             : (ar ? '✓ وصلت الرسالة لكل طلاب $sentSubs مادة' : '✓ Sent to $sentSubs subject(s)');
 
+      case 'rename_lecture':
+        final newTitle = '${act['new_title'] ?? ''}'.trim();
+        final lecQ = '${act['lecture_query'] ?? ''}'.trim();
+        if (newTitle.isEmpty) return ar ? '⚠️ حدد الاسم الجديد للمحاضرة' : 'Missing new lecture title';
+        final subFilter = _findSubjectIn(freshSubs, subQuery);
+        final candidates = subFilter != null ? await LocalDb.getSessions(subFilter.id) : null;
+        String? targetSessionId;
+        String targetCode = '';
+        if (candidates != null && candidates.isNotEmpty) {
+          final match = lecQ.isEmpty
+              ? candidates.first
+              : candidates.where((s) => s.code == lecQ || s.title.contains(lecQ)).firstOrNull ?? candidates.first;
+          targetSessionId = match.id;
+          targetCode = match.code;
+        } else {
+          final recentAll = await LocalDb.getRecentSessions(limit: 15);
+          if (recentAll.isNotEmpty) {
+            final matchRow = lecQ.isEmpty
+                ? recentAll.first
+                : recentAll.where((r) => '${r['code']}' == lecQ || '${r['title'] ?? ''}'.contains(lecQ)).firstOrNull ?? recentAll.first;
+            targetSessionId = '${matchRow['id']}';
+            targetCode = '${matchRow['code'] ?? ''}';
+          }
+        }
+        if (targetSessionId == null || targetSessionId.isEmpty) {
+          return ar ? '⚠️ مفيش محاضرات لتسميتها لسه' : 'No lecture found';
+        }
+        await LocalDb.updateSessionTitle(targetSessionId, newTitle);
+        return ar ? '✓ اتسمّت المحاضرة ($targetCode) باسم «$newTitle»' : '✓ Renamed lecture $targetCode -> $newTitle';
+
       default:
         return ar ? '• تم تخطي خطوة ($type) في الدفعة' : 'Skipped $type';
     }
@@ -595,7 +627,7 @@ class _AiAssistantPageState extends State<AiAssistantPage> {
       return;
     }
 
-    if (type == 'rename_university' || type == 'move_subject' || type == 'rename_subject') {
+    if (type == 'rename_university' || type == 'move_subject' || type == 'rename_subject' || type == 'rename_lecture') {
       await _addBot(
         '$reply\n\n${_describeStep(action, ar)}',
         creditsUsed: creditsUsed,
@@ -749,8 +781,11 @@ class _AiAssistantPageState extends State<AiAssistantPage> {
         return;
       }
       final mode = '${action['mode'] ?? 'br'}' == 'at' ? 'at' : 'br';
+      final lecTitle = '${action['title'] ?? ''}'.trim();
       await _addBot(
-        ar ? '$reply\n\n📡 فتح محاضرة جديدة (${mode.toUpperCase()}) لمادة ${sub.name}.' : 'Launch ${sub.name} lecture.',
+        ar
+            ? '$reply\n\n📡 فتح محاضرة جديدة${lecTitle.isNotEmpty ? " («$lecTitle»)" : ""} (${mode.toUpperCase()}) لمادة ${sub.name}.'
+            : 'Launch ${sub.name} lecture.',
         creditsUsed: creditsUsed,
         actionLabel: ar ? 'ابدأ المحاضرة الآن' : 'Launch Lecture',
         onAction: () async {
@@ -758,6 +793,7 @@ class _AiAssistantPageState extends State<AiAssistantPage> {
           final s = await LocalDb.createSession(
             subjectId: sub.id,
             code: code,
+            title: lecTitle,
             secret: SajjilSecurity.generateSessionSecret(),
             mode: mode,
             maxHops: mode == 'br' ? 2 : 0,
@@ -1436,6 +1472,7 @@ class _AiAssistantPageState extends State<AiAssistantPage> {
           .map((r) => {
                 'subject': r['subject_name'],
                 'code': r['code'],
+                'title': r['title'],
                 'present': r['present_count'],
                 'total': r['total_students'],
                 'note': r['note'],

@@ -110,6 +110,7 @@ class LectureSession {
   final String id;
   final String subjectId;
   final String code;
+  final String title;
   final String secret;
   final int startedAt;
   final String note;
@@ -127,6 +128,7 @@ class LectureSession {
     required this.id,
     required this.subjectId,
     required this.code,
+    this.title = '',
     required this.secret,
     required this.startedAt,
     this.note = '',
@@ -145,6 +147,7 @@ class LectureSession {
         id: m['id'] as String,
         subjectId: m['subject_id'] as String,
         code: m['code'] as String,
+        title: (m['title'] as String?) ?? '',
         secret: m['secret'] as String,
         startedAt: m['started_at'] as int,
         note: (m['note'] as String?) ?? '',

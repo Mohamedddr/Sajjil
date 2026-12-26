@@ -10,8 +10,11 @@ import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:sajjil/core/arabic_pdf.dart';
 import 'package:sajjil/core/i18n.dart';
+import 'package:sajjil/core/runtime_guard.dart';
 import 'package:sajjil/core/security.dart';
 import 'package:sajjil/core/signal_v2.dart';
+import 'package:sajjil/core/supabase_config.dart';
+import 'package:sajjil/data/models.dart';
 import 'package:sajjil/services/backup_service.dart';
 import 'package:sajjil/services/report_service.dart';
 import 'package:sajjil/services/supabase_service.dart';
@@ -447,6 +450,39 @@ void main() {
         ),
       );
       expect(find.byType(ProfMascotAvatar), findsNWidgets(2));
+    });
+
+    test('RuntimeGuard seals/unseals strings and shields endpoints & protocol IDs accurately', () {
+      const sample = 'سجّل - https://example.com?token=123';
+      final sealed = RuntimeGuard.seal(sample, 0x57);
+      expect(sealed, isNotEmpty);
+      expect(RuntimeGuard.unseal(sealed, 0x57), sample);
+
+      expect(SajjilSupabaseConfig.url, startsWith('https://'));
+      expect(SajjilSupabaseConfig.url, contains('supabase.co'));
+      expect(SajjilSupabaseConfig.publishableKey, startsWith('sb_publishable_'));
+      expect(SajjilSupabaseConfig.googleWebClientId, endsWith('.apps.googleusercontent.com'));
+
+      expect(SignalV2.manufacturerId, 0x534A);
+      expect(SignalV2.magicByte0, 0x53);
+      expect(SignalV2.magicByte1, 0x4A);
+    });
+
+    test('LectureSession preserves custom title and excuses exclude sudden birth', () {
+      final session = LectureSession.fromMap({
+        'id': 's1',
+        'subject_id': 'sub1',
+        'code': '54321',
+        'title': 'مراجعة الميدتيرم',
+        'secret': 'sec',
+        'started_at': 1700000000000,
+      });
+      expect(session.title, 'مراجعة الميدتيرم');
+      expect(LectureSession.fromMap({'id': 's2', 'subject_id': 'sub1', 'code': '54322', 'secret': 'sec', 'started_at': 1}).title, '');
+
+      expect(tr('ex_sudden_birth'), 'ex_sudden_birth');
+      expect(tr('ex_family_emergency'), isNot('ex_family_emergency'));
+      expect(tr('exd_medical'), isNot('exd_medical'));
     });
   });
 }

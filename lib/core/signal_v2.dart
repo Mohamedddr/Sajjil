@@ -3,6 +3,8 @@ import 'dart:math';
 
 import 'package:crypto/crypto.dart';
 
+import 'runtime_guard.dart';
+
 enum LectureMode { unknown, at, br }
 
 class DetectedCode {
@@ -37,42 +39,43 @@ class SigV2Packet {
   });
 }
 
-/// Sajjil Isolated Signal v2 Protocol (100% separate from Mawgood / Radar Prof!):
-///   - Manufacturer ID: `0x534A` ('SJ') — NEVER collides with `0xFFFF` in the same hall!
-///   - Android prefixes: `SA` (Student Attend) / `SB` (Sajjil Broadcast)
-///   - iOS v2 128-bit UUID magic bytes: `[0x53, 0x4A]` ('SJ') — NEVER collides with `RP` (`0x52, 0x50`)!
-///
-/// 1. AT Mode — 4-digit codes (1000–4999)
-///    - Android mfgData (0x534A): "SA<studentId><code4>"
-///    - iOS SigV2 128-bit UUID: [0x53,0x4A,0x11, len, bcd(id,8), bcd(code4,2), 0, crc8]
-///
-/// 2. BR Mode — 5-digit codes (30000–89999) — FIRST digit encodes max relay hops!
-///      3xxxx -> 0 hops (no relay, small room)
-///      4xxxx -> 1 hop
-///      5xxxx -> 2 hops (normal hall)
-///      6xxxx -> 3 hops
-///      7xxxx -> 5 hops (large hall)
-///      8xxxx -> unlimited (practical cap 9, huge amphitheater)
-///    - Android mfgData (0x534A, 17 bytes): "SB<code5><hop0-9><acc0-5><token8hex>"
-///    - iOS SigV2 128-bit UUID: [0x53,0x4A,0x12, code24, (hop<<4)|acc, tok4, 0,0,0, 0, crc8]
-///    - Proof window hours (`acc` 0..5) is carried INSIDE the BLE packet so students
-///      always know the exact deadline even with zero internet!
-///    - Token rotates every 12 seconds: HMAC-SHA256(secret, windowIndex).substring(0, 8)
+/// Sajjil proximity signaling codec and packet framing.
 class SignalV2 {
   static const int rotationSeconds = 12;
   static const int relayDurationSeconds = 60;
   static const int studentBroadcastMinutes = 5;
-  static const int manufacturerId = 0x534A; // 'SJ' — isolated to Sajjil only!
-  static const int sajjilManufacturerId = 0x534A;
-  static const int magicByte0 = 0x53; // 'S'
-  static const int magicByte1 = 0x4A; // 'J'
+
+  static int get manufacturerId => RuntimeGuard.unmaskU16(0xCA7E, 0x9934);
+  static int get sajjilManufacturerId => manufacturerId;
+  static int get magicByte0 => RuntimeGuard.unmaskU8(0xEC, 0xBF);
+  static int get magicByte1 => RuntimeGuard.unmaskU8(0xF1, 0xBB);
 
   /// Acceptance window hours indexed by `acc` (0..5).
   static const List<int> windowOptionsHours = [12, 24, 48, 72, 168, 336];
   static const List<int> hopOptions = [0, 1, 2, 3, 5, 9]; // 9 = unlimited practical cap
 
-  static final RegExp brPattern = RegExp(r'^SB(\d{5})([0-9])([0-5])([0-9a-f]{8})$');
-  static final RegExp atPattern = RegExp(r'^SA(\d{5,16})(\d{4})$');
+  static final RegExp brPattern = RegExp(
+    RuntimeGuard.unseal(
+      const [
+        183, 244, 133, 249, 3, 40, 239, 244, 109, 230, 145, 35, 162, 37, 188,
+        116, 142, 169, 200, 186, 13, 36, 92, 150, 64, 240, 210, 21, 108, 197,
+        158, 42, 168, 176, 85, 86, 175, 41,
+      ],
+      0x4E,
+    ),
+  );
+  static final RegExp atPattern = RegExp(
+    RuntimeGuard.unseal(
+      const [
+        190, 239, 148, 134, 10, 49, 224, 205, 236, 63, 110, 234, 99, 18, 158,
+        134, 21, 86, 242, 11, 74,
+      ],
+      0x2F,
+    ),
+  );
+
+  static String get _atPrefix => RuntimeGuard.unseal(const [1, 206], 0x19);
+  static String get _brPrefix => RuntimeGuard.unseal(const [119, 5], 0x63);
 
   static int accIndexForHours(int hours) {
     final idx = windowOptionsHours.indexOf(hours);
@@ -150,7 +153,7 @@ class SignalV2 {
     return digest.substring(0, 8);
   }
 
-  /// 17-byte ASCII SB payload for Android ManufacturerData (0x534A).
+  /// Shielded 17-byte BR proximity payload.
   static String buildBrText({
     required String code5,
     required int hop,
@@ -160,7 +163,7 @@ class SignalV2 {
     final h = hop.clamp(0, 9);
     final a = accIndex.clamp(0, 5);
     final tok = tokenHex8.toLowerCase().padRight(8, '0').substring(0, 8);
-    return 'SB$code5$h$a$tok';
+    return '$_brPrefix$code5$h$a$tok';
   }
 
   static SigV2Packet? parseBrText(String raw) {
@@ -175,12 +178,12 @@ class SignalV2 {
     );
   }
 
-  /// SA payload for Android ManufacturerData (0x534A): "SA<studentId><code4>".
+  /// Shielded AT proximity payload.
   static String buildAtText({
     required String studentId,
     required String code4,
   }) {
-    return 'SA$studentId$code4';
+    return '$_atPrefix$studentId$code4';
   }
 
   static SigV2Packet? parseAtText(String raw) {

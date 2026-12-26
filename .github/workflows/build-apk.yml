@@ -65,7 +65,8 @@ jobs:
         run: |
           BUILD_NUM=$((100 + ${{ github.run_number }}))
           echo "Building Sajjil APK with versionCode=$BUILD_NUM"
-          flutter build apk --release --no-pub --target-platform android-arm64,android-arm --build-number=$BUILD_NUM
+          mkdir -p /tmp/sajjil-symbols
+          flutter build apk --release --no-pub --obfuscate --split-debug-info=/tmp/sajjil-symbols --target-platform android-arm64,android-arm --build-number=$BUILD_NUM
 
       - name: Clean signing files from runner
         if: always()

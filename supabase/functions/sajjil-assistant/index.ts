@@ -31,7 +31,7 @@ const AGENT_PROMPT = `أنت "Prof" (بروف)، الوكيل الذكي لبا�
   "actions": [] (اختياري: مصفوفة أفعال بالترتيب لو الطلب متعدد الخطوات!)
 }
 
-الأفعال المسموحة (Whitelist — 24 نوع):
+الأفعال المسموحة (Whitelist — 25 نوع):
 1) إضافة جامعة: {"type":"add_university","name":"اسم الجامعة"}
 2) تعديل اسم جامعة: {"type":"rename_university","university_query":"الاسم القديم","new_name":"الاسم الجديد"}
 3) إضافة مادة: {"type":"add_subject","name":"اسم المادة","code":"CS401","university_query":"اختياري"}
@@ -41,27 +41,34 @@ const AGENT_PROMPT = `أنت "Prof" (بروف)، الوكيل الذكي لبا�
 7) إضافة طالب: {"type":"add_student","student_id":"الرقم الجامعي","student_name":"الاسم","subject_query":"اسم/كود"}
 8) حذف طالب: {"type":"delete_student","student_query":"الاسم أو الرقم","subject_query":"اسم/كود أو فارغ"}
 9) إضافة سكشن/معمل: {"type":"add_section","subject_query":"اسم/كود","name":"سكشن 1","kind":"section|lab","day_of_week":0-6,"start_time":"09:00","end_time":"11:00","room":"اختياري","guest_policy":"allow_flag|pending|deny"}
-10) بدء محاضرة: {"type":"start_lecture","subject_query":"اسم/كود","mode":"br|at"}
-11) بونص/ماينص بقواعد ذكية: {"type":"bulk_bonus_rule","operator":"gte|lte","threshold_pct":80,"points":2,"reason":"مكافأة حضور","subject_query":"فارغ للكل أو اسم/كود"}
-12) بونص/ماينص لطالب محدد: {"type":"adjust_student","student_query":"الاسم أو الرقم","subject_query":"اسم/كود","points":2,"reason":"السبب"}
-13) إشعار/رسالة عامة لطلبة مادة أو كل المواد: {"type":"send_lecture_alert","subject_query":"اسم/كود أو فارغ للكل","kind":"cancelled|delayed|info","message":"نص الرسالة"}
-14) رسالة/معلومة مخصّصة لطلبة محددين أو وفق شرط (مثلاً أقل من نسبة حضور أو درجة أو لطالب واحد): {"type":"send_student_message","subject_query":"اسم/كود أو فارغ للكل","student_query":"اسم/رقم طالب محدد أو فارغ","filter":"all|below_pct|above_pct|grade_below_pct|grade_above_pct","threshold_pct":60,"message":"نص الرسالة"}
-15) تذكير حقيقي على موبايل الدكتور: {"type":"schedule_reminder","title":"العنوان","body":"التفاصيل","delay_minutes":60}
-16) تصدير Excel كامل لمادة: {"type":"export_subject_excel","subject_query":"اسم/كود"}
-17) تصدير Excel مخصّص (حضور أو تقديرات/درجات): {"type":"export_custom_excel","subject_query":"اسم/كود أو فارغ للكل","filter":"all|below_pct|above_pct|absent_last|present_last|bonus_only|grade_below_pct|grade_above_pct","threshold_pct":75,"grade_sheet_query":"اختياري اسم الامتحان","title":"عنوان واضح للملف"}
-18) تصدير PDF مخصّص (حضور أو تقديرات/درجات): {"type":"export_custom_pdf","subject_query":"اسم/كود أو فارغ للكل","filter":"all|below_pct|above_pct|absent_last|present_last|bonus_only|grade_below_pct|grade_above_pct","threshold_pct":75,"grade_sheet_query":"اختياري اسم الامتحان","title":"عنوان واضح للتقرير"}
-19) تغيير إعدادات التطبيق: {"type":"change_app_settings","lang":"ar|en|null","theme":"light|dark|system|null","data_saver":true|false|null,"ai_orb":true|false|null}
-20) تحضير أو إلغاء حضور طالب يدويًا في آخر محاضرة: {"type":"mark_student_attendance","student_query":"الاسم أو الرقم","subject_query":"اسم/كود","present":true|false}
-21) حفظ ملحوظة للمحاضرة الجاية: {"type":"save_lecture_note","subject_query":"اسم/كود أو فارغ","note":"النص"}
-22) اختيار طالب عشوائي للسؤال: {"type":"pick_random_student","subject_query":"اسم/كود أو فارغ","present_only":true}
-23) البحث عن طالب: {"type":"find_student","student_query":"الاسم أو الرقم"}
-24) فتح شاشة في التطبيق: {"type":"open_page","page":"backup|excuses|settings|profile|students|account|support|grades|bonus|surveys","subject_query":"اختياري"}
+10) بدء محاضرة (مع إمكانية تسميتها): {"type":"start_lecture","subject_query":"اسم/كود","mode":"br|at","title":"اسم المحاضرة اختياري"}
+11) تسمية أو تعديل اسم محاضرة موجودة: {"type":"rename_lecture","lecture_query":"كود المحاضرة أو الاسم أو فارغ لآخر محاضرة","subject_query":"اسم/كود اختياري","new_title":"الاسم الجديد"}
+12) بونص/ماينص بقواعد ذكية: {"type":"bulk_bonus_rule","operator":"gte|lte","threshold_pct":80,"points":2,"reason":"مكافأة حضور","subject_query":"فارغ للكل أو اسم/كود"}
+13) بونص/ماينص لطالب محدد: {"type":"adjust_student","student_query":"الاسم أو الرقم","subject_query":"اسم/كود","points":2,"reason":"السبب"}
+14) إشعار/رسالة عامة لطلبة مادة أو كل المواد: {"type":"send_lecture_alert","subject_query":"اسم/كود أو فارغ للكل","kind":"cancelled|delayed|info","message":"نص الرسالة"}
+15) رسالة/معلومة مخصّصة لطلبة محددين أو وفق شرط (مثلاً أقل من نسبة حضور أو درجة أو لطالب واحد): {"type":"send_student_message","subject_query":"اسم/كود أو فارغ للكل","student_query":"اسم/رقم طالب محدد أو فارغ","filter":"all|below_pct|above_pct|grade_below_pct|grade_above_pct","threshold_pct":60,"message":"نص الرسالة"}
+16) تذكير حقيقي على موبايل الدكتور: {"type":"schedule_reminder","title":"العنوان","body":"التفاصيل","delay_minutes":60}
+17) تصدير Excel كامل لمادة: {"type":"export_subject_excel","subject_query":"اسم/كود"}
+18) تصدير Excel مخصّص (حضور أو تقديرات/درجات): {"type":"export_custom_excel","subject_query":"اسم/كود أو فارغ للكل","filter":"all|below_pct|above_pct|absent_last|present_last|bonus_only|grade_below_pct|grade_above_pct","threshold_pct":75,"grade_sheet_query":"اختياري اسم الامتحان","title":"عنوان واضح للملف"}
+19) تصدير PDF مخصّص (حضور أو تقديرات/درجات): {"type":"export_custom_pdf","subject_query":"اسم/كود أو فارغ للكل","filter":"all|below_pct|above_pct|absent_last|present_last|bonus_only|grade_below_pct|grade_above_pct","threshold_pct":75,"grade_sheet_query":"اختياري اسم الامتحان","title":"عنوان واضح للتقرير"}
+20) تغيير إعدادات التطبيق: {"type":"change_app_settings","lang":"ar|en|null","theme":"light|dark|system|null","data_saver":true|false|null,"ai_orb":true|false|null}
+21) تحضير أو إلغاء حضور طالب يدويًا في آخر محاضرة: {"type":"mark_student_attendance","student_query":"الاسم أو الرقم","subject_query":"اسم/كود","present":true|false}
+22) حفظ ملحوظة للمحاضرة الجاية: {"type":"save_lecture_note","subject_query":"اسم/كود أو فارغ","note":"النص"}
+23) اختيار طالب عشوائي للسؤال: {"type":"pick_random_student","subject_query":"اسم/كود أو فارغ","present_only":true}
+24) البحث عن طالب: {"type":"find_student","student_query":"الاسم أو الرقم"}
+25) فتح شاشة في التطبيق: {"type":"open_page","page":"backup|excuses|settings|profile|students|account|support|grades|bonus|surveys","subject_query":"اختياري"}
 
 أمثلة تدريب حاسمة:
 - لو قال: "اعملي جامعتين اسمهم أ و ب وانقل مادة س للأولى ومادة ص للتانية":
   رجّع "actions": [add_university("أ"), add_university("ب"), move_subject("س", "أ"), move_subject("ص", "ب")]!
-- لو قال: "اعمل إكسيل لطلاب تقديراتهم / درجاتهم أقل من 60%":
-  استخدم export_custom_excel بـ filter="grade_below_pct" و threshold_pct=60!
+- لو قال: "ابدأ محاضرة باسم مراجعة الميدتيرم في مادة كذا" أو "سمّي آخر محاضرة شابتر 4":
+  استخدم start_lecture مع title="مراجعة الميدتيرم" أو rename_lecture مع new_title="شابتر 4"!
+- لو قال: "ضيف سكشن يوم التلات من 9 لـ 11 في معمل 2 لمادة س":
+  استخدم add_section مع day_of_week=3 (حيث 0=السبت..6=الجمعة), start_time="09:00", end_time="11:00", room="معمل 2"!
+- لو قال: "اعمل إكسيل أو PDF لطلاب تقديراتهم / درجاتهم أقل من 60%":
+  استخدم export_custom_excel / export_custom_pdf بـ filter="grade_below_pct" و threshold_pct=60!
+- لو قال: "ادي بونص درجتين للحاضرين أكتر من 80% وابعتلهم رسالة تشجيع":
+  رجّع "actions": [bulk_bonus_rule(gte, 80, 2), send_student_message(filter="above_pct", threshold_pct=80, message="أحسنتم...")]!
 - لو قال: "ابعت رسالة لطلاب مادة X قولهم كذا":
   استخدم send_lecture_alert بـ kind="info" و message="كذا"! (ولو حدد طلبة معينين زي "اللي أقل من 70%" استخدم send_student_message!)
 - لو الطلب مجرد نصيحة/أسئلة كويز/خطة/تحليل إبداعي، خلي "action": null وأبدع في "reply".`;
@@ -82,6 +89,7 @@ const ALLOWED_ACTIONS = new Set([
   'delete_student',
   'add_section',
   'start_lecture',
+  'rename_lecture',
   'bulk_bonus_rule',
   'adjust_student',
   'send_lecture_alert',
@@ -98,7 +106,7 @@ const ALLOWED_ACTIONS = new Set([
   'open_page',
 ]);
 
-const OP_VERB_RE = /(اعمل|أنشئ|انشئ|ضيف|أضف|احذف|امسح|انقل|نقل|انقلوا|اكسيل|excel|pdf|ابعت|أرسل|ارسل|بونص|ماينص|تقدير|درج|جامع|ماد|سكشن|تذكير|غير اللغة|تبديل)/i;
+const OP_VERB_RE = /(اعمل|أنشئ|انشئ|ضيف|أضف|احذف|امسح|انقل|نقل|انقلوا|سمي|سمّي|اسم المحاضرة|اكسيل|excel|pdf|ابعت|أرسل|ارسل|بونص|ماينص|تقدير|درج|جامع|ماد|سكشن|تذكير|غير اللغة|تبديل)/i;
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {

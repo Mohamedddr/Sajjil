@@ -755,7 +755,7 @@ class ReportService {
       TextCellValue('البونص'),
     ];
     for (final s in sessions.reversed) {
-      headers.add(TextCellValue('${s.code} (${fmtDateTime(s.startedAt).substring(0, 10)})'));
+      headers.add(TextCellValue(s.title.isNotEmpty ? '${s.title} (${s.code})' : '${s.code} (${fmtDateTime(s.startedAt).substring(0, 10)})'));
     }
     sheet.appendRow(headers);
 
@@ -849,6 +849,8 @@ class ReportService {
                 ),
                 pw.SizedBox(height: 4),
                 pw.Text(tx(ar ? 'المادة: ${subject.name} (${subject.code})' : 'Subject: ${subject.name} (${subject.code})')),
+                if (session.title.isNotEmpty)
+                  pw.Text(tx(ar ? 'اسم المحاضرة: ${session.title}' : 'Lecture: ${session.title}')),
                 pw.Text(tx(ar ? 'كود المحاضرة: ${session.code} | ${fmtDateTime(session.startedAt)}' : 'Lecture Code: ${session.code} | Date: ${fmtDateTime(session.startedAt)}')),
                 pw.Text(tx(ar ? 'الحضور: ${presentMap.length} / ${students.length}' : 'Present: ${presentMap.length} / ${students.length}')),
               ],
@@ -886,13 +888,14 @@ class ReportService {
 
     final dir = await getApplicationDocumentsDirectory();
     final safe = safeFileStem(subject.code.isNotEmpty ? subject.code : subject.name, fallback: 'Subject');
-    final filePath = p.join(dir.path, 'Sajjil_${safe}_Lec_${session.code}.pdf');
+    final lecPart = session.title.isNotEmpty ? safeFileStem(session.title, fallback: 'Lec_${session.code}') : 'Lec_${session.code}';
+    final filePath = p.join(dir.path, 'Sajjil_${safe}_$lecPart.pdf');
     final bytes = await doc.save();
     await File(filePath).writeAsBytes(bytes, flush: true);
 
     await Share.shareXFiles(
       [XFile(filePath)],
-      text: '${subject.name} — محاضرة ${session.code}',
+      text: '${subject.name}${session.title.isNotEmpty ? " — ${session.title}" : ""} — محاضرة ${session.code}',
     );
     return filePath;
   }
@@ -938,14 +941,15 @@ class ReportService {
 
     final dir = await getApplicationDocumentsDirectory();
     final safe = safeFileStem(subject.code.isNotEmpty ? subject.code : subject.name, fallback: 'Subject');
-    final filePath = p.join(dir.path, 'Sajjil_${safe}_Lec_${session.code}.xlsx');
+    final lecPart = session.title.isNotEmpty ? safeFileStem(session.title, fallback: 'Lec_${session.code}') : 'Lec_${session.code}';
+    final filePath = p.join(dir.path, 'Sajjil_${safe}_$lecPart.xlsx');
     final bytes = excel.encode();
     if (bytes == null) throw StateError('Failed to encode Excel file');
     await File(filePath).writeAsBytes(bytes, flush: true);
 
     await Share.shareXFiles(
       [XFile(filePath)],
-      text: '${subject.name} (${subject.code}) — محاضرة ${session.code}',
+      text: '${subject.name} (${subject.code})${session.title.isNotEmpty ? " — ${session.title}" : ""} — محاضرة ${session.code}',
     );
     return filePath;
   }

@@ -4,7 +4,7 @@ import '../../core/i18n.dart';
 import '../../core/theme.dart';
 import '../../services/supabase_service.dart';
 
-/// Doctor Excuses Inbox (10 official categories):
+/// Doctor Excuses Inbox (Official university categories):
 ///   Filters: الكل / معلّق / مقبول / مرفوض
 ///   Supports one-tap Approve / Reject with optional doctor reply!
 class ExcusesInboxPage extends StatefulWidget {
@@ -45,6 +45,18 @@ class _ExcusesInboxPageState extends State<ExcusesInboxPage> {
         _loading = false;
       });
     }
+  }
+
+  String _excuseTitle(String raw) {
+    final clean = raw.trim();
+    if (clean.isEmpty) return '';
+    final normalized = clean == 'sudden_birth' ? 'family_emergency' : clean;
+    final key = normalized.startsWith('ex_') ? normalized : 'ex_$normalized';
+    final label = tr(key);
+    final docKey = 'exd_${key.replaceFirst('ex_', '')}';
+    final doc = tr(docKey);
+    if (label == key) return clean;
+    return doc != docKey ? '$label ($doc)' : label;
   }
 
   Future<void> _decide(String id, String newStatus) async {
@@ -152,7 +164,14 @@ class _ExcusesInboxPageState extends State<ExcusesInboxPage> {
                                           ],
                                         ),
                                         const SizedBox(height: 4),
-                                        Text('[${r['excuse_type']}] ${r['details']}'),
+                                        Text(
+                                          _excuseTitle('${r['excuse_type'] ?? ''}'),
+                                          style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: SajjilTheme.cobaltSky),
+                                        ),
+                                        if ('${r['details'] ?? ''}'.trim().isNotEmpty) ...[
+                                          const SizedBox(height: 2),
+                                          Text('${r['details']}'),
+                                        ],
                                         if (reply.isNotEmpty) ...[
                                           const SizedBox(height: 6),
                                           Text(

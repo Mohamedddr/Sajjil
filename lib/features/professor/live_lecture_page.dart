@@ -104,7 +104,56 @@ class _LiveLecturePageState extends State<LiveLecturePage>
   List<LectureSession> _rounds = [];
   String _search = '';
   String _prevNote = '';
+  String _sessionTitle = '';
   late final TextEditingController _noteCtrl;
+
+  LectureSession get _effectiveSession => LectureSession(
+        id: widget.session.id,
+        subjectId: widget.session.subjectId,
+        code: widget.session.code,
+        title: _sessionTitle,
+        secret: widget.session.secret,
+        startedAt: widget.session.startedAt,
+        note: _noteCtrl.text.trim(),
+        mode: widget.session.mode,
+        maxHops: widget.session.maxHops,
+        windowHours: widget.session.windowHours,
+        parentSessionId: widget.session.parentSessionId,
+        roundNumber: widget.session.roundNumber,
+        confirmPolicy: widget.session.confirmPolicy,
+        sectionId: widget.session.sectionId,
+        weekNumber: widget.session.weekNumber,
+        updatedAt: widget.session.updatedAt,
+      );
+
+  Future<void> _renameCurrentLecture() async {
+    final ar = appLang.value == 'ar';
+    final ctrl = TextEditingController(text: _sessionTitle);
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(ar ? 'تسمية المحاضرة' : 'Rename Lecture'),
+        content: TextField(
+          controller: ctrl,
+          autofocus: true,
+          decoration: InputDecoration(
+            labelText: ar ? 'اسم المحاضرة (اختياري)' : 'Lecture name (optional)',
+            hintText: ar ? 'مثال: محاضرة 5 — مراجعة' : 'e.g. Lecture 5 — Review',
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('cancel'))),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(tr('save'))),
+        ],
+      ),
+    );
+    if (ok == true) {
+      await LocalDb.updateSessionTitle(widget.session.id, ctrl.text);
+      if (mounted) {
+        setState(() => _sessionTitle = ctrl.text.trim());
+      }
+    }
+  }
 
   @override
   void initState() {
@@ -124,6 +173,7 @@ class _LiveLecturePageState extends State<LiveLecturePage>
       initialIndex: 0,
       vsync: this,
     );
+    _sessionTitle = widget.session.title;
     _noteCtrl = TextEditingController(text: widget.session.note);
 
     LocalDb.getKv('tx_power').then((v) {
@@ -842,30 +892,42 @@ class _LiveLecturePageState extends State<LiveLecturePage>
 
     return Scaffold(
       appBar: AppBar(
-        title: Row(
-          children: [
-            Flexible(
-              child: Text(
-                '${widget.subject.name} • ${_activeMethod == 0 ? _brCode : widget.session.code}',
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-            if (widget.session.mode == 'br') ...[
-              const SizedBox(width: 8),
-              Container(
-                width: 9,
-                height: 9,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: _syncState == 'live'
-                      ? SajjilTheme.emerald
-                      : (_syncState == 'offline' ? SajjilTheme.amber : Colors.blueGrey),
+        title: GestureDetector(
+          onTap: _renameCurrentLecture,
+          child: Row(
+            children: [
+              Flexible(
+                child: Text(
+                  _sessionTitle.isNotEmpty
+                      ? '$_sessionTitle • ${_activeMethod == 0 ? _brCode : widget.session.code}'
+                      : '${widget.subject.name} • ${_activeMethod == 0 ? _brCode : widget.session.code}',
+                  overflow: TextOverflow.ellipsis,
                 ),
               ),
+              const SizedBox(width: 4),
+              const Icon(Icons.edit_rounded, size: 15, color: Colors.white60),
+              if (widget.session.mode == 'br') ...[
+                const SizedBox(width: 6),
+                Container(
+                  width: 9,
+                  height: 9,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: _syncState == 'live'
+                        ? SajjilTheme.emerald
+                        : (_syncState == 'offline' ? SajjilTheme.amber : Colors.blueGrey),
+                  ),
+                ),
+              ],
             ],
-          ],
+          ),
         ),
         actions: [
+          IconButton(
+            tooltip: appLang.value == 'ar' ? 'تسمية المحاضرة' : 'Rename lecture',
+            onPressed: _renameCurrentLecture,
+            icon: const Icon(Icons.drive_file_rename_outline_rounded),
+          ),
           IconButton(
             tooltip: appLang.value == 'ar' ? 'معلومات الطلاب عن المحاضرة' : 'Student notes digest',
             onPressed: _showLectureNotesDigest,
@@ -880,7 +942,7 @@ class _LiveLecturePageState extends State<LiveLecturePage>
             tooltip: appLang.value == 'ar' ? 'تصدير Excel (عربي)' : 'Export Excel',
             onPressed: () async {
               try {
-                await ReportService.exportSessionExcel(subject: widget.subject, session: widget.session);
+                await ReportService.exportSessionExcel(subject: widget.subject, session: _effectiveSession);
               } catch (e) {
                 if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
               }
@@ -891,7 +953,7 @@ class _LiveLecturePageState extends State<LiveLecturePage>
             tooltip: tr('share_pdf'),
             onPressed: () async {
               try {
-                await ReportService.shareSessionPdf(subject: widget.subject, session: widget.session);
+                await ReportService.shareSessionPdf(subject: widget.subject, session: _effectiveSession);
               } catch (e) {
                 if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
               }

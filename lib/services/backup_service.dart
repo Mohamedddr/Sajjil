@@ -259,7 +259,7 @@ class BackupService {
           'subject_id', 'student_id', 'name', 'bound_device_tag', 'home_section_id', 'updated_at', 'deleted',
         });
         restSess = await putAll('sessions', d['sessions'], {
-          'id', 'subject_id', 'code', 'secret', 'started_at', 'note', 'mode', 'max_hops', 'window_hours',
+          'id', 'subject_id', 'code', 'title', 'secret', 'started_at', 'note', 'mode', 'max_hops', 'window_hours',
           'parent_session_id', 'round_number', 'confirm_policy', 'section_id', 'week_number', 'updated_at', 'deleted',
         });
         restAtt = await putAll('attendance', d['attendance'], {
@@ -330,6 +330,7 @@ class BackupService {
               'id': '${ss['id']}',
               'subject_id': '${ss['subject_id']}',
               'code': '${ss['code'] ?? ''}',
+              'title': '${ss['title'] ?? ''}',
               'secret': '${ss['secret'] ?? ''}',
               'started_at': ms,
               'note': '${ss['note'] ?? ''}',

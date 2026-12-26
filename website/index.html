@@ -52,7 +52,7 @@
 
       <div class="nav-actions">
         <button type="button" class="lang-btn" id="lang-toggle">EN</button>
-        <a href="https://github.com/Mohamedddr/Sajjil/actions" target="_blank" rel="noopener" class="btn btn-primary" data-i18n="navDownload">تحميل التطبيق</a>
+        <a href="#support" class="btn btn-primary" data-i18n="navDownload">اطلب النسخة</a>
         <button type="button" class="menu-btn" id="menu-btn" aria-label="Menu">☰</button>
       </div>
     </div>
@@ -66,17 +66,17 @@
         <div data-reveal>
           <div class="pill-badge">
             <span class="pulse-dot"></span>
-            <span data-i18n="heroPill">يعمل أوفلاين بالكامل • بلوتوث BLE + QR متغيّر</span>
+            <span data-i18n="heroPill">يعمل أوفلاين بالكامل • بث ذكي + تحقق فوري</span>
           </div>
           <h1>
             <span data-i18n="heroTitleStart">أخذ الغياب وإدارة المحاضرات</span>
             <span class="gradient-text" data-i18n="heroTitleGrad">في 5 دقائق — حتى بدون إنترنت</span>
           </h1>
           <p class="hero-sub" data-i18n="heroSub">
-            تطبيق موحّد للدكتور والطالب: بث سريع بالبلوتوث والـ QR المتجدد كل 10 ثوانٍ، منع تسجيل الحضور بالإنابة بقفل الأجهزة المزدوج، وتقارير Excel وPDF عربية جاهزة فورًا.
+            تطبيق موحّد للدكتور والطالب: تسجيل حضور سريع داخل القاعة حتى مع انقطاع الشبكة، حماية صارمة ضد التحايل، وتقارير Excel وPDF عربية جاهزة فورًا.
           </p>
           <div class="hero-ctas">
-            <a href="https://github.com/Mohamedddr/Sajjil/actions" target="_blank" rel="noopener" class="btn btn-primary" data-i18n="ctaDownload">تحميل النسخة الأحدث للأندرويد</a>
+            <a href="#support" class="btn btn-primary" data-i18n="ctaDownload">اطلب النسخة الرسمية</a>
             <a href="#modes" class="btn btn-outline" data-i18n="ctaDemo">جرّب المحاكاة الحية ↓</a>
           </div>
           <div class="hero-trust">
@@ -95,13 +95,13 @@
             <div class="radar-circle"></div>
           </div>
 
-          <div class="float-badge float-badge-1">📡 <span data-i18n="badgeRadar">رادار BLE + QR كل 10ث</span></div>
-          <div class="float-badge float-badge-2">🔐 <span data-i18n="badgeLock">قفل جهازين 7 أيام</span></div>
+          <div class="float-badge float-badge-1">📡 <span data-i18n="badgeRadar">التقاط ذكي سريع</span></div>
+          <div class="float-badge float-badge-2">🔐 <span data-i18n="badgeLock">حماية صارمة ضد التحايل</span></div>
 
           <div class="phone-shell">
             <div class="phone-screen">
               <div class="phone-notch">
-                <span>Sajjil v1.22</span>
+                <span>سجّل • Sajjil</span>
                 <span id="phone-status-role">وضع الدكتور</span>
               </div>
               <div class="role-switch">
@@ -132,8 +132,8 @@
           <div class="metric-lbl" data-i18n="kpi3Lbl">حالات مزامنة أوفلاين ولايف</div>
         </div>
         <div class="metric-card">
-          <div class="metric-val" data-i18n="kpi4Num">10ث</div>
-          <div class="metric-lbl" data-i18n="kpi4Lbl">تجدد رمز الـ QR لمنع التصوير</div>
+          <div class="metric-val" data-i18n="kpi4Num">لحظي</div>
+          <div class="metric-lbl" data-i18n="kpi4Lbl">رموز تحقق متجددة لمنع المشاركة</div>
         </div>
       </div>
     </section>
@@ -210,22 +210,21 @@
         <div class="bento-grid">
           <article class="bento-card span-2" data-reveal>
             <div class="bento-ico">📊</div>
-            <h3 data-i18n="b1Title">استيراد Excel ذكي لأي صيغة جامعية</h3>
+            <h3 data-i18n="b1Title">استيراد Excel ذكي لأي كشف جامعي</h3>
             <p data-i18n="b1Desc">
-              يقرأ ملفات .xlsx و .ods و .csv وجداول .docx وحتى ملفات .xls المصنوعة بـ HTML من بوابات مثل ابن الهيثم، مع كشف تلقائي لعمود الاسم والرقم الجامعي بدون أخطاء الصيغة العلمية.
+              يتعامل تلقائيًا مع مختلف جداول وكشوف البوابات الجامعية مع اكتشاف ذكي لعمود الاسم والرقم الجامعي بدون أخطاء في الأرقام الطويلة.
             </p>
             <div class="tag-row">
-              <span class="chip">.xlsx Recovery</span>
-              <span class="chip">.ods / .csv</span>
-              <span class="chip">.docx Tables</span>
-              <span class="chip">Portal HTML .xls</span>
+              <span class="chip">Excel / CSV</span>
+              <span class="chip">Smart Columns</span>
+              <span class="chip">Auto Format</span>
             </div>
           </article>
 
           <article class="bento-card" data-reveal>
             <div class="bento-ico violet">📄</div>
             <h3 data-i18n="b2Title">تقارير PDF عربية متصلّة ومشكّلة</h3>
-            <p data-i18n="b2Desc">تصدير تقارير الحضور بالمحاضرة أو الفلترة المخصّصة بخط Amiri العربي الواضح مع نسب الغياب والبونص.</p>
+            <p data-i18n="b2Desc">تصدير تقارير الحضور بالمحاضرة أو الفلترة المخصّصة بتنسيق عربي سليم وواضح مع نسب الغياب والبونص.</p>
           </article>
 
           <article class="bento-card" data-reveal>
@@ -242,9 +241,9 @@
 
           <article class="bento-card" id="anti-proxy" data-reveal>
             <div class="bento-ico">🛡️</div>
-            <h3 data-i18n="b5Title">حماية مزدوجة ضد الحضور بالإنابة (Anti-Proxy)</h3>
+            <h3 data-i18n="b5Title">حماية ذكية ضد الحضور بالإنابة</h3>
             <p data-i18n="b5Desc">
-              قفل الجهازين على السيرفر يربط الرقم الجامعي بهاتف الطالب لمدة 7 أيام لمنع تسجيل زميله بنفس الهاتف، مع مهلة تعديل محمية وتوقيت التقاط فعلي للإشارة لا يتأثر بتأخر الإنترنت.
+              حماية متقدمة تمنع استخدام جهاز واحد لتحضير أكثر من طالب، وتتحقق من توقيت الالتقاط الفعلي داخل القاعة حتى في غياب الإنترنت.
             </p>
           </article>
         </div>
@@ -262,9 +261,9 @@
               شخصية تفاعلية عائمة بذاكرة محلية، ينشئ الجامعات وينقل المواد، يصدر تقارير الدرجات والحضور، يلخص آراء الطلبة بعد تنقية الألفاظ، وينفذ الأوامر المجمّعة بعد تأكيدك.
             </p>
             <div class="tag-row">
-              <span class="chip" style="background:rgba(255,255,255,.1);color:#e0f2fe;border-color:rgba(255,255,255,.2)" data-i18n="aiTag1">Google Sign-In سريع</span>
+              <span class="chip" style="background:rgba(255,255,255,.1);color:#e0f2fe;border-color:rgba(255,255,255,.2)" data-i18n="aiTag1">دخول سريع بحساب جوجل</span>
               <span class="chip" style="background:rgba(255,255,255,.1);color:#e0f2fe;border-color:rgba(255,255,255,.2)" data-i18n="aiTag2">تبديل حساب ودور بضغطة</span>
-              <span class="chip" style="background:rgba(255,255,255,.1);color:#e0f2fe;border-color:rgba(255,255,255,.2)" data-i18n="aiTag3">نسخ احتياطي سحابي مضغوط</span>
+              <span class="chip" style="background:rgba(255,255,255,.1);color:#e0f2fe;border-color:rgba(255,255,255,.2)" data-i18n="aiTag3">نسخ احتياطي سحابي مؤمّن</span>
             </div>
           </div>
 
@@ -297,7 +296,7 @@
               <span class="ico">+</span>
             </button>
             <div class="faq-a">
-              <p data-i18n="faq1A">نعم. البث والاستقبال عبر البلوتوث (BLE) والـ QR المحلي يتمون 100% بدون إنترنت، وتُحفظ إثباتات الحضور في طابور محلي مع توقيت الالتقاط الفعلي لتُزامَن تلقائيًا لاحقًا.</p>
+              <p data-i18n="faq1A">نعم. تسجيل الحضور داخل القاعة يعمل بالكامل بدون الحاجة لإنترنت لا عند الدكتور ولا عند الطلبة، وتُحفظ البيانات بأمان لتتزامن تلقائيًا فور توفر الشبكة.</p>
             </div>
           </div>
 
@@ -307,7 +306,7 @@
               <span class="ico">+</span>
             </button>
             <div class="faq-a">
-              <p data-i18n="faq2A">السيرفر يربط كل رقم جامعي ببصمة الجهاز لمدة 7 أيام (Two-Way Lock)، ويرفض محاولة التسجيل بالإنابة مع توضيح سبب الرفض. ولو طالب غيّر موبايله فعليًا يقدر الدكتور يفك الربط من صفحته.</p>
+              <p data-i18n="faq2A">النظام يربط كل رقم جامعي بجهاز الطالب ويرفض أي محاولة تسجيل بالإنابة مع توضيح السبب فورًا. وعند تغيير الهاتف فعليًا يمكن للدكتور فك الربط بضغطة.</p>
             </div>
           </div>
 
@@ -317,7 +316,7 @@
               <span class="ico">+</span>
             </button>
             <div class="faq-a">
-              <p data-i18n="faq3A">لا؛ سجّل يتضمن وضع توفير الباقة (Data Saver)، وإشارات الحضور تُبث بالبلوتوث محليًا، والمزامنة ترسل حزم بيانات نصية مضغوطة صغيرة جدًا.</p>
+              <p data-i18n="faq3A">لا؛ سجل يتضمن وضع توفير الباقة (Data Saver)، ومعظم خطوات التحضير تتم محليًا بدون استهلاك بيانات، مع مزامنة خفيفة جدًا لا تؤثر على الباقة.</p>
             </div>
           </div>
 
@@ -327,7 +326,7 @@
               <span class="ico">+</span>
             </button>
             <div class="faq-a">
-              <p data-i18n="faq4A">يدعم ملفات .xlsx (مع معالج استرجاع مباشر للأرشيف التالف أو المضغوط بالبث المباشر)، وملفات .ods، و.csv، وجداول .docx، وحتى الجداول المصدرة من بوابات الجامعات المصرية.</p>
+              <p data-i18n="faq4A">يدعم مختلف ملفات الكشوف والدرجات الشائعة في الجامعات المصرية (.xlsx و .csv والجداول المصدّرة من البوابات الجامعية) تلقائيًا.</p>
             </div>
           </div>
         </div>
@@ -345,8 +344,8 @@
               واجهت مشكلة في التسجيل، نسيت كلمة المرور، أو عايز تفعل باقة Pro / AI Pro لكلية أو دكتور؟ ابعتلنا رسالتك وهتوصل مباشرة لمكتب الدعم في لوحة الإدارة.
             </p>
             <div class="tag-row">
-              <a href="https://github.com/Mohamedddr/Sajjil/issues" target="_blank" rel="noopener" class="chip">💬 GitHub Issues</a>
-              <a href="admin/" class="chip">🛡️ <span data-i18n="supAdminLink">بوابة الإدارة</span></a>
+              <span class="chip" data-i18n="supTagFast">⚡ رد سريع من الفريق</span>
+              <span class="chip" data-i18n="supTagSecure">🔒 بيانات مشفّرة بالكامل</span>
             </div>
           </div>
 
@@ -376,9 +375,9 @@
       <div class="container">
         <div class="cta-box" data-reveal>
           <h2 style="margin:0 0 10px;font-size:clamp(1.6rem,3vw,2.2rem)" data-i18n="ctaTitle">جاهز لتجربة سجّل في محاضرتك القادمة؟</h2>
-          <p style="margin:0 auto 22px;max-width:580px;color:var(--muted)" data-i18n="ctaSub">حمّل نسخة الأندرويد الموقّعة مباشرة من GitHub أو راجع لوحة الإدارة وسياسة الخصوصية.</p>
+          <p style="margin:0 auto 22px;max-width:580px;color:var(--muted)" data-i18n="ctaSub">تواصل مع فريق سجّل للحصول على النسخة الرسمية لكلّيتك أو استعرض سياسة الخصوصية.</p>
           <div style="display:flex;justify-content:center;flex-wrap:wrap;gap:12px">
-            <a href="https://github.com/Mohamedddr/Sajjil/actions" target="_blank" rel="noopener" class="btn btn-primary" data-i18n="ctaBtn1">تحميل الـ APK من GitHub</a>
+            <a href="#support" class="btn btn-primary" data-i18n="ctaBtn1">اطلب نسخة التطبيق الآن</a>
             <a href="privacy.html" class="btn btn-outline" data-i18n="ctaBtn2">سياسة الخصوصية</a>
           </div>
         </div>
@@ -390,8 +389,8 @@
     <div class="container footer-inner">
       <div data-i18n="footCopy">© 2026 سجّل (Sajjil) — نظام الحضور الجامعي الذكي</div>
       <div class="footer-links">
-        <a href="https://github.com/Mohamedddr/Sajjil" target="_blank" rel="noopener" data-i18n="footRepo">المستودع الرسمي على GitHub</a>
-        <a href="https://github.com/Mohamedddr/Sajjil/actions" target="_blank" rel="noopener" data-i18n="footActions">تحديثات البناء (APK)</a>
+        <a href="#modes" data-i18n="footModes">أوضاع الشبكة</a>
+        <a href="#professor" data-i18n="footFeatures">المزايا</a>
         <a href="#support" data-i18n="footSupport">تواصل مع الدعم</a>
         <a href="privacy.html" data-i18n="footPrivacy">سياسة الخصوصية</a>
       </div>

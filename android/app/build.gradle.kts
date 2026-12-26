@@ -49,6 +49,13 @@ android {
 
     buildTypes {
         release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            isDebuggable = false
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
             // Uses permanent release keystore whenever `android/key.properties` is provided (GitHub Actions CI).
             // Falls back to debug signing only for local dev tests.
             signingConfig = if (hasReleaseKeystore) {

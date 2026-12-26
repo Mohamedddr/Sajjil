@@ -494,7 +494,7 @@ class _ProfHomePageState extends State<ProfHomePage> {
                     onPressed: () async {
                       final sub = await _pickSubjectIfNeeded();
                       if (sub == null || !mounted) return;
-                      await _quickLaunchLecture(context, sub);
+                      await _promptAndLaunchLecture(context, sub);
                       await _load();
                     },
                     style: FilledButton.styleFrom(
@@ -718,6 +718,7 @@ class _ProfHomePageState extends State<ProfHomePage> {
                 final total = (r['total_students'] as int?) ?? 0;
                 final subName = (r['subject_name'] as String?) ?? '';
                 final subCode = (r['subject_code'] as String?) ?? '';
+                final lecTitle = ((r['title'] as String?) ?? '').trim();
                 final code = (r['code'] as String?) ?? '';
                 final startedAt = (r['started_at'] as int?) ?? 0;
                 return Padding(
@@ -732,7 +733,7 @@ class _ProfHomePageState extends State<ProfHomePage> {
                         ),
                       ),
                       title: Text(
-                        subName,
+                        lecTitle.isNotEmpty ? '$subName • $lecTitle' : subName,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14.5),
@@ -785,18 +786,65 @@ class _ProfHomePageState extends State<ProfHomePage> {
   }
 }
 
-Future<void> _quickLaunchLecture(
+Future<void> _promptAndLaunchLecture(
   BuildContext context,
   Subject subject, {
   bool openQr = false,
   String sectionId = '',
   int weekNumber = 1,
 }) async {
+  final ar = appLang.value == 'ar';
+  final titleCtrl = TextEditingController();
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: Text(ar ? 'بدء محاضرة — ${subject.name}' : 'Start Lecture — ${subject.name}'),
+      content: TextField(
+        controller: titleCtrl,
+        autofocus: true,
+        textInputAction: TextInputAction.done,
+        onSubmitted: (_) => Navigator.pop(ctx, true),
+        decoration: InputDecoration(
+          labelText: ar ? 'اسم المحاضرة (اختياري)' : 'Lecture name (optional)',
+          hintText: ar ? 'مثال: محاضرة 4 — مراجعة الميدتيرم' : 'e.g. Lecture 4 — Midterm Review',
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('cancel'))),
+        FilledButton.icon(
+          style: FilledButton.styleFrom(backgroundColor: SajjilTheme.emeraldDark, foregroundColor: Colors.white),
+          onPressed: () => Navigator.pop(ctx, true),
+          icon: const Icon(Icons.play_arrow_rounded),
+          label: Text(ar ? 'ابدأ المحاضرة' : 'Start'),
+        ),
+      ],
+    ),
+  );
+  if (ok != true || !context.mounted) return;
+  await _quickLaunchLecture(
+    context,
+    subject,
+    openQr: openQr,
+    sectionId: sectionId,
+    weekNumber: weekNumber,
+    title: titleCtrl.text.trim(),
+  );
+}
+
+Future<void> _quickLaunchLecture(
+  BuildContext context,
+  Subject subject, {
+  bool openQr = false,
+  String sectionId = '',
+  int weekNumber = 1,
+  String title = '',
+}) async {
   final mode = openQr ? 'br' : ((await LocalDb.getKv('last_mode')) ?? 'br');
   final code = mode == 'br' ? SignalV2.generateBrCode(maxHops: 2) : SignalV2.generateAtCode();
   final s = await LocalDb.createSession(
     subjectId: subject.id,
     code: code,
+    title: title.trim(),
     secret: SajjilSecurity.generateSessionSecret(),
     mode: mode,
     maxHops: mode == 'br' ? 2 : 0,
@@ -1018,7 +1066,7 @@ class _SubjectsPageState extends State<_SubjectsPage> {
                           tooltip: ar ? 'ابدأ محاضرة الآن' : 'Start Lecture',
                           icon: const Icon(Icons.play_circle_fill_rounded, color: SajjilTheme.cobaltSky, size: 30),
                           onPressed: () async {
-                            await _quickLaunchLecture(context, s);
+                            await _promptAndLaunchLecture(context, s);
                             await _load();
                           },
                         ),
@@ -1206,14 +1254,25 @@ class _SubjectDetailPageState extends State<_SubjectDetailPage>
       if (s.sectionId == sec.id && s.weekNumber > maxWk) maxWk = s.weekNumber;
     }
     final wkC = TextEditingController(text: '${maxWk + 1}');
+    final titleC = TextEditingController(text: '${sec.name} — أسبوع ${maxWk + 1}');
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(ar ? 'بدء ${sec.name}' : 'Start ${sec.name}'),
-        content: TextField(
-          controller: wkC,
-          keyboardType: TextInputType.number,
-          decoration: InputDecoration(labelText: ar ? 'رقم الأسبوع الدراسي' : 'Week number'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: titleC,
+              decoration: InputDecoration(labelText: ar ? 'اسم الجلسة / المحاضرة (اختياري)' : 'Session title (optional)'),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: wkC,
+              keyboardType: TextInputType.number,
+              decoration: InputDecoration(labelText: ar ? 'رقم الأسبوع الدراسي' : 'Week number'),
+            ),
+          ],
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('cancel'))),
@@ -1228,7 +1287,7 @@ class _SubjectDetailPageState extends State<_SubjectDetailPage>
     );
     if (ok != true || !mounted) return;
     final wk = int.tryParse(normalizeDigits(wkC.text).trim()) ?? (maxWk + 1);
-    await _quickLaunchLecture(context, widget.subject, sectionId: sec.id, weekNumber: wk < 1 ? 1 : wk);
+    await _quickLaunchLecture(context, widget.subject, sectionId: sec.id, weekNumber: wk < 1 ? 1 : wk, title: titleC.text.trim());
     await _load();
   }
 
@@ -1838,7 +1897,7 @@ class _SubjectDetailPageState extends State<_SubjectDetailPage>
       ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () async {
-          await _quickLaunchLecture(context, widget.subject);
+          await _promptAndLaunchLecture(context, widget.subject);
           await _load();
         },
         backgroundColor: SajjilTheme.emeraldDark,
@@ -1868,7 +1927,9 @@ class _SubjectDetailPageState extends State<_SubjectDetailPage>
                           ),
                         ),
                         title: Text(
-                          '${secName != null ? "$secName (أسبوع ${s.weekNumber}) • " : ""}${s.code} • ${s.mode.toUpperCase()}',
+                          '${secName != null ? "$secName (أسبوع ${s.weekNumber}) • " : ""}'
+                          '${s.title.isNotEmpty ? "${s.title} • " : ""}'
+                          '${s.code} • ${s.mode.toUpperCase()}',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(fontWeight: FontWeight.w800),
@@ -1882,6 +1943,35 @@ class _SubjectDetailPageState extends State<_SubjectDetailPage>
                         trailing: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
+                            IconButton(
+                              tooltip: appLang.value == 'ar' ? 'تسمية / تعديل الاسم' : 'Rename lecture',
+                              icon: const Icon(Icons.edit_rounded, color: SajjilTheme.cobaltSky, size: 19),
+                              onPressed: () async {
+                                final ar = appLang.value == 'ar';
+                                final tc = TextEditingController(text: s.title);
+                                final ok = await showDialog<bool>(
+                                  context: context,
+                                  builder: (dCtx) => AlertDialog(
+                                    title: Text(ar ? 'اسم المحاضرة' : 'Lecture Name'),
+                                    content: TextField(
+                                      controller: tc,
+                                      autofocus: true,
+                                      decoration: InputDecoration(
+                                        labelText: ar ? 'الاسم (مثال: محاضرة 3 — الشبكات)' : 'Title',
+                                      ),
+                                    ),
+                                    actions: [
+                                      TextButton(onPressed: () => Navigator.pop(dCtx, false), child: Text(tr('cancel'))),
+                                      FilledButton(onPressed: () => Navigator.pop(dCtx, true), child: Text(tr('save'))),
+                                    ],
+                                  ),
+                                );
+                                if (ok == true) {
+                                  await LocalDb.updateSessionTitle(s.id, tc.text);
+                                  await _load();
+                                }
+                              },
+                            ),
                             IconButton(
                               tooltip: appLang.value == 'ar' ? 'تصدير Excel للمحاضرة' : 'Export Excel',
                               icon: const Icon(Icons.table_view_rounded, color: SajjilTheme.emerald, size: 20),
