@@ -484,20 +484,21 @@ void main() {
       expect(SupabaseService.friendlyProofRejectReason('removed_by_doctor'), isNotEmpty);
     });
 
-    testWidgets('ProfMascotAvatar paints cleanly in normal and blinking states', (tester) async {
+    testWidgets('ProfMascotAvatar paints cleanly in normal, swaying, and blinking states', (tester) async {
       await tester.pumpWidget(
         const MaterialApp(
           home: Scaffold(
             body: Column(
               children: [
-                ProfMascotAvatar(size: 58, blinkT: 0.2),
+                ProfMascotAvatar(size: 58, blinkT: 0.0),
+                ProfMascotAvatar(size: 46, blinkT: 0.5),
                 ProfMascotAvatar(size: 34, blinkT: 0.96),
               ],
             ),
           ),
         ),
       );
-      expect(find.byType(ProfMascotAvatar), findsNWidgets(2));
+      expect(find.byType(ProfMascotAvatar), findsNWidgets(3));
     });
 
     test('RuntimeGuard seals/unseals strings and shields endpoints & protocol IDs accurately', () {

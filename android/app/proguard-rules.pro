@@ -60,6 +60,9 @@
 -keep class com.mr.flutter.plugin.filepicker.** { *; }
 -keep class androidx.media3.** { *; }
 -keep class com.google.android.exoplayer2.** { *; }
+-keep class dev.fluttercommunity.plus.** { *; }
+-keep class androidx.core.content.FileProvider { *; }
+-keep class * extends androidx.core.content.FileProvider { *; }
 -dontwarn org.bouncycastle.**
 -dontwarn javax.annotation.**
 -dontwarn java.lang.invoke.**

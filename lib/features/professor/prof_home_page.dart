@@ -19,7 +19,6 @@ import '../../widgets/live_widgets.dart';
 import '../profile/profile_page.dart';
 import '../settings/settings_page.dart';
 import '../shared/account_page.dart';
-import '../shared/support_page.dart';
 import '../shared/surveys_pages.dart';
 import 'ai_assistant_page.dart';
 import 'backup_page.dart';
@@ -322,12 +321,48 @@ class _ProfHomePageState extends State<ProfHomePage> {
       appBar: AppBar(
         title: Row(
           children: [
-            const Icon(Icons.radar_rounded, color: SajjilTheme.emerald, size: 22),
-            const SizedBox(width: 8),
-            Text(tr('app_name'), style: const TextStyle(fontWeight: FontWeight.w800)),
+            Container(
+              padding: const EdgeInsets.all(6),
+              decoration: BoxDecoration(
+                color: SajjilTheme.emerald.withValues(alpha: 0.18),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: const Icon(Icons.radar_rounded, color: SajjilTheme.emerald, size: 19),
+            ),
+            const SizedBox(width: 9),
+            Text(tr('app_name'), style: const TextStyle(fontWeight: FontWeight.w900)),
           ],
         ),
         actions: [
+          IconButton(
+            tooltip: tr('excuses'),
+            onPressed: () async {
+              await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ExcusesInboxPage()));
+              await _load();
+            },
+            icon: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                const Icon(Icons.notifications_none_rounded),
+                if (_pendingExcuses > 0)
+                  Positioned(
+                    top: -4,
+                    right: -4,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                      decoration: BoxDecoration(
+                        color: SajjilTheme.crimson,
+                        borderRadius: BorderRadius.circular(99),
+                      ),
+                      child: Text(
+                        _pendingExcuses > 9 ? '9+' : '$_pendingExcuses',
+                        style: const TextStyle(color: Colors.white, fontSize: 9.5, fontWeight: FontWeight.w900),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
           IconButton(
             tooltip: ar ? 'النسخ الاحتياطي والاستعادة' : 'Backup & Restore',
             onPressed: () async {
@@ -337,30 +372,14 @@ class _ProfHomePageState extends State<ProfHomePage> {
             icon: const Icon(Icons.cloud_upload_outlined),
           ),
           IconButton(
-            tooltip: ar ? 'الدعم الفني' : 'Support',
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const SupportPage(role: 'doctor')),
-            ),
-            icon: const Icon(Icons.support_agent_rounded),
-          ),
-          IconButton(
-            tooltip: tr('profile'),
-            onPressed: () async {
-              await Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => ProfilePage(role: widget.role, onSwitchRole: widget.onSwitchRole)),
-              );
-              await _load();
-            },
-            icon: const Icon(Icons.account_circle_outlined),
-          ),
-          IconButton(
+            tooltip: tr('settings'),
             onPressed: () async {
               await Navigator.of(context).push(
                 MaterialPageRoute(builder: (_) => SettingsPage(onSwitchRole: widget.onSwitchRole)),
               );
               await _load();
             },
-            icon: const Icon(Icons.settings_rounded),
+            icon: const Icon(Icons.settings_outlined),
           ),
         ],
       ),
@@ -374,413 +393,608 @@ class _ProfHomePageState extends State<ProfHomePage> {
       body: RefreshIndicator(
         onRefresh: _load,
         child: ListView(
-          padding: const EdgeInsets.all(16),
+          padding: EdgeInsets.zero,
           children: [
-            // 1. Greeting + Cloud Sync Status Pill
-            Row(
+            // 1. Curved Navy Header Backdrop + Clean Overlapping Profile & Search Card
+            Stack(
+              clipBehavior: Clip.none,
               children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        ar ? 'أهلاً $greetName' : 'Welcome, $greetName',
-                        style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w900),
-                      ),
-                      Text(
-                        primarySub != null
-                            ? (ar ? '${_unis.length} جامعات • ${_allSubjects.length} مواد • $_totalStudents طالب' : '${_unis.length} unis • ${_allSubjects.length} subjects • $_totalStudents students')
-                            : (ar ? 'اضغط «إضافة جامعة» أو ابدأ أول محاضرة' : 'Add a university to get started'),
-                        style: TextStyle(fontSize: 12.5, color: Theme.of(context).colorScheme.onSurfaceVariant),
-                      ),
-                    ],
+                Container(
+                  height: 52,
+                  decoration: const BoxDecoration(
+                    color: SajjilTheme.slate,
+                    borderRadius: BorderRadius.vertical(bottom: Radius.circular(24)),
                   ),
                 ),
-                InkWell(
-                  onTap: () async {
-                    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AccountPage()));
-                    await _load();
-                  },
-                  borderRadius: BorderRadius.circular(99),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                    decoration: BoxDecoration(
-                      color: (signedIn ? SajjilTheme.emerald : SajjilTheme.amber).withValues(alpha: 0.16),
-                      borderRadius: BorderRadius.circular(99),
-                      border: Border.all(color: signedIn ? SajjilTheme.emerald : SajjilTheme.amber),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(signedIn ? Icons.cloud_done_rounded : Icons.cloud_off_rounded,
-                            size: 14, color: signedIn ? SajjilTheme.emerald : SajjilTheme.amber),
-                        const SizedBox(width: 5),
-                        Text(
-                          signedIn ? (ar ? 'متصل' : 'Synced') : (ar ? 'سجّل دخول' : 'Sign In'),
-                          style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: signedIn ? SajjilTheme.emerald : SajjilTheme.amber),
-                        ),
-                      ],
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+                  child: Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: Column(
+                        children: [
+                          Row(
+                            children: [
+                              InkWell(
+                                borderRadius: BorderRadius.circular(99),
+                                onTap: () async {
+                                  await Navigator.of(context).push(
+                                    MaterialPageRoute(builder: (_) => ProfilePage(role: widget.role, onSwitchRole: widget.onSwitchRole)),
+                                  );
+                                  await _load();
+                                },
+                                child: Stack(
+                                  children: [
+                                    CircleAvatar(
+                                      radius: 25,
+                                      backgroundColor: SajjilTheme.cobalt.withValues(alpha: 0.14),
+                                      child: const Icon(Icons.school_rounded, color: SajjilTheme.cobaltSky, size: 26),
+                                    ),
+                                    Positioned(
+                                      bottom: 0,
+                                      right: 0,
+                                      child: Container(
+                                        width: 12,
+                                        height: 12,
+                                        decoration: BoxDecoration(
+                                          color: signedIn ? SajjilTheme.emerald : SajjilTheme.amber,
+                                          shape: BoxShape.circle,
+                                          border: Border.all(color: Theme.of(context).cardColor, width: 2),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: InkWell(
+                                  borderRadius: BorderRadius.circular(10),
+                                  onTap: () async {
+                                    await Navigator.of(context).push(
+                                      MaterialPageRoute(builder: (_) => ProfilePage(role: widget.role, onSwitchRole: widget.onSwitchRole)),
+                                    );
+                                    await _load();
+                                  },
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          Flexible(
+                                            child: Text(
+                                              greetName,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w900),
+                                            ),
+                                          ),
+                                          if (signedIn) ...[
+                                            const SizedBox(width: 4),
+                                            const Icon(Icons.verified_rounded, color: SajjilTheme.cobaltSky, size: 16),
+                                          ],
+                                        ],
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        primarySub != null
+                                            ? (ar ? '${_unis.length} جامعات • ${_allSubjects.length} مواد • $_totalStudents طالب' : '${_unis.length} unis • ${_allSubjects.length} subjects • $_totalStudents students')
+                                            : (ar ? 'اضغط «إضافة جامعة» للبدء' : 'Tap Add University to begin'),
+                                        style: TextStyle(fontSize: 11.8, color: Theme.of(context).colorScheme.onSurfaceVariant),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                              InkWell(
+                                onTap: () async {
+                                  await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AccountPage()));
+                                  await _load();
+                                },
+                                borderRadius: BorderRadius.circular(99),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                                  decoration: BoxDecoration(
+                                    color: (signedIn ? SajjilTheme.emerald : SajjilTheme.amber).withValues(alpha: 0.14),
+                                    borderRadius: BorderRadius.circular(99),
+                                    border: Border.all(color: (signedIn ? SajjilTheme.emerald : SajjilTheme.amber).withValues(alpha: 0.5)),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        signedIn ? Icons.circle : Icons.cloud_off_rounded,
+                                        size: 8,
+                                        color: signedIn ? SajjilTheme.emerald : SajjilTheme.amber,
+                                      ),
+                                      const SizedBox(width: 5),
+                                      Text(
+                                        signedIn ? (ar ? 'متصل' : 'Synced') : (ar ? 'دخول' : 'Sign In'),
+                                        style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: signedIn ? SajjilTheme.emerald : SajjilTheme.amber),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 12),
+                          InkWell(
+                            borderRadius: BorderRadius.circular(14),
+                            onTap: () async {
+                              await Navigator.of(context).push(
+                                MaterialPageRoute(builder: (_) => const StudentHubPage()),
+                              );
+                              await _load();
+                            },
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                              decoration: BoxDecoration(
+                                color: Theme.of(context).colorScheme.surfaceContainerHighest.withValues(alpha: 0.45),
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(color: Theme.of(context).dividerColor.withValues(alpha: 0.2)),
+                              ),
+                              child: Row(
+                                children: [
+                                  const Icon(Icons.person_search_rounded, color: SajjilTheme.cobaltSky, size: 19),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      ar ? 'ابحث عن أي طالب في الكلية بالاسم أو الرقم...' : 'Find any student across courses...',
+                                      style: TextStyle(fontSize: 12.2, color: Theme.of(context).colorScheme.onSurfaceVariant),
+                                    ),
+                                  ),
+                                  Icon(Icons.arrow_forward_ios_rounded, size: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 12),
 
-            // 2. Global Student Finder (reach ANY student across all universities in 1 tap!)
-            InkWell(
-              borderRadius: BorderRadius.circular(14),
-              onTap: () async {
-                await Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => const StudentHubPage()),
-                );
-                await _load();
-              },
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-                decoration: BoxDecoration(
-                  color: Theme.of(context).colorScheme.surfaceContainerHighest.withValues(alpha: 0.45),
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: Theme.of(context).dividerColor.withValues(alpha: 0.25)),
-                ),
-                child: Row(
-                  children: [
-                    const Icon(Icons.person_search_rounded, color: SajjilTheme.emerald, size: 22),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        ar ? 'ابحث عن أي طالب في الكلية بالاسم أو الرقم...' : 'Find any student across all courses...',
-                        style: TextStyle(fontSize: 13, color: Theme.of(context).colorScheme.onSurfaceVariant),
-                      ),
-                    ),
-                    const Icon(Icons.arrow_forward_ios_rounded, size: 14),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: 12),
-
-            // 3. Compact One-Tap Hero Launch Card
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(20),
-                gradient: SajjilTheme.heroGradient,
-                border: Border.all(color: SajjilTheme.cobalt.withValues(alpha: 0.42)),
-              ),
-              child: Row(
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                  // 2. Hero One-Tap Broadcast Launcher
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(20),
+                      gradient: SajjilTheme.heroGradient,
+                      border: Border.all(color: SajjilTheme.cobalt.withValues(alpha: 0.45)),
+                    ),
+                    child: Row(
                       children: [
-                        Text(
-                          ar ? 'جاهز للتحضير؟' : 'Ready to start?',
-                          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 15.5),
+                        Container(
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: SajjilTheme.cobalt.withValues(alpha: 0.24),
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: const Icon(Icons.cell_tower_rounded, color: SajjilTheme.cobaltSky, size: 24),
                         ),
-                        Text(
-                          primarySub != null
-                              ? (ar ? 'آخر مادة: ${primarySub.name}' : 'Last: ${primarySub.name}')
-                              : (ar ? 'ابدأ بإضافة جامعة ومادة' : 'Add a university first'),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(color: Colors.white70, fontSize: 12),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                ar ? 'جاهز للتحضير؟' : 'Ready to start?',
+                                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 15.5),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                primarySub != null
+                                    ? (ar ? 'آخر مادة: ${primarySub.name}' : 'Last: ${primarySub.name}')
+                                    : (ar ? 'ابدأ بإضافة جامعة ومادة' : 'Add a university first'),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(color: Colors.white70, fontSize: 12),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        SizedBox(
+                          height: 44,
+                          child: FilledButton.icon(
+                            onPressed: () async {
+                              final sub = await _pickSubjectIfNeeded();
+                              if (sub == null || !mounted) return;
+                              await _promptAndLaunchLecture(context, sub);
+                              await _load();
+                            },
+                            style: FilledButton.styleFrom(
+                              backgroundColor: SajjilTheme.cobalt,
+                              foregroundColor: Colors.white,
+                              padding: const EdgeInsets.symmetric(horizontal: 14),
+                            ),
+                            icon: const Icon(Icons.play_arrow_rounded, size: 20),
+                            label: Text(ar ? 'ابدأ محاضرة' : 'Start', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 13)),
+                          ),
                         ),
                       ],
                     ),
                   ),
-                  const SizedBox(width: 10),
-                  FilledButton.icon(
-                    onPressed: () async {
-                      final sub = await _pickSubjectIfNeeded();
-                      if (sub == null || !mounted) return;
-                      await _promptAndLaunchLecture(context, sub);
-                      await _load();
-                    },
-                    style: FilledButton.styleFrom(
-                      backgroundColor: SajjilTheme.cobalt,
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                  if (_unsyncedSessions > 0 || _waitingProofs > 0) ...[
+                    const SizedBox(height: 10),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                      decoration: BoxDecoration(
+                        color: SajjilTheme.amber.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: SajjilTheme.amber.withValues(alpha: 0.55)),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.sync_problem_rounded, color: SajjilTheme.amber, size: 20),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              _unsyncedSessions > 0
+                                  ? (ar
+                                      ? '$_unsyncedSessions محاضرة أوفلاين بانتظار المزامنة'
+                                      : '$_unsyncedSessions offline lecture(s) waiting')
+                                  : (ar
+                                      ? '$_waitingProofs إثبات طلاب مستنيين المطابقة على السيرفر'
+                                      : '$_waitingProofs proof(s) waiting on server'),
+                              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                            ),
+                          ),
+                          SizedBox(
+                            height: 32,
+                            child: TextButton(
+                              onPressed: _syncing ? null : _syncNow,
+                              child: Text(ar ? 'مزامنة' : 'Sync'),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                    icon: const Icon(Icons.play_arrow_rounded, size: 22),
-                    label: Text(ar ? 'ابدأ محاضرة' : 'Start', style: const TextStyle(fontWeight: FontWeight.w900)),
+                  ],
+                  const SizedBox(height: 14),
+
+                  // 3. UNIVERSITIES — Grouped Vertical Card (clear, clean, keeps + إضافة جامعة!)
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Row(
+                            children: [
+                              const Icon(Icons.account_balance_rounded, color: SajjilTheme.cobaltSky, size: 19),
+                              const SizedBox(width: 7),
+                              Expanded(
+                                child: Text(tr('universities'), style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w900)),
+                              ),
+                              if (_unis.isEmpty)
+                                SizedBox(
+                                  height: 34,
+                                  child: TextButton.icon(
+                                    onPressed: _seedDemo,
+                                    icon: const Icon(Icons.auto_fix_high_rounded, size: 16),
+                                    label: Text(ar ? 'بيانات تجريبية' : 'Load Demo', style: const TextStyle(fontSize: 12)),
+                                  ),
+                                )
+                              else
+                                Text(
+                                  ar ? 'افتح الجامعة للمواد' : 'Open for subjects',
+                                  style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant),
+                                ),
+                            ],
+                          ),
+                          const SizedBox(height: 10),
+                          if (_unis.isEmpty)
+                            Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 16),
+                              child: Text(tr('no_universities'), textAlign: TextAlign.center),
+                            )
+                          else
+                            ..._unis.map((u) {
+                              final subs = _subCounts[u.id] ?? 0;
+                              return Padding(
+                                padding: const EdgeInsets.only(bottom: 8),
+                                child: InkWell(
+                                  borderRadius: BorderRadius.circular(14),
+                                  onTap: () async {
+                                    await Navigator.of(context).push(
+                                      MaterialPageRoute(builder: (_) => _SubjectsPage(university: u)),
+                                    );
+                                    await _load();
+                                  },
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                                    decoration: BoxDecoration(
+                                      color: Theme.of(context).colorScheme.surfaceContainerHighest.withValues(alpha: 0.42),
+                                      borderRadius: BorderRadius.circular(14),
+                                      border: Border.all(color: Theme.of(context).dividerColor.withValues(alpha: 0.16)),
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        Container(
+                                          padding: const EdgeInsets.all(10),
+                                          decoration: BoxDecoration(
+                                            color: SajjilTheme.emerald.withValues(alpha: 0.16),
+                                            borderRadius: BorderRadius.circular(12),
+                                          ),
+                                          child: const Icon(Icons.account_balance_rounded, color: SajjilTheme.emerald, size: 20),
+                                        ),
+                                        const SizedBox(width: 12),
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment: CrossAxisAlignment.start,
+                                            children: [
+                                              Text(u.name, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 14.5)),
+                                              Text(
+                                                ar ? '$subs مواد • اضغط لفتح المواد والأدوات' : '$subs subjects • Tap to open',
+                                                style: TextStyle(fontSize: 11.5, color: Theme.of(context).colorScheme.onSurfaceVariant),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                        PopupMenuButton<String>(
+                                          padding: EdgeInsets.zero,
+                                          onSelected: (v) {
+                                            if (v == 'rename') _renameUniversity(u);
+                                            if (v == 'delete') _deleteUniversity(u);
+                                          },
+                                          itemBuilder: (_) => [
+                                            PopupMenuItem(value: 'rename', child: Text(ar ? 'تعديل الاسم' : 'Rename')),
+                                            PopupMenuItem(value: 'delete', child: Text(tr('delete'), style: const TextStyle(color: SajjilTheme.crimson))),
+                                          ],
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              );
+                            }),
+                        ],
+                      ),
+                    ),
                   ),
+                  const SizedBox(height: 12),
+
+                  // 4. Quick Tools Grouped Card (Pastel Uniform 2-Column Grid)
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Row(
+                            children: [
+                              const Icon(Icons.bolt_rounded, color: SajjilTheme.cobaltSky, size: 19),
+                              const SizedBox(width: 6),
+                              Text(ar ? 'أدوات سريعة' : 'Quick Tools', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900)),
+                            ],
+                          ),
+                          const SizedBox(height: 10),
+                          GridView.count(
+                            crossAxisCount: 2,
+                            shrinkWrap: true,
+                            physics: const NeverScrollableScrollPhysics(),
+                            mainAxisSpacing: 8,
+                            crossAxisSpacing: 8,
+                            childAspectRatio: 2.95,
+                            children: [
+                              _QuickToolTile(
+                                icon: Icons.backup_rounded,
+                                label: ar ? 'النسخ الاحتياطي' : 'Backup',
+                                color: SajjilTheme.cobalt,
+                                onTap: () async {
+                                  await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const BackupPage()));
+                                  await _load();
+                                },
+                              ),
+                              _QuickToolTile(
+                                icon: Icons.mark_email_unread_rounded,
+                                label: tr('excuses'),
+                                color: SajjilTheme.amber,
+                                badge: _pendingExcuses > 0 ? '$_pendingExcuses' : null,
+                                onTap: () async {
+                                  await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ExcusesInboxPage()));
+                                  await _load();
+                                },
+                              ),
+                              _QuickToolTile(
+                                icon: Icons.poll_rounded,
+                                label: ar ? 'الاستبيانات' : 'Surveys',
+                                color: SajjilTheme.violet,
+                                onTap: () async {
+                                  final sub = await _pickSubjectIfNeeded();
+                                  if (sub == null || !mounted) return;
+                                  await Navigator.of(context).push(MaterialPageRoute(builder: (_) => ProfSurveysPage(subject: sub)));
+                                  await _load();
+                                },
+                              ),
+                              _QuickToolTile(
+                                icon: Icons.stars_rounded,
+                                label: ar ? 'البونص والماينص' : 'Bonus & Minus',
+                                color: SajjilTheme.emerald,
+                                onTap: () async {
+                                  final sub = await _pickSubjectIfNeeded();
+                                  if (sub == null || !mounted) return;
+                                  await Navigator.of(context).push(MaterialPageRoute(builder: (_) => BonusPage(subject: sub)));
+                                  await _load();
+                                },
+                              ),
+                              _QuickToolTile(
+                                icon: Icons.lock_outline_rounded,
+                                label: ar ? 'الدرجات الخاصة' : 'Private Grades',
+                                color: SajjilTheme.cobaltSky,
+                                onTap: () async {
+                                  final sub = await _pickSubjectIfNeeded();
+                                  if (sub == null || !mounted) return;
+                                  await Navigator.of(context).push(MaterialPageRoute(builder: (_) => GradesPage(subject: sub)));
+                                  await _load();
+                                },
+                              ),
+                              _QuickToolTile(
+                                icon: Icons.table_view_rounded,
+                                label: ar ? 'تصدير Excel' : 'Export Excel',
+                                color: SajjilTheme.mintDeep,
+                                onTap: () async {
+                                  final sub = await _pickSubjectIfNeeded();
+                                  if (sub == null) return;
+                                  try {
+                                    await ReportService.exportSubjectExcel(sub);
+                                  } catch (e) {
+                                    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+                                  }
+                                },
+                              ),
+                              _QuickToolTile(
+                                icon: Icons.qr_code_2_rounded,
+                                label: ar ? 'QR سريع' : 'Quick QR',
+                                color: SajjilTheme.cobaltDeep,
+                                onTap: () async {
+                                  final sub = await _pickSubjectIfNeeded();
+                                  if (sub == null || !mounted) return;
+                                  await _quickLaunchLecture(context, sub, openQr: true);
+                                  await _load();
+                                },
+                              ),
+                              _QuickToolTile(
+                                icon: _syncing ? Icons.hourglass_top_rounded : Icons.sync_rounded,
+                                label: ar ? 'مزامنة الكل' : 'Sync All',
+                                color: SajjilTheme.cobaltSky,
+                                onTap: _syncing ? () {} : _syncNow,
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+
+                  if (_recentSessions.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(14),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Row(
+                              children: [
+                                const Icon(Icons.history_rounded, color: SajjilTheme.cobaltSky, size: 19),
+                                const SizedBox(width: 6),
+                                Text(ar ? 'أحدث الجلسات' : 'Recent Sessions', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900)),
+                              ],
+                            ),
+                            const SizedBox(height: 8),
+                            ..._recentSessions.take(3).map((r) {
+                              final mode = (r['mode'] as String?) ?? 'br';
+                              final isSynced = ((r['is_synced'] as int?) ?? 1) == 1;
+                              final present = (r['present_count'] as int?) ?? 0;
+                              final total = (r['total_students'] as int?) ?? 0;
+                              final subName = (r['subject_name'] as String?) ?? '';
+                              final subCode = (r['subject_code'] as String?) ?? '';
+                              final lecTitle = ((r['title'] as String?) ?? '').trim();
+                              final code = (r['code'] as String?) ?? '';
+                              final startedAt = (r['started_at'] as int?) ?? 0;
+                              final accent = mode == 'br' ? SajjilTheme.cobaltSky : SajjilTheme.mint;
+                              return Padding(
+                                padding: const EdgeInsets.only(bottom: 6),
+                                child: InkWell(
+                                  borderRadius: BorderRadius.circular(12),
+                                  onTap: () async {
+                                    final subject = Subject(
+                                      id: (r['subject_id'] as String?) ?? '',
+                                      universityId: (r['university_id'] as String?) ?? '',
+                                      name: subName,
+                                      code: subCode,
+                                      updatedAt: (r['updated_at'] as int?) ?? 0,
+                                    );
+                                    final session = LectureSession.fromMap(r);
+                                    await Navigator.of(context).push(
+                                      MaterialPageRoute(builder: (_) => LiveLecturePage(subject: subject, session: session)),
+                                    );
+                                    await _load();
+                                  },
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+                                    decoration: BoxDecoration(
+                                      color: Theme.of(context).colorScheme.surfaceContainerHighest.withValues(alpha: 0.36),
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        Container(
+                                          padding: const EdgeInsets.all(8),
+                                          decoration: BoxDecoration(
+                                            color: accent.withValues(alpha: 0.14),
+                                            shape: BoxShape.circle,
+                                          ),
+                                          child: Icon(
+                                            mode == 'br' ? Icons.cell_tower_rounded : Icons.radar_rounded,
+                                            color: accent,
+                                            size: 18,
+                                          ),
+                                        ),
+                                        const SizedBox(width: 10),
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment: CrossAxisAlignment.start,
+                                            children: [
+                                              Text(
+                                                lecTitle.isNotEmpty ? '$subName • $lecTitle' : subName,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5),
+                                              ),
+                                              Text(
+                                                '${ar ? "كود" : "Code"} $code • $present/$total • ${fmtDateTime(startedAt)}${isSynced ? "" : (ar ? " • أوفلاين" : " • offline")}',
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                                          decoration: BoxDecoration(
+                                            color: (isSynced ? SajjilTheme.emerald : SajjilTheme.amber).withValues(alpha: 0.16),
+                                            borderRadius: BorderRadius.circular(99),
+                                          ),
+                                          child: Text(
+                                            isSynced ? mode.toUpperCase() : (ar ? 'معلّق' : 'Local'),
+                                            style: TextStyle(
+                                              fontSize: 10.5,
+                                              fontWeight: FontWeight.w900,
+                                              color: isSynced ? SajjilTheme.emerald : SajjilTheme.amber,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              );
+                            }),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+
+                  const SizedBox(height: 12),
+                  const HardwareStatusBar(showCamera: false),
+                  const SizedBox(height: 92),
                 ],
               ),
             ),
-            if (_unsyncedSessions > 0 || _waitingProofs > 0) ...[
-              const SizedBox(height: 10),
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: SajjilTheme.amber.withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: SajjilTheme.amber.withValues(alpha: 0.55)),
-                ),
-                child: Row(
-                  children: [
-                    const Icon(Icons.sync_problem_rounded, color: SajjilTheme.amber),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        _unsyncedSessions > 0
-                            ? (ar
-                                ? 'عندك $_unsyncedSessions محاضرة أوفلاين مستنية تتزامن مع السيرفر.'
-                                : '$_unsyncedSessions offline lecture(s) waiting to sync.')
-                            : (ar
-                                ? 'في $_waitingProofs إثبات طلاب مستنيينك على السيرفر للمطابقة.'
-                                : '$_waitingProofs student proof(s) waiting on server.'),
-                        style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
-                      ),
-                    ),
-                    TextButton(
-                      onPressed: _syncing ? null : _syncNow,
-                      child: Text(ar ? 'مزامنة' : 'Sync'),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-            const SizedBox(height: 16),
-
-            // 4. UNIVERSITIES — Front & Center! (University -> Subjects -> Lectures/Students/Tools)
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(tr('universities'), style: const TextStyle(fontSize: 17.5, fontWeight: FontWeight.w900)),
-                if (_unis.isEmpty)
-                  TextButton.icon(
-                    onPressed: _seedDemo,
-                    icon: const Icon(Icons.auto_fix_high_rounded, size: 17),
-                    label: Text(ar ? 'تحميل بيانات تجريبية' : 'Load Demo'),
-                  )
-                else
-                  Text(
-                    ar ? 'ادخل الجامعة للوصول للمواد وكل مميزاتها' : 'Open a university for subjects & tools',
-                    style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            if (_unis.isEmpty)
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(22),
-                  child: Text(tr('no_universities'), textAlign: TextAlign.center),
-                ),
-              )
-            else
-              ..._unis.map((u) {
-                final subs = _subCounts[u.id] ?? 0;
-                return Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: Card(
-                    child: ListTile(
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-                      leading: CircleAvatar(
-                        radius: 24,
-                        backgroundColor: SajjilTheme.emerald.withValues(alpha: 0.16),
-                        child: const Icon(Icons.account_balance_rounded, color: SajjilTheme.emerald, size: 24),
-                      ),
-                      title: Text(u.name, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15.5)),
-                      subtitle: Text(
-                        ar ? '$subs مواد • اضغط لفتح المواد والأدوات' : '$subs subjects • Tap to open',
-                        style: const TextStyle(fontSize: 12),
-                      ),
-                      trailing: PopupMenuButton<String>(
-                        onSelected: (v) {
-                          if (v == 'rename') _renameUniversity(u);
-                          if (v == 'delete') _deleteUniversity(u);
-                        },
-                        itemBuilder: (_) => [
-                          PopupMenuItem(value: 'rename', child: Text(ar ? 'تعديل الاسم' : 'Rename')),
-                          PopupMenuItem(value: 'delete', child: Text(tr('delete'), style: const TextStyle(color: SajjilTheme.crimson))),
-                        ],
-                      ),
-                      onTap: () async {
-                        await Navigator.of(context).push(
-                          MaterialPageRoute(builder: (_) => _SubjectsPage(university: u)),
-                        );
-                        await _load();
-                      },
-                    ),
-                  ),
-                );
-              }),
-
-            const SizedBox(height: 12),
-            // 5. Quick Tools Grid (vertical 2-column layout — clean, uniform height)
-            Text(ar ? 'أدوات سريعة' : 'Quick Tools', style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800)),
-            const SizedBox(height: 8),
-            GridView.count(
-              crossAxisCount: 2,
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              mainAxisSpacing: 8,
-              crossAxisSpacing: 8,
-              childAspectRatio: 3.15,
-              children: [
-                _QuickToolTile(
-                  icon: Icons.backup_rounded,
-                  label: ar ? 'النسخ الاحتياطي' : 'Backup',
-                  color: SajjilTheme.emerald,
-                  onTap: () async {
-                    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const BackupPage()));
-                    await _load();
-                  },
-                ),
-                _QuickToolTile(
-                  icon: Icons.mark_email_unread_rounded,
-                  label: tr('excuses'),
-                  color: SajjilTheme.amber,
-                  badge: _pendingExcuses > 0 ? '$_pendingExcuses' : null,
-                  onTap: () async {
-                    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ExcusesInboxPage()));
-                    await _load();
-                  },
-                ),
-                _QuickToolTile(
-                  icon: Icons.poll_rounded,
-                  label: ar ? 'الاستبيانات' : 'Surveys',
-                  color: SajjilTheme.violet,
-                  onTap: () async {
-                    final sub = await _pickSubjectIfNeeded();
-                    if (sub == null || !mounted) return;
-                    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => ProfSurveysPage(subject: sub)));
-                    await _load();
-                  },
-                ),
-                _QuickToolTile(
-                  icon: Icons.stars_rounded,
-                  label: ar ? 'البونص والماينص' : 'Bonus & Minus',
-                  color: SajjilTheme.emerald,
-                  onTap: () async {
-                    final sub = await _pickSubjectIfNeeded();
-                    if (sub == null || !mounted) return;
-                    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => BonusPage(subject: sub)));
-                    await _load();
-                  },
-                ),
-                _QuickToolTile(
-                  icon: Icons.lock_outline_rounded,
-                  label: ar ? 'الدرجات الخاصة' : 'Private Grades',
-                  color: SajjilTheme.cobaltSky,
-                  onTap: () async {
-                    final sub = await _pickSubjectIfNeeded();
-                    if (sub == null || !mounted) return;
-                    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => GradesPage(subject: sub)));
-                    await _load();
-                  },
-                ),
-                _QuickToolTile(
-                  icon: Icons.table_view_rounded,
-                  label: ar ? 'تصدير Excel' : 'Export Excel',
-                  color: SajjilTheme.mint,
-                  onTap: () async {
-                    final sub = await _pickSubjectIfNeeded();
-                    if (sub == null) return;
-                    try {
-                      await ReportService.exportSubjectExcel(sub);
-                    } catch (e) {
-                      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
-                    }
-                  },
-                ),
-                _QuickToolTile(
-                  icon: Icons.qr_code_2_rounded,
-                  label: ar ? 'QR سريع' : 'Quick QR',
-                  color: SajjilTheme.cobalt,
-                  onTap: () async {
-                    final sub = await _pickSubjectIfNeeded();
-                    if (sub == null || !mounted) return;
-                    await _quickLaunchLecture(context, sub, openQr: true);
-                    await _load();
-                  },
-                ),
-                _QuickToolTile(
-                  icon: _syncing ? Icons.hourglass_top_rounded : Icons.sync_rounded,
-                  label: ar ? 'مزامنة الكل' : 'Sync All',
-                  color: SajjilTheme.cobaltSky,
-                  onTap: _syncing ? () {} : _syncNow,
-                ),
-              ],
-            ),
-
-            const SizedBox(height: 12),
-            const HardwareStatusBar(showCamera: false),
-
-            if (_recentSessions.isNotEmpty) ...[
-              const SizedBox(height: 16),
-              Text(ar ? 'آخر المحاضرات' : 'Recent Lectures', style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800)),
-              const SizedBox(height: 8),
-              ..._recentSessions.take(3).map((r) {
-                final mode = (r['mode'] as String?) ?? 'br';
-                final isSynced = ((r['is_synced'] as int?) ?? 1) == 1;
-                final present = (r['present_count'] as int?) ?? 0;
-                final total = (r['total_students'] as int?) ?? 0;
-                final subName = (r['subject_name'] as String?) ?? '';
-                final subCode = (r['subject_code'] as String?) ?? '';
-                final lecTitle = ((r['title'] as String?) ?? '').trim();
-                final code = (r['code'] as String?) ?? '';
-                final startedAt = (r['started_at'] as int?) ?? 0;
-                return Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Card(
-                    child: ListTile(
-                      leading: CircleAvatar(
-                        backgroundColor: (mode == 'br' ? SajjilTheme.cobaltSky : SajjilTheme.mint).withValues(alpha: 0.16),
-                        child: Icon(
-                          mode == 'br' ? Icons.cell_tower_rounded : Icons.radar_rounded,
-                          color: mode == 'br' ? SajjilTheme.cobaltSky : SajjilTheme.mint,
-                        ),
-                      ),
-                      title: Text(
-                        lecTitle.isNotEmpty ? '$subName • $lecTitle' : subName,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14.5),
-                      ),
-                      subtitle: Text(
-                        '${ar ? "كود" : "Code"} $code • $present/$total • ${fmtDateTime(startedAt)}${isSynced ? '' : (ar ? " • أوفلاين" : " • offline")}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 11.5),
-                      ),
-                      trailing: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: (isSynced ? SajjilTheme.emerald : SajjilTheme.amber).withValues(alpha: 0.16),
-                          borderRadius: BorderRadius.circular(99),
-                        ),
-                        child: Text(
-                          isSynced ? mode.toUpperCase() : (ar ? 'معلّق' : 'Local'),
-                          style: TextStyle(
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.w800,
-                            color: isSynced ? SajjilTheme.emerald : SajjilTheme.amber,
-                          ),
-                        ),
-                      ),
-                      onTap: () async {
-                        final subject = Subject(
-                          id: (r['subject_id'] as String?) ?? '',
-                          universityId: (r['university_id'] as String?) ?? '',
-                          name: subName,
-                          code: subCode,
-                          updatedAt: (r['updated_at'] as int?) ?? 0,
-                        );
-                        final session = LectureSession.fromMap(r);
-                        await Navigator.of(context).push(
-                          MaterialPageRoute(builder: (_) => LiveLecturePage(subject: subject, session: session)),
-                        );
-                        await _load();
-                      },
-                    ),
-                  ),
-                );
-              }),
-            ],
-            const SizedBox(height: 100),
           ],
         ),
       ),
@@ -881,24 +1095,24 @@ class _QuickToolTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: color.withValues(alpha: 0.12),
+      color: color.withValues(alpha: 0.10),
       borderRadius: BorderRadius.circular(14),
       child: InkWell(
         borderRadius: BorderRadius.circular(14),
         onTap: onTap,
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: color.withValues(alpha: 0.36)),
+            border: Border.all(color: color.withValues(alpha: 0.28)),
           ),
           child: Row(
             children: [
               Container(
-                padding: const EdgeInsets.all(6),
+                padding: const EdgeInsets.all(6.5),
                 decoration: BoxDecoration(
-                  color: color.withValues(alpha: 0.18),
-                  borderRadius: BorderRadius.circular(9),
+                  color: color.withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(10),
                 ),
                 child: Icon(icon, color: color, size: 17),
               ),
@@ -908,7 +1122,11 @@ class _QuickToolTile extends StatelessWidget {
                   label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 12.2, fontWeight: FontWeight.w800, color: color),
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w800,
+                    color: Theme.of(context).colorScheme.onSurface,
+                  ),
                 ),
               ),
               if (badge != null)

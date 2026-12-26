@@ -784,9 +784,16 @@ class _StudentHomePageState extends State<StudentHomePage> {
       appBar: AppBar(
         title: Row(
           children: [
-            const Icon(Icons.radar_rounded, color: SajjilTheme.emerald, size: 22),
-            const SizedBox(width: 8),
-            Text(tr('app_name'), style: const TextStyle(fontWeight: FontWeight.w800)),
+            Container(
+              padding: const EdgeInsets.all(6),
+              decoration: BoxDecoration(
+                color: SajjilTheme.emerald.withValues(alpha: 0.18),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: const Icon(Icons.radar_rounded, color: SajjilTheme.emerald, size: 19),
+            ),
+            const SizedBox(width: 9),
+            Text(tr('app_name'), style: const TextStyle(fontWeight: FontWeight.w900)),
           ],
         ),
         actions: [
@@ -801,7 +808,7 @@ class _StudentHomePageState extends State<StudentHomePage> {
             icon: Stack(
               clipBehavior: Clip.none,
               children: [
-                const Icon(Icons.notifications_outlined),
+                const Icon(Icons.notifications_none_rounded),
                 if (_unreadAlerts > 0)
                   Positioned(
                     top: -4,
@@ -822,24 +829,16 @@ class _StudentHomePageState extends State<StudentHomePage> {
             ),
           ),
           IconButton(
-            tooltip: tr('profile'),
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute(
-                builder: (_) => ProfilePage(role: 'student', onSwitchRole: widget.onSwitchRole),
-              ),
-            ),
-            icon: const Icon(Icons.account_circle_outlined),
-          ),
-          IconButton(
             tooltip: tr('change_info'),
             onPressed: _openEditInfoPage,
             icon: const Icon(Icons.badge_outlined),
           ),
           IconButton(
+            tooltip: tr('settings'),
             onPressed: () => Navigator.of(context).push(
               MaterialPageRoute(builder: (_) => SettingsPage(onSwitchRole: widget.onSwitchRole)),
             ),
-            icon: const Icon(Icons.settings_rounded),
+            icon: const Icon(Icons.settings_outlined),
           ),
         ],
       ),
@@ -894,291 +893,386 @@ class _StudentHomePageState extends State<StudentHomePage> {
     }
 
     return ListView(
-      padding: const EdgeInsets.all(16),
+      padding: EdgeInsets.zero,
       children: [
-        Card(
-          child: ListTile(
-            leading: CircleAvatar(
-              backgroundColor: SajjilTheme.emerald.withValues(alpha: 0.16),
-              child: const Icon(Icons.school_rounded, color: SajjilTheme.emerald),
-            ),
-            title: Text(_name, style: const TextStyle(fontWeight: FontWeight.w800)),
-            subtitle: Text(ar ? 'الرقم الجامعي: $_studentId' : 'University ID: $_studentId'),
-            trailing: _pendingProofs > 0
-                ? Chip(
-                    label: Text('$_pendingProofs ${ar ? "معلّق" : "queued"}', style: const TextStyle(fontSize: 11)),
-                    backgroundColor: SajjilTheme.amber.withValues(alpha: 0.2),
-                  )
-                : null,
-          ),
-        ),
-        const SizedBox(height: 12),
-        if (_pendingProofs > 0) ...[
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: SajjilTheme.amber.withValues(alpha: 0.14),
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: SajjilTheme.amber.withValues(alpha: 0.55)),
-            ),
-            child: Row(
-              children: [
-                const Icon(Icons.cloud_upload_rounded, color: SajjilTheme.amber),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    ar
-                        ? 'عندك $_pendingProofs إثبات حضور مستني الإرسال أو تأكيد الدكتور.'
-                        : '$_pendingProofs attendance proof(s) waiting to sync.',
-                    style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
-                  ),
-                ),
-                TextButton(
-                  onPressed: _syncingProofs ? null : _syncProofsNow,
-                  child: Text(_syncingProofs ? '...' : (ar ? 'إرسال الآن' : 'Send')),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 12),
-        ],
-        Row(
+        // 1. Curved Header Backdrop + Clean Student Identity Card
+        Stack(
+          clipBehavior: Clip.none,
           children: [
-            Expanded(
-              child: Card(
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(18),
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute(builder: (_) => StudentBonusPage(studentId: _studentId)),
-                  ),
-                  child: SizedBox(
-                    height: 50,
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        const Icon(Icons.stars_rounded, color: SajjilTheme.amber, size: 20),
-                        const SizedBox(width: 6),
-                        Text(ar ? 'البونص والماينص' : 'Bonus / Minus', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
-                      ],
-                    ),
-                  ),
-                ),
+            Container(
+              height: 46,
+              decoration: const BoxDecoration(
+                color: SajjilTheme.slate,
+                borderRadius: BorderRadius.vertical(bottom: Radius.circular(24)),
               ),
             ),
-            const SizedBox(width: 8),
-            Expanded(
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
               child: Card(
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(18),
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute(builder: (_) => StudentSurveysPage(studentId: _studentId)),
-                  ),
-                  child: SizedBox(
-                    height: 50,
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        const Icon(Icons.poll_rounded, color: SajjilTheme.violet, size: 20),
-                        const SizedBox(width: 6),
-                        Text(ar ? 'الاستبيانات' : 'Surveys', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    children: [
+                      Row(
+                        children: [
+                          InkWell(
+                            borderRadius: BorderRadius.circular(99),
+                            onTap: () => Navigator.of(context).push(
+                              MaterialPageRoute(builder: (_) => ProfilePage(role: 'student', onSwitchRole: widget.onSwitchRole)),
+                            ),
+                            child: Stack(
+                              children: [
+                                CircleAvatar(
+                                  radius: 24,
+                                  backgroundColor: SajjilTheme.emerald.withValues(alpha: 0.16),
+                                  child: const Icon(Icons.school_rounded, color: SajjilTheme.emerald, size: 24),
+                                ),
+                                Positioned(
+                                  bottom: 0,
+                                  right: 0,
+                                  child: Container(
+                                    width: 11,
+                                    height: 11,
+                                    decoration: BoxDecoration(
+                                      color: _pendingProofs > 0 ? SajjilTheme.amber : SajjilTheme.emerald,
+                                      shape: BoxShape.circle,
+                                      border: Border.all(color: Theme.of(context).cardColor, width: 2),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: InkWell(
+                              onTap: () => Navigator.of(context).push(
+                                MaterialPageRoute(builder: (_) => ProfilePage(role: 'student', onSwitchRole: widget.onSwitchRole)),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(_name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    ar ? '$_studentId • ${_courses.length} مواد' : '$_studentId • ${_courses.length} courses',
+                                    style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                            decoration: BoxDecoration(
+                              color: (_pendingProofs > 0 ? SajjilTheme.amber : SajjilTheme.emerald).withValues(alpha: 0.14),
+                              borderRadius: BorderRadius.circular(99),
+                            ),
+                            child: Text(
+                              _pendingProofs > 0 ? '$_pendingProofs ${ar ? "معلّق" : "queued"}' : (ar ? 'جاهز' : 'Ready'),
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w800,
+                                color: _pendingProofs > 0 ? SajjilTheme.amber : SajjilTheme.emerald,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      if (_pendingProofs > 0) ...[
+                        const SizedBox(height: 10),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                          decoration: BoxDecoration(
+                            color: SajjilTheme.amber.withValues(alpha: 0.13),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Row(
+                            children: [
+                              const Icon(Icons.cloud_upload_rounded, color: SajjilTheme.amber, size: 18),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  ar ? '$_pendingProofs إثبات بانتظار المزامنة' : '$_pendingProofs proof(s) waiting',
+                                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                                ),
+                              ),
+                              SizedBox(
+                                height: 32,
+                                child: TextButton(
+                                  onPressed: _syncingProofs ? null : _syncProofsNow,
+                                  child: Text(_syncingProofs ? '...' : (ar ? 'إرسال الآن' : 'Send')),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
                       ],
-                    ),
+                    ],
                   ),
                 ),
               ),
             ),
           ],
         ),
-        const SizedBox(height: 8),
-        Card(
-          child: InkWell(
-            borderRadius: BorderRadius.circular(18),
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => StudentGradesPage(studentId: _studentId)),
-            ),
-            child: SizedBox(
-              height: 50,
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  const Icon(Icons.lock_outline_rounded, color: SajjilTheme.emerald, size: 20),
-                  const SizedBox(width: 8),
-                  Text(
-                    ar ? 'درجاتي الخاصة وإشعارات المحاضرات' : 'My Private Grades & Alerts',
-                    style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(height: 12),
-        const HardwareStatusBar(showCamera: true),
-        if (_locWarn) ...[
-          const SizedBox(height: 8),
-          Container(
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              color: SajjilTheme.amber.withValues(alpha: 0.15),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: SajjilTheme.amber),
-            ),
-            child: Text(
-              ar
-                  ? 'ملاحظة: شغّل الموقع (GPS) على موبايلك لو البلوتوث مش لاقط إشارة الدكتور.'
-                  : 'Tip: turn on Location (GPS) if BLE scanning finds no signal.',
-              textAlign: TextAlign.center,
-              style: const TextStyle(color: SajjilTheme.amber, fontSize: 12, fontWeight: FontWeight.w700),
-            ),
-          ),
-        ],
-        const SizedBox(height: 14),
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Center(
-                  child: LivePulseRadar(
-                    active: isRunning,
-                    color: _relaying
-                        ? SajjilTheme.emerald
-                        : (_activeMode == LectureMode.br ? SajjilTheme.cobaltSky : SajjilTheme.mint),
-                    icon: _relaying
-                        ? Icons.wifi_tethering_rounded
-                        : (_detected.mode == LectureMode.br
-                            ? Icons.cell_tower_rounded
-                            : Icons.bluetooth_searching_rounded),
-                    size: isRunning ? 142 : 104,
-                    badge: isRunning ? _formatTimer(_secondsLeft) : null,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: _codeCtrl,
-                  enabled: !isRunning,
-                  keyboardType: TextInputType.number,
-                  maxLength: 5,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(fontSize: 32, fontWeight: FontWeight.w900, letterSpacing: 10),
-                  decoration: InputDecoration(
-                    labelText: ar ? 'كود المحاضرة' : 'Lecture Code',
-                    hintText: '• • • • •',
-                    counterText: '',
-                  ),
-                ),
-                const SizedBox(height: 10),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                  decoration: BoxDecoration(
-                    color: detectedColor.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: detectedColor.withValues(alpha: 0.4)),
-                  ),
-                  child: Text(
-                    detectedHint,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: detectedColor),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                FilledButton.icon(
-                  onPressed: _toggleSmartCheckIn,
-                  style: FilledButton.styleFrom(
-                    backgroundColor: isRunning ? SajjilTheme.crimson : SajjilTheme.cobaltDeep,
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(vertical: 15),
-                  ),
-                  icon: Icon(isRunning ? Icons.stop_rounded : Icons.bolt_rounded),
-                  label: Text(
-                    isRunning ? tr('stop') : (ar ? 'سجّل حضوري بالبلوتوث' : 'Check in via Bluetooth'),
-                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                OutlinedButton.icon(
-                  onPressed: _openQrScanner,
-                  icon: const Icon(Icons.qr_code_scanner_rounded),
-                  label: Text(tr('scan_qr')),
-                ),
-                if (_statusBanner.isNotEmpty) ...[
-                  const SizedBox(height: 12),
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: _statusColor.withValues(alpha: 0.13),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: _statusColor.withValues(alpha: 0.45)),
-                    ),
-                    child: Column(
-                      children: [
-                        Text(
-                          _statusBanner,
-                          textAlign: TextAlign.center,
-                          style: TextStyle(fontWeight: FontWeight.w700, color: _statusColor, height: 1.4),
-                        ),
-                        if (_detected.normalizedCode.length >= 4) ...[
-                          const SizedBox(height: 8),
-                          TextButton.icon(
-                            onPressed: () async {
-                              final c = TextEditingController();
-                              final txt = await showDialog<String>(
-                                context: context,
-                                builder: (ctx) => AlertDialog(
-                                  title: Text(ar ? 'معلومة عن المحاضرة (اختياري)' : 'Quick lecture note (optional)'),
-                                  content: TextField(
-                                    controller: c,
-                                    maxLength: 280,
-                                    maxLines: 3,
-                                    decoration: InputDecoration(
-                                      hintText: ar ? 'اكتب للغايبين المحاضرة اتكلمت عن إيه...' : 'What did today\'s lecture cover?',
-                                    ),
-                                  ),
-                                  actions: [
-                                    TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('cancel'))),
-                                    FilledButton(onPressed: () => Navigator.pop(ctx, c.text), child: Text(ar ? 'إرسال' : 'Share')),
-                                  ],
+
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // 2. Clean Quick Shortcuts Section
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Column(
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: SizedBox(
+                              height: 46,
+                              child: FilledButton.tonalIcon(
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: SajjilTheme.amber.withValues(alpha: 0.14),
+                                  foregroundColor: SajjilTheme.amber,
+                                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                                 ),
-                              );
-                              if (txt == null || txt.trim().length < 2) return;
-                              final ok = await SupabaseService.submitLectureNote(
-                                lectureCode: _detected.normalizedCode,
-                                studentId: _studentId,
-                                body: txt.trim(),
-                              );
-                              if (mounted) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(
-                                    content: Text(
-                                      ok
-                                          ? (ar ? 'شكرًا! معلومتك وصلت بأمان (بعد الفلترة التلقائية) ✓' : 'Shared safely ✓')
-                                          : (ar ? 'تعذّر الإرسال الآن' : 'Could not send'),
-                                    ),
-                                  ),
-                                );
-                              }
-                            },
-                            icon: const Icon(Icons.auto_awesome_rounded, size: 17),
-                            label: Text(ar ? 'شارك معلومة عن المحاضرة للغايبين' : 'Share quick lecture info'),
+                                onPressed: () => Navigator.of(context).push(
+                                  MaterialPageRoute(builder: (_) => StudentBonusPage(studentId: _studentId)),
+                                ),
+                                icon: const Icon(Icons.stars_rounded, size: 18),
+                                label: Text(ar ? 'البونص والماينص' : 'Bonus', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5)),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: SizedBox(
+                              height: 46,
+                              child: FilledButton.tonalIcon(
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: SajjilTheme.violet.withValues(alpha: 0.14),
+                                  foregroundColor: SajjilTheme.violet,
+                                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                                ),
+                                onPressed: () => Navigator.of(context).push(
+                                  MaterialPageRoute(builder: (_) => StudentSurveysPage(studentId: _studentId)),
+                                ),
+                                icon: const Icon(Icons.poll_rounded, size: 18),
+                                label: Text(ar ? 'الاستبيانات' : 'Surveys', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5)),
+                              ),
+                            ),
                           ),
                         ],
-                      ],
-                    ),
+                      ),
+                      const SizedBox(height: 8),
+                      SizedBox(
+                        width: double.infinity,
+                        height: 46,
+                        child: FilledButton.tonalIcon(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: SajjilTheme.emerald.withValues(alpha: 0.14),
+                            foregroundColor: SajjilTheme.emerald,
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                          ),
+                          onPressed: () => Navigator.of(context).push(
+                            MaterialPageRoute(builder: (_) => StudentGradesPage(studentId: _studentId)),
+                          ),
+                          icon: const Icon(Icons.lock_outline_rounded, size: 18),
+                          label: Text(
+                            ar ? 'درجاتي الخاصة وإشعارات المحاضرات' : 'My Private Grades & Alerts',
+                            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                ],
-                if (_capturedHop >= 0) ...[
-                  const SizedBox(height: 6),
-                  Text(
+                ),
+              ),
+              const SizedBox(height: 10),
+              const HardwareStatusBar(showCamera: true),
+              if (_locWarn) ...[
+                const SizedBox(height: 8),
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: SajjilTheme.amber.withValues(alpha: 0.15),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: SajjilTheme.amber),
+                  ),
+                  child: Text(
                     ar
-                        ? 'تم حفظ إشارة الحضور بنجاح • مهلة الرفع: $_capturedHours ساعة'
-                        : 'Check-in saved • upload window: ${_capturedHours}h',
+                        ? 'ملاحظة: شغّل الموقع (GPS) على موبايلك لو البلوتوث مش لاقط إشارة الدكتور.'
+                        : 'Tip: turn on Location (GPS) if BLE scanning finds no signal.',
                     textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
+                    style: const TextStyle(color: SajjilTheme.amber, fontSize: 12, fontWeight: FontWeight.w700),
                   ),
-                ],
+                ),
               ],
-            ),
+              const SizedBox(height: 12),
+
+              // 3. Focused Check-In Card
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(18),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Center(
+                        child: LivePulseRadar(
+                          active: isRunning,
+                          color: _relaying
+                              ? SajjilTheme.emerald
+                              : (_activeMode == LectureMode.br ? SajjilTheme.cobaltSky : SajjilTheme.mint),
+                          icon: _relaying
+                              ? Icons.wifi_tethering_rounded
+                              : (_detected.mode == LectureMode.br
+                                  ? Icons.cell_tower_rounded
+                                  : Icons.bluetooth_searching_rounded),
+                          size: isRunning ? 136 : 98,
+                          badge: isRunning ? _formatTimer(_secondsLeft) : null,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: _codeCtrl,
+                        enabled: !isRunning,
+                        keyboardType: TextInputType.number,
+                        maxLength: 5,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(fontSize: 32, fontWeight: FontWeight.w900, letterSpacing: 10),
+                        decoration: InputDecoration(
+                          labelText: ar ? 'كود المحاضرة' : 'Lecture Code',
+                          hintText: '• • • • •',
+                          counterText: '',
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                        decoration: BoxDecoration(
+                          color: detectedColor.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: detectedColor.withValues(alpha: 0.4)),
+                        ),
+                        child: Text(
+                          detectedHint,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(fontSize: 12.2, fontWeight: FontWeight.w700, color: detectedColor),
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      SizedBox(
+                        height: 52,
+                        child: FilledButton.icon(
+                          onPressed: _toggleSmartCheckIn,
+                          style: FilledButton.styleFrom(
+                            backgroundColor: isRunning ? SajjilTheme.crimson : SajjilTheme.cobaltDeep,
+                            foregroundColor: Colors.white,
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                          ),
+                          icon: Icon(isRunning ? Icons.stop_rounded : Icons.bolt_rounded, size: 22),
+                          label: Text(
+                            isRunning ? tr('stop') : (ar ? 'سجّل حضوري بالبلوتوث' : 'Check in via Bluetooth'),
+                            style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w900),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      SizedBox(
+                        height: 48,
+                        child: OutlinedButton.icon(
+                          onPressed: _openQrScanner,
+                          style: OutlinedButton.styleFrom(
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                          ),
+                          icon: const Icon(Icons.qr_code_scanner_rounded, size: 20),
+                          label: Text(tr('scan_qr'), style: const TextStyle(fontWeight: FontWeight.w800)),
+                        ),
+                      ),
+                      if (_statusBanner.isNotEmpty) ...[
+                        const SizedBox(height: 12),
+                        Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: _statusColor.withValues(alpha: 0.13),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: _statusColor.withValues(alpha: 0.45)),
+                          ),
+                          child: Column(
+                            children: [
+                              Text(
+                                _statusBanner,
+                                textAlign: TextAlign.center,
+                                style: TextStyle(fontWeight: FontWeight.w700, color: _statusColor, height: 1.4),
+                              ),
+                              if (_detected.normalizedCode.length >= 4) ...[
+                                const SizedBox(height: 8),
+                                TextButton.icon(
+                                  onPressed: () async {
+                                    final c = TextEditingController();
+                                    final txt = await showDialog<String>(
+                                      context: context,
+                                      builder: (ctx) => AlertDialog(
+                                        title: Text(ar ? 'معلومة عن المحاضرة (اختياري)' : 'Quick lecture note (optional)'),
+                                        content: TextField(
+                                          controller: c,
+                                          maxLength: 280,
+                                          maxLines: 3,
+                                          decoration: InputDecoration(
+                                            hintText: ar ? 'اكتب للغايبين المحاضرة اتكلمت عن إيه...' : 'What did today\'s lecture cover?',
+                                          ),
+                                        ),
+                                        actions: [
+                                          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('cancel'))),
+                                          FilledButton(onPressed: () => Navigator.pop(ctx, c.text), child: Text(ar ? 'إرسال' : 'Share')),
+                                        ],
+                                      ),
+                                    );
+                                    if (txt == null || txt.trim().length < 2) return;
+                                    final ok = await SupabaseService.submitLectureNote(
+                                      lectureCode: _detected.normalizedCode,
+                                      studentId: _studentId,
+                                      body: txt.trim(),
+                                    );
+                                    if (mounted) {
+                                      ScaffoldMessenger.of(context).showSnackBar(
+                                        SnackBar(
+                                          content: Text(
+                                            ok
+                                                ? (ar ? 'شكرًا! معلومتك وصلت بأمان (بعد الفلترة التلقائية) ✓' : 'Shared safely ✓')
+                                                : (ar ? 'تعذّر الإرسال الآن' : 'Could not send'),
+                                          ),
+                                        ),
+                                      );
+                                    }
+                                  },
+                                  icon: const Icon(Icons.auto_awesome_rounded, size: 17),
+                                  label: Text(ar ? 'شارك معلومة عن المحاضرة للغايبين' : 'Share quick lecture info'),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ],
+                      if (_capturedHop >= 0) ...[
+                        const SizedBox(height: 6),
+                        Text(
+                          ar
+                              ? 'تم حفظ إشارة الحضور بنجاح • مهلة الرفع: $_capturedHours ساعة'
+                              : 'Check-in saved • upload window: ${_capturedHours}h',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       ],
@@ -1337,7 +1431,6 @@ class _StudentHomePageState extends State<StudentHomePage> {
                 ),
               ),
             ),
-            const SizedBox(height: 12),
             const SizedBox(height: 14),
             Row(
               children: [

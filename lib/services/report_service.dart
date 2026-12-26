@@ -769,7 +769,8 @@ class ReportService {
     final pdfTheme = overrideTheme ?? await _loadArabicPdfTheme();
     String tx(String s) {
       final clean = ArabicPdfHelper.sanitizeForPdf(s);
-      return pdfTheme != null ? ArabicPdfHelper.format(clean) : clean;
+      final clipped = clean.length > 72 ? '${clean.substring(0, 69)}...' : clean;
+      return pdfTheme != null ? ArabicPdfHelper.format(clipped) : clipped;
     }
 
     final hasAr = ArabicPdfHelper.hasArabic(title) ||
@@ -856,9 +857,9 @@ class ReportService {
     required String title,
     required bool isPdf,
   }) async {
-    final f = File(filePath);
-    if (!await f.exists() || await f.length() == 0) return false;
     try {
+      final f = File(filePath);
+      if (!await f.exists() || await f.length() == 0) return false;
       await Share.shareXFiles(
         [
           XFile(
@@ -869,7 +870,7 @@ class ReportService {
           ),
         ],
         text: title,
-        sharePositionOrigin: const Rect.fromLTWH(0, 0, 10, 10),
+        sharePositionOrigin: const Rect.fromLTWH(0, 0, 120, 120),
       );
       return true;
     } catch (_) {

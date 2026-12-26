@@ -19,31 +19,43 @@ final ValueNotifier<bool> aiOrbEnabled = ValueNotifier<bool>(true);
 /// Automatically hides the orb while the user is already inside AiAssistantPage.
 final ValueNotifier<bool> aiOrbInChat = ValueNotifier<bool>(false);
 
-/// Playful, expressive "Prof" mascot avatar:
-///   - Electric Cobalt -> Royal Violet gradient (no dark green)
-///   - Mini graduation cap + golden amber tassel + smart round glasses + blinking eyes!
+/// Completely reinvented "Prof" companion mascot:
+/// Cute animated Kawaii Scholar Owl ("البومة بروف") inside a glossy squircle capsule —
+/// with a tilted graduation cap, swaying golden tassel, tufted owl ears, glowing cheeks,
+/// big dual-sparkle eyes, cute diamond beak, and warm spark emblem.
 class ProfMascotAvatar extends StatelessWidget {
   final double size;
-  final double blinkT; // 0..1 animation phase; brief blink near 0.94..1.0
+  final double blinkT; // 0..1 animation phase; brief happy blink near 0.93..1.0
   const ProfMascotAvatar({super.key, this.size = 54, this.blinkT = 0.0});
 
   @override
   Widget build(BuildContext context) {
-    final isBlinking = blinkT > 0.93;
+    final isBlinking = blinkT > 0.92;
+    final sway = math.sin(blinkT * math.pi * 2) * 0.06;
     return Container(
       width: size,
       height: size,
       decoration: BoxDecoration(
-        shape: BoxShape.circle,
+        borderRadius: BorderRadius.circular(size * 0.34),
         gradient: const LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [Color(0xFF0EA5E9), Color(0xFF2563EB), Color(0xFF7C3AED)],
+          colors: [Color(0xFF0F172A), Color(0xFF1D4ED8), Color(0xFF6D28D9)],
         ),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.85), width: math.max(1.4, size * 0.03)),
+        border: Border.all(
+          color: const Color(0xFF38BDF8).withValues(alpha: 0.72),
+          width: math.max(1.5, size * 0.032),
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFF3B82F6).withValues(alpha: 0.32),
+            blurRadius: size * 0.22,
+            offset: Offset(0, size * 0.08),
+          ),
+        ],
       ),
       child: CustomPaint(
-        painter: _ProfMascotPainter(isBlinking: isBlinking),
+        painter: _ProfMascotPainter(isBlinking: isBlinking, sway: sway),
       ),
     );
   }
@@ -51,128 +63,179 @@ class ProfMascotAvatar extends StatelessWidget {
 
 class _ProfMascotPainter extends CustomPainter {
   final bool isBlinking;
-  const _ProfMascotPainter({required this.isBlinking});
+  final double sway;
+  const _ProfMascotPainter({required this.isBlinking, this.sway = 0});
 
   @override
   void paint(Canvas canvas, Size size) {
     final w = size.width;
     final h = size.height;
 
-    // Graduation Cap (mortarboard diamond + base)
-    final capPaint = Paint()..color = const Color(0xFF0F172A);
-    final capDiamond = Path()
-      ..moveTo(w * 0.50, h * 0.13)
-      ..lineTo(w * 0.80, h * 0.25)
-      ..lineTo(w * 0.50, h * 0.35)
-      ..lineTo(w * 0.20, h * 0.25)
-      ..close();
+    // 1. Subtle Ambient Glow Ring Behind Owl
+    final glowPaint = Paint()
+      ..shader = RadialGradient(
+        colors: [
+          const Color(0xFF2DD4BF).withValues(alpha: 0.26),
+          const Color(0xFF38BDF8).withValues(alpha: 0.0),
+        ],
+      ).createShader(Rect.fromCircle(center: Offset(w * 0.5, h * 0.58), radius: w * 0.44));
+    canvas.drawCircle(Offset(w * 0.5, h * 0.58), w * 0.44, glowPaint);
+
+    // 2. Cute Mini Flapping Wings
+    final wingPaint = Paint()..color = const Color(0xFF1E293B);
     canvas.save();
-    canvas.translate(w * 0.50, h * 0.24);
-    canvas.rotate(-0.08);
-    canvas.translate(-w * 0.50, -h * 0.24);
-    canvas.drawPath(capDiamond, capPaint);
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        Rect.fromCenter(center: Offset(w * 0.50, h * 0.33), width: w * 0.34, height: h * 0.08),
-        Radius.circular(w * 0.03),
-      ),
-      capPaint,
-    );
-    // Golden Tassel
-    final tasselPaint = Paint()
-      ..color = const Color(0xFFF59E0B)
-      ..strokeWidth = math.max(1.5, w * 0.038)
-      ..strokeCap = StrokeCap.round
-      ..style = PaintingStyle.stroke;
-    canvas.drawLine(Offset(w * 0.77, h * 0.26), Offset(w * 0.81, h * 0.42), tasselPaint);
-    canvas.drawCircle(Offset(w * 0.81, h * 0.44), math.max(1.8, w * 0.042), Paint()..color = const Color(0xFFFBBF24));
+    canvas.translate(w * 0.17, h * 0.64);
+    canvas.rotate(0.28 + sway * 1.4);
+    canvas.drawOval(Rect.fromCenter(center: Offset.zero, width: w * 0.18, height: h * 0.26), wingPaint);
     canvas.restore();
 
-    // Cute Warm Blush Cheeks
-    final cheekPaint = Paint()..color = const Color(0xFFFB7185).withValues(alpha: 0.45);
-    canvas.drawOval(Rect.fromCenter(center: Offset(w * 0.27, h * 0.65), width: w * 0.13, height: h * 0.07), cheekPaint);
-    canvas.drawOval(Rect.fromCenter(center: Offset(w * 0.73, h * 0.65), width: w * 0.13, height: h * 0.07), cheekPaint);
+    canvas.save();
+    canvas.translate(w * 0.83, h * 0.64);
+    canvas.rotate(-0.28 - sway * 1.4);
+    canvas.drawOval(Rect.fromCenter(center: Offset.zero, width: w * 0.18, height: h * 0.26), wingPaint);
+    canvas.restore();
 
-    // Round Glasses Frames
-    final glassesPaint = Paint()
-      ..color = Colors.white
-      ..strokeWidth = math.max(1.5, w * 0.042)
-      ..style = PaintingStyle.stroke;
-    final leftLens = Offset(w * 0.37, h * 0.54);
-    final rightLens = Offset(w * 0.63, h * 0.54);
-    final r = w * 0.115;
-    canvas.drawCircle(leftLens, r, glassesPaint);
-    canvas.drawCircle(rightLens, r, glassesPaint);
-    canvas.drawLine(Offset(leftLens.dx + r, h * 0.54), Offset(rightLens.dx - r, h * 0.54), glassesPaint);
+    // 3. Chubby Owl Body / Head Dome + Ear Tufts
+    final bodyPaint = Paint()
+      ..shader = const LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [Color(0xFF38BDF8), Color(0xFF2563EB)],
+      ).createShader(Rect.fromLTWH(w * 0.15, h * 0.24, w * 0.70, h * 0.66));
 
-    // Eyebrows (expressive curved arches above glasses)
-    final browPaint = Paint()
-      ..color = Colors.white.withValues(alpha: 0.85)
-      ..strokeWidth = math.max(1.2, w * 0.032)
-      ..strokeCap = StrokeCap.round
-      ..style = PaintingStyle.stroke;
-    canvas.drawArc(
-      Rect.fromCenter(center: Offset(leftLens.dx, leftLens.dy - r * 0.95), width: r * 1.15, height: r * 0.6),
-      math.pi + 0.35,
-      math.pi - 0.7,
-      false,
-      browPaint,
-    );
-    canvas.drawArc(
-      Rect.fromCenter(center: Offset(rightLens.dx, rightLens.dy - r * 0.95), width: r * 1.15, height: r * 0.6),
-      math.pi + 0.35,
-      math.pi - 0.7,
-      false,
-      browPaint,
+    // Ear tufts left & right
+    final leftTuft = Path()
+      ..moveTo(w * 0.22, h * 0.40)
+      ..lineTo(w * 0.18, h * 0.24)
+      ..lineTo(w * 0.34, h * 0.31)
+      ..close();
+    final rightTuft = Path()
+      ..moveTo(w * 0.78, h * 0.40)
+      ..lineTo(w * 0.82, h * 0.24)
+      ..lineTo(w * 0.66, h * 0.31)
+      ..close();
+    canvas.drawPath(leftTuft, Paint()..color = const Color(0xFF0EA5E9));
+    canvas.drawPath(rightTuft, Paint()..color = const Color(0xFF0EA5E9));
+
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromCenter(center: Offset(w * 0.50, h * 0.58), width: w * 0.64, height: h * 0.56),
+        Radius.circular(w * 0.28),
+      ),
+      bodyPaint,
     );
 
-    // Eyes (happy curved blinking lids vs cute warm glossy anime-style irises)
+    // Soft Cream Belly Shield + Tiny Gold Sparkle Bowtie
+    canvas.drawOval(
+      Rect.fromCenter(center: Offset(w * 0.50, h * 0.77), width: w * 0.38, height: h * 0.22),
+      Paint()..color = const Color(0xFFE0F2FE).withValues(alpha: 0.92),
+    );
+    final bowtie = Path()
+      ..moveTo(w * 0.50, h * 0.73)
+      ..lineTo(w * 0.43, h * 0.70)
+      ..lineTo(w * 0.43, h * 0.76)
+      ..close()
+      ..moveTo(w * 0.50, h * 0.73)
+      ..lineTo(w * 0.57, h * 0.70)
+      ..lineTo(w * 0.57, h * 0.76)
+      ..close();
+    canvas.drawPath(bowtie, Paint()..color = const Color(0xFFF59E0B));
+
+    // 4. Owl Facial Mask (Double overlapping snowy circles)
+    final faceMask = Paint()..color = const Color(0xFFF8FAFC);
+    final leftEyePos = Offset(w * 0.37, h * 0.52);
+    final rightEyePos = Offset(w * 0.63, h * 0.52);
+    canvas.drawCircle(leftEyePos, w * 0.145, faceMask);
+    canvas.drawCircle(rightEyePos, w * 0.145, faceMask);
+
+    // Subtle Round Gold Glasses Bridge & Rims
+    final rimPaint = Paint()
+      ..color = const Color(0xFFFBBF24)
+      ..strokeWidth = math.max(1.2, w * 0.028)
+      ..style = PaintingStyle.stroke;
+    canvas.drawCircle(leftEyePos, w * 0.15, rimPaint);
+    canvas.drawCircle(rightEyePos, w * 0.15, rimPaint);
+    canvas.drawLine(Offset(w * 0.48, h * 0.51), Offset(w * 0.52, h * 0.51), rimPaint);
+
+    // Rosy Peach Cheeks
+    final cheekPaint = Paint()..color = const Color(0xFFFB7185).withValues(alpha: 0.42);
+    canvas.drawOval(Rect.fromCenter(center: Offset(w * 0.27, h * 0.63), width: w * 0.11, height: h * 0.06), cheekPaint);
+    canvas.drawOval(Rect.fromCenter(center: Offset(w * 0.73, h * 0.63), width: w * 0.11, height: h * 0.06), cheekPaint);
+
+    // 5. Eyes (Glossy Big Irises + Catchlights vs Happy Curved Blink)
     if (isBlinking) {
       final blinkPaint = Paint()
-        ..color = Colors.white
-        ..strokeWidth = math.max(1.8, w * 0.044)
+        ..color = const Color(0xFF0F172A)
+        ..strokeWidth = math.max(1.8, w * 0.042)
         ..strokeCap = StrokeCap.round
         ..style = PaintingStyle.stroke;
-      canvas.drawArc(
-        Rect.fromCenter(center: Offset(leftLens.dx, leftLens.dy + r * 0.14), width: r * 1.0, height: r * 0.65),
-        math.pi + 0.25,
-        math.pi - 0.5,
-        false,
-        blinkPaint,
-      );
-      canvas.drawArc(
-        Rect.fromCenter(center: Offset(rightLens.dx, rightLens.dy + r * 0.14), width: r * 1.0, height: r * 0.65),
-        math.pi + 0.25,
-        math.pi - 0.5,
-        false,
-        blinkPaint,
-      );
+      for (final p in [leftEyePos, rightEyePos]) {
+        canvas.drawArc(
+          Rect.fromCenter(center: Offset(p.dx, p.dy + w * 0.02), width: w * 0.14, height: w * 0.09),
+          math.pi + 0.25,
+          math.pi - 0.5,
+          false,
+          blinkPaint,
+        );
+      }
     } else {
-      final scleraPaint = Paint()..color = Colors.white.withValues(alpha: 0.96);
       final irisPaint = Paint()..color = const Color(0xFF0F172A);
       final catchMain = Paint()..color = Colors.white;
-      final catchSub = Paint()..color = const Color(0xFF7DD3FC);
-
-      for (final c in [leftLens, rightLens]) {
-        canvas.drawCircle(c, w * 0.068, scleraPaint);
-        canvas.drawCircle(Offset(c.dx + w * 0.004, c.dy + w * 0.006), w * 0.048, irisPaint);
-        canvas.drawCircle(Offset(c.dx - w * 0.018, c.dy - w * 0.016), w * 0.019, catchMain);
-        canvas.drawCircle(Offset(c.dx + w * 0.020, c.dy + w * 0.018), w * 0.010, catchSub);
+      final catchSub = Paint()..color = const Color(0xFF38BDF8);
+      for (final p in [leftEyePos, rightEyePos]) {
+        canvas.drawCircle(p, w * 0.078, irisPaint);
+        canvas.drawCircle(Offset(p.dx - w * 0.024, p.dy - w * 0.024), w * 0.026, catchMain);
+        canvas.drawCircle(Offset(p.dx + w * 0.024, p.dy + w * 0.022), w * 0.013, catchSub);
       }
     }
 
-    // Playful Smile / Mini Mustache curve
-    final smilePaint = Paint()
-      ..color = Colors.white
-      ..strokeWidth = math.max(1.5, w * 0.042)
+    // Cute Golden Diamond Beak
+    final beak = Path()
+      ..moveTo(w * 0.50, h * 0.55)
+      ..lineTo(w * 0.555, h * 0.61)
+      ..lineTo(w * 0.50, h * 0.655)
+      ..lineTo(w * 0.445, h * 0.61)
+      ..close();
+    canvas.drawPath(beak, Paint()..color = const Color(0xFFF59E0B));
+
+    // 6. Jaunty Tilted Scholar Cap + Golden Tassel
+    canvas.save();
+    canvas.translate(w * 0.52, h * 0.22);
+    canvas.rotate(0.14 + sway * 0.7);
+    final capDark = Paint()..color = const Color(0xFF0F172A);
+    final capRim = Paint()
+      ..color = const Color(0xFF38BDF8)
+      ..strokeWidth = math.max(1.0, w * 0.018)
+      ..style = PaintingStyle.stroke;
+    final capDiamond = Path()
+      ..moveTo(0, -h * 0.11)
+      ..lineTo(w * 0.25, -h * 0.02)
+      ..lineTo(0, h * 0.06)
+      ..lineTo(-w * 0.25, -h * 0.02)
+      ..close();
+    canvas.drawPath(capDiamond, capDark);
+    canvas.drawPath(capDiamond, capRim);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromCenter(center: Offset(0, h * 0.065), width: w * 0.24, height: h * 0.07),
+        Radius.circular(w * 0.025),
+      ),
+      capDark,
+    );
+    // Golden Tassel swaying cleanly
+    final tasselPaint = Paint()
+      ..color = const Color(0xFFFBBF24)
+      ..strokeWidth = math.max(1.4, w * 0.032)
       ..strokeCap = StrokeCap.round
       ..style = PaintingStyle.stroke;
-    final smileRect = Rect.fromCenter(center: Offset(w * 0.50, h * 0.70), width: w * 0.24, height: h * 0.14);
-    canvas.drawArc(smileRect, 0.2, math.pi - 0.4, false, smilePaint);
+    canvas.drawLine(Offset(w * 0.22, -h * 0.01), Offset(w * 0.27, h * 0.14), tasselPaint);
+    canvas.drawCircle(Offset(w * 0.27, h * 0.155), math.max(1.6, w * 0.034), Paint()..color = const Color(0xFFF59E0B));
+    canvas.restore();
   }
 
   @override
-  bool shouldRepaint(covariant _ProfMascotPainter oldDelegate) => oldDelegate.isBlinking != isBlinking;
+  bool shouldRepaint(covariant _ProfMascotPainter oldDelegate) =>
+      oldDelegate.isBlinking != isBlinking || (oldDelegate.sway - sway).abs() > 0.005;
 }
 
 /// Cute, glowing, draggable floating Prof mascot orb that snaps cleanly to edges
@@ -323,15 +386,15 @@ class _FloatingAiOrbHostState extends State<FloatingAiOrbHost> with TickerProvid
                                     width: _size,
                                     height: _size,
                                     decoration: BoxDecoration(
-                                      shape: BoxShape.circle,
+                                      borderRadius: BorderRadius.circular(_size * 0.34),
                                       boxShadow: [
                                         BoxShadow(
-                                          color: const Color(0xFF2563EB).withValues(alpha: 0.35 + wave * 0.2),
-                                          blurRadius: _dragging ? 22 : 16,
-                                          spreadRadius: _dragging ? 3 : 1,
+                                          color: const Color(0xFF2563EB).withValues(alpha: 0.34 + wave * 0.18),
+                                          blurRadius: _dragging ? 20 : 14,
+                                          spreadRadius: _dragging ? 2 : 0.5,
                                         ),
                                         const BoxShadow(
-                                          color: Color(0x55000000),
+                                          color: Color(0x45000000),
                                           blurRadius: 10,
                                           offset: Offset(0, 4),
                                         ),
@@ -349,12 +412,12 @@ class _FloatingAiOrbHostState extends State<FloatingAiOrbHost> with TickerProvid
                                         border: Border.all(color: const Color(0xFF38BDF8), width: 1),
                                       ),
                                       child: const Text(
-                                        'Prof',
+                                        '✦ Prof',
                                         style: TextStyle(
                                           color: Colors.white,
-                                          fontSize: 9.5,
+                                          fontSize: 9.2,
                                           fontWeight: FontWeight.w900,
-                                          letterSpacing: 0.3,
+                                          letterSpacing: 0.2,
                                         ),
                                       ),
                                     ),

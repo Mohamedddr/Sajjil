@@ -741,7 +741,7 @@ class LocalDb {
     await db.delete('student_notes', where: 'id = ?', whereArgs: [id]);
   }
 
-  // ---- Persistent Local AI Chat History (saved offline & included in Backups!) ----
+  // ---- Persistent Local AI Chat History (saved offline & preserves file attachments!) ----
   static Future<void> ensureAiChatTable() async {
     await db.execute('''
       CREATE TABLE IF NOT EXISTS ai_messages (
@@ -749,9 +749,23 @@ class LocalDb {
         from_user INTEGER NOT NULL,
         text TEXT NOT NULL,
         credits_used INTEGER,
+        file_path TEXT NOT NULL DEFAULT '',
+        file_is_pdf INTEGER NOT NULL DEFAULT 0,
+        preview_title TEXT NOT NULL DEFAULT '',
+        preview_json TEXT NOT NULL DEFAULT '',
         created_at INTEGER NOT NULL
       )
     ''');
+    for (final col in [
+      "ALTER TABLE ai_messages ADD COLUMN file_path TEXT NOT NULL DEFAULT ''",
+      'ALTER TABLE ai_messages ADD COLUMN file_is_pdf INTEGER NOT NULL DEFAULT 0',
+      "ALTER TABLE ai_messages ADD COLUMN preview_title TEXT NOT NULL DEFAULT ''",
+      "ALTER TABLE ai_messages ADD COLUMN preview_json TEXT NOT NULL DEFAULT ''",
+    ]) {
+      try {
+        await db.execute(col);
+      } catch (_) {}
+    }
   }
 
   static Future<List<Map<String, Object?>>> getAiMessages({int limit = 120}) async {
@@ -763,6 +777,10 @@ class LocalDb {
     required bool fromUser,
     required String text,
     int? creditsUsed,
+    String filePath = '',
+    bool fileIsPdf = false,
+    String previewTitle = '',
+    String previewJson = '',
   }) async {
     await ensureAiChatTable();
     await db.insert('ai_messages', {
@@ -770,6 +788,10 @@ class LocalDb {
       'from_user': fromUser ? 1 : 0,
       'text': text,
       'credits_used': creditsUsed,
+      'file_path': filePath,
+      'file_is_pdf': fileIsPdf ? 1 : 0,
+      'preview_title': previewTitle,
+      'preview_json': previewJson,
       'created_at': _now(),
     });
   }

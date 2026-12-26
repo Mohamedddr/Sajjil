@@ -18,6 +18,7 @@ import '../../services/offline_sync_service.dart';
 import '../../services/report_service.dart';
 import '../../services/supabase_service.dart';
 import '../../widgets/floating_ai_orb.dart';
+import '../../widgets/pdf_viewer_sheet.dart';
 import '../profile/profile_page.dart';
 import '../settings/settings_page.dart';
 import '../shared/account_page.dart';
@@ -140,10 +141,27 @@ class _AiAssistantPageState extends State<AiAssistantPage> {
         ));
       } else {
         for (final r in savedRows) {
+          final fp = '${r['file_path'] ?? ''}';
+          final prevTitle = '${r['preview_title'] ?? ''}';
+          final rawPrev = '${r['preview_json'] ?? ''}';
+          List<String>? h;
+          List<List<String>>? rows;
+          if (rawPrev.isNotEmpty) {
+            try {
+              final m = jsonDecode(rawPrev) as Map<String, dynamic>;
+              h = (m['headers'] as List?)?.map((e) => '$e').toList();
+              rows = (m['rows'] as List?)?.map((row) => (row as List).map((c) => '$c').toList()).toList();
+            } catch (_) {}
+          }
           _msgs.add(_ChatMsg(
             fromUser: (r['from_user'] as int?) == 1,
             text: '${r['text'] ?? ''}',
             creditsUsed: r['credits_used'] as int?,
+            filePath: fp.isNotEmpty ? fp : null,
+            fileIsPdf: (r['file_is_pdf'] as int?) == 1,
+            previewTitle: prevTitle.isNotEmpty ? prevTitle : null,
+            previewHeaders: h,
+            previewRows: rows,
           ));
         }
       }
@@ -188,8 +206,25 @@ class _AiAssistantPageState extends State<AiAssistantPage> {
     String? filePath,
     bool fileIsPdf = false,
   }) async {
+    String encodedPreview = '';
+    if (previewHeaders != null && previewHeaders.isNotEmpty) {
+      try {
+        encodedPreview = jsonEncode({
+          'headers': previewHeaders,
+          'rows': (previewRows ?? const []).take(120).toList(),
+        });
+      } catch (_) {}
+    }
     if (persist) {
-      await LocalDb.addAiMessage(fromUser: false, text: text, creditsUsed: creditsUsed);
+      await LocalDb.addAiMessage(
+        fromUser: false,
+        text: text,
+        creditsUsed: creditsUsed,
+        filePath: filePath ?? '',
+        fileIsPdf: fileIsPdf,
+        previewTitle: previewTitle ?? '',
+        previewJson: encodedPreview,
+      );
     }
     if (!mounted) return;
     setState(() {
@@ -220,98 +255,14 @@ class _AiAssistantPageState extends State<AiAssistantPage> {
     String? filePath,
     bool isPdf = false,
   }) async {
-    final ar = appLang.value == 'ar';
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (ctx) => DraggableScrollableSheet(
-        expand: false,
-        initialChildSize: 0.78,
-        minChildSize: 0.45,
-        maxChildSize: 0.94,
-        builder: (ctx, sc) => SafeArea(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
-                child: Row(
-                  children: [
-                    Icon(
-                      isPdf ? Icons.picture_as_pdf_rounded : Icons.table_view_rounded,
-                      color: isPdf ? SajjilTheme.crimson : SajjilTheme.emerald,
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900)),
-                          Text(
-                            ar ? '${rows.length} صف • محفوظ محليًا على جهازك' : '${rows.length} rows • Saved locally',
-                            style: TextStyle(fontSize: 11.5, color: Theme.of(ctx).colorScheme.onSurfaceVariant),
-                          ),
-                        ],
-                      ),
-                    ),
-                    if (filePath != null && filePath.isNotEmpty)
-                      FilledButton.tonalIcon(
-                        onPressed: () async {
-                          final ok = await ReportService.shareReportFile(filePath: filePath, title: title, isPdf: isPdf);
-                          if (!ok && ctx.mounted) {
-                            ScaffoldMessenger.of(ctx).showSnackBar(
-                              SnackBar(content: Text(ar ? 'مفيش تطبيق فتح خارجي متاح الآن — الملف محفوظ بأمان داخل أرشيفك.' : 'No external viewer available — saved safely inside Archive.')),
-                            );
-                          }
-                        },
-                        icon: const Icon(Icons.share_rounded, size: 16),
-                        label: Text(ar ? 'مشاركة / فتح' : 'Open / Share', style: const TextStyle(fontSize: 12)),
-                      ),
-                  ],
-                ),
-              ),
-              const Divider(height: 1),
-              Expanded(
-                child: rows.isEmpty || headers.isEmpty
-                    ? Center(child: Text(ar ? 'مفيش صفوف للعرض.' : 'No rows to preview.'))
-                    : SingleChildScrollView(
-                        controller: sc,
-                        padding: const EdgeInsets.all(12),
-                        child: SingleChildScrollView(
-                          scrollDirection: Axis.horizontal,
-                          child: DataTable(
-                            headingRowColor: WidgetStatePropertyAll(SajjilTheme.cobalt.withValues(alpha: 0.14)),
-                            dataRowMinHeight: 36,
-                            dataRowMaxHeight: 54,
-                            columnSpacing: 16,
-                            columns: headers
-                                .map((h) => DataColumn(label: Text(h, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 12))))
-                                .toList(),
-                            rows: rows
-                                .take(120)
-                                .map(
-                                  (r) => DataRow(
-                                    cells: List.generate(
-                                      headers.length,
-                                      (c) => DataCell(
-                                        ConstrainedBox(
-                                          constraints: const BoxConstraints(maxWidth: 180),
-                                          child: Text(c < r.length ? r[c] : '', overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12)),
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                )
-                                .toList(),
-                          ),
-                        ),
-                      ),
-              ),
-            ],
-          ),
-        ),
-      ),
+    if (!mounted) return;
+    await showReportViewerSheet(
+      context,
+      title: title,
+      headers: headers,
+      rows: rows,
+      filePath: filePath,
+      isPdf: isPdf,
     );
   }
 
@@ -1469,15 +1420,16 @@ class _AiAssistantPageState extends State<AiAssistantPage> {
       await _addBot(
         ar ? '$reply\n\n${isPdf ? "📄 ملف PDF مخصّص" : "📊 ملف Excel مخصّص"}:\n• العنوان: $title\n• عدد الصفوف: ${rep.rows.length}' : 'Export ${rep.rows.length} rows?',
         creditsUsed: creditsUsed,
-        actionLabel: isPdf ? (ar ? 'إنشاء PDF الآن' : 'Generate PDF') : (ar ? 'إنشاء Excel الآن' : 'Generate Excel'),
+        actionLabel: isPdf ? (ar ? 'إنشاء وعرض PDF الآن' : 'Create & View PDF') : (ar ? 'إنشاء وعرض Excel الآن' : 'Create & View Excel'),
         onAction: () async {
           try {
+            await Future<void>.delayed(Duration.zero);
             final res = isPdf
                 ? await ReportService.exportCustomPdf(title: title, subtitle: rep.subtitle, headers: rep.headers, rows: rep.rows, shareNow: false)
                 : await ReportService.exportCustomFilteredExcel(title: title, headers: rep.headers, rows: rep.rows, shareNow: false);
             await _addBot(
               ar
-                  ? 'تم إنشاء ملف ${isPdf ? "PDF" : "Excel"} (${res.rowCount} صف) وحفظه محليًا على جهازك ✓\nتقدر تعاينه فورًا أو تشاركه بأمان:'
+                  ? 'تم إنشاء ملف ${isPdf ? "PDF" : "Excel"} (${res.rowCount} صف) وحفظه محليًا على جهازك ✓'
                   : 'Saved ${res.rowCount} rows locally ✓',
               previewTitle: title,
               previewHeaders: rep.headers,
@@ -1485,6 +1437,15 @@ class _AiAssistantPageState extends State<AiAssistantPage> {
               filePath: res.path,
               fileIsPdf: isPdf,
             );
+            if (mounted) {
+              await _showTablePreviewModal(
+                title: title,
+                headers: rep.headers,
+                rows: rep.rows,
+                filePath: res.path,
+                isPdf: isPdf,
+              );
+            }
           } catch (e) {
             await _addBot(ar ? 'تعذر إنشاء الملف: $e' : 'Failed to create file: $e');
           }
@@ -2230,23 +2191,27 @@ class _AiAssistantPageState extends State<AiAssistantPage> {
                             spacing: 8,
                             runSpacing: 6,
                             children: [
-                              if (m.previewHeaders != null && m.previewHeaders!.isNotEmpty)
-                                FilledButton.tonalIcon(
+                              if ((m.previewHeaders != null && m.previewHeaders!.isNotEmpty) || m.fileIsPdf)
+                                FilledButton.icon(
+                                  style: FilledButton.styleFrom(
+                                    backgroundColor: m.fileIsPdf ? SajjilTheme.crimson : SajjilTheme.cobalt,
+                                    foregroundColor: Colors.white,
+                                  ),
                                   onPressed: () => _showTablePreviewModal(
                                     title: m.previewTitle ?? 'Report',
-                                    headers: m.previewHeaders!,
+                                    headers: m.previewHeaders ?? const [],
                                     rows: m.previewRows ?? const [],
                                     filePath: m.filePath,
                                     isPdf: m.fileIsPdf,
                                   ),
-                                  icon: const Icon(Icons.visibility_rounded, size: 17),
-                                  label: Text(ar ? 'معاينة الجدول' : 'Preview'),
+                                  icon: Icon(m.fileIsPdf ? Icons.picture_as_pdf_rounded : Icons.visibility_rounded, size: 17),
+                                  label: Text(
+                                    m.fileIsPdf
+                                        ? (ar ? 'عرض ملف PDF' : 'View PDF')
+                                        : (ar ? 'معاينة الجدول' : 'Preview Table'),
+                                  ),
                                 ),
-                              FilledButton.icon(
-                                style: FilledButton.styleFrom(
-                                  backgroundColor: m.fileIsPdf ? SajjilTheme.crimson : SajjilTheme.emeraldDark,
-                                  foregroundColor: Colors.white,
-                                ),
+                              OutlinedButton.icon(
                                 onPressed: () async {
                                   final ok = await ReportService.shareReportFile(
                                     filePath: m.filePath!,
@@ -2255,12 +2220,12 @@ class _AiAssistantPageState extends State<AiAssistantPage> {
                                   );
                                   if (!ok && mounted) {
                                     ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(content: Text(ar ? 'مفيش تطبيق خارجي فتح الملف — تقدر تعاينه من «معاينة الجدول» أو «الملفات المحفوظة».' : 'Saved in archive.')),
+                                      SnackBar(content: Text(ar ? 'مفيش تطبيق فتح خارجي متاح — تقدر تعاينه مباشرًا هنا من غير ما تخرج.' : 'Saved in archive.')),
                                     );
                                   }
                                 },
                                 icon: const Icon(Icons.share_rounded, size: 17),
-                                label: Text(ar ? 'مشاركة / فتح' : 'Open / Share'),
+                                label: Text(ar ? 'مشاركة' : 'Share'),
                               ),
                             ],
                           ),
