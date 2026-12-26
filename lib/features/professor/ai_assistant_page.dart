@@ -526,7 +526,6 @@ class _AiAssistantPageState extends State<AiAssistantPage> {
     for (final s in scopeSubs) {
       final allLecs = await LocalDb.getSessions(s.id);
       final sections = await LocalDb.getSections(s.id);
-      final secMap = {for (final sec in sections) sec.id: sec};
       final matchingSecIds = secQ.isEmpty
           ? <String>{}
           : sections.where((sec) => sec.name.toLowerCase().contains(secQ)).map((sec) => sec.id).toSet();
@@ -711,55 +710,6 @@ class _AiAssistantPageState extends State<AiAssistantPage> {
         return ar ? '📄 تصدير PDF: ${act['title'] ?? ''}' : 'Export custom PDF';
       case 'rename_lecture':
         return ar ? '🏷️ تسمية محاضرة إلى «${act['new_title'] ?? ''}»' : 'Rename lecture';
-      case 'export_subject_excel':
-        final targetSub = _findSubjectIn(freshSubs, subQuery) ?? (freshSubs.isNotEmpty ? freshSubs.first : null);
-        if (targetSub == null) return ar ? '⚠️ لا توجد مادة لتصديرها' : 'No subject found';
-        try {
-          await ReportService.exportSubjectExcel(targetSub, shareNow: false);
-          return ar ? '✓ اتحفظ Excel مادة «${targetSub.name}» في الملفات المحفوظة' : '✓ Saved ${targetSub.name} Excel';
-        } catch (e) {
-          return ar ? '⚠️ تعذر إنشاء Excel: $e' : 'Excel error: $e';
-        }
-
-      case 'export_section_excel':
-        final targetSubSec = _findSubjectIn(freshSubs, subQuery) ?? (freshSubs.isNotEmpty ? freshSubs.first : null);
-        final secQueryStr = '${act['section_query'] ?? ''}'.trim().toLowerCase();
-        if (targetSubSec == null) return ar ? '⚠️ لا توجد مادة مطابقة' : 'No subject';
-        final secs = await LocalDb.getSections(targetSubSec.id);
-        final matchedSec = secQueryStr.isEmpty
-            ? (secs.isNotEmpty ? secs.first : null)
-            : secs.where((x) => x.name.toLowerCase().contains(secQueryStr)).firstOrNull;
-        if (matchedSec == null) return ar ? '⚠️ ملقيتش السكشن المطلوب في ${targetSubSec.name}' : 'Section not found';
-        try {
-          await ReportService.exportSectionExcel(subject: targetSubSec, section: matchedSec, shareNow: false);
-          return ar ? '✓ اتحفظ Excel «${matchedSec.name}» في الملفات المحفوظة' : '✓ Saved ${matchedSec.name} Excel';
-        } catch (e) {
-          return ar ? '⚠️ تعذر إنشاء Excel السكشن: $e' : 'Section Excel error: $e';
-        }
-
-      case 'export_custom_excel':
-      case 'export_custom_pdf':
-        final isPdf = type == 'export_custom_pdf';
-        final scopeSubs = subQuery.isEmpty ? freshSubs : [if (_findSubjectIn(freshSubs, subQuery) != null) _findSubjectIn(freshSubs, subQuery)!];
-        if (scopeSubs.isEmpty) return ar ? '⚠️ لا توجد مواد' : 'No subjects';
-        final filter = '${act['filter'] ?? 'all'}';
-        final thr = (act['threshold_pct'] is num) ? (act['threshold_pct'] as num).toDouble() : 75.0;
-        final sheetQ = '${act['grade_sheet_query'] ?? ''}'.trim();
-        final secQ = '${act['section_query'] ?? ''}'.trim();
-        final title = '${act['title'] ?? (isPdf ? "تقرير سجّل المخصّص" : "ملف Excel مخصّص")}'.trim();
-        final rep = await _buildFilteredReport(scopeSubs: scopeSubs, filter: filter, thresholdPct: thr, gradeSheetQuery: sheetQ, sectionQuery: secQ);
-        if (rep.rows.isEmpty) return rep.warning ?? (ar ? '⚠️ مفيش صفوف مطابقة' : 'No matching rows');
-        try {
-          if (isPdf) {
-            await ReportService.exportCustomPdf(title: title, subtitle: rep.subtitle, headers: rep.headers, rows: rep.rows, shareNow: false);
-          } else {
-            await ReportService.exportCustomFilteredExcel(title: title, headers: rep.headers, rows: rep.rows, shareNow: false);
-          }
-          return ar ? '✓ اتحفظ ${isPdf ? "PDF" : "Excel"} «$title» (${rep.rows.length} صف) في الملفات المحفوظة' : '✓ Saved $title';
-        } catch (e) {
-          return ar ? '⚠️ تعذر التصدير: $e' : 'Export error: $e';
-        }
-
       default:
         return '⚡ $t';
     }

@@ -243,8 +243,8 @@ class _LiveLecturePageState extends State<LiveLecturePage>
     final rounds = await LocalDb.getConfirmationRounds(widget.session.id);
     final altWeek = curSec != null
         ? await LocalDb.getAlternativeSectionAttendanceInWeek(
-            widget.subject.id,
-            widget.session.weekNumber,
+            subjectId: widget.subject.id,
+            weekNumber: widget.session.weekNumber,
             excludeSessionId: widget.session.id,
           )
         : <String, String>{};
