@@ -1004,7 +1004,7 @@ class _StudentHomePageState extends State<StudentHomePage> {
                   const Icon(Icons.lock_outline_rounded, color: SajjilTheme.emerald, size: 20),
                   const SizedBox(width: 8),
                   Text(
-                    ar ? 'درجاتي السرية وإشعارات المحاضرات' : 'My Private Grades & Alerts',
+                    ar ? 'درجاتي الخاصة وإشعارات المحاضرات' : 'My Private Grades & Alerts',
                     style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
                   ),
                 ],

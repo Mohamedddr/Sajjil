@@ -60,20 +60,20 @@ void main() {
     });
 
     test('AT ASCII packet round-trips accurately', () {
-      final txt = SignalV2.buildAtText(studentId: '202610012', code4: '3456');
+      final txt = SignalV2.buildAtText(studentId: '202500101', code4: '3456');
       final parsed = SignalV2.parseAtText(txt);
       expect(parsed, isNotNull);
       expect(parsed!.isStudent, isTrue);
-      expect(parsed.studentId, '202610012');
+      expect(parsed.studentId, '202500101');
       expect(parsed.code, '3456');
     });
 
     test('iOS SigV2 UUID CRC8 encodes & decodes doctor and student packets', () {
-      final stuUuid = SignalV2.bytesToUuid(SignalV2.encodeSigV2Student('202610012', '2468'));
+      final stuUuid = SignalV2.bytesToUuid(SignalV2.encodeSigV2Student('202500101', '2468'));
       final stu = SignalV2.decodeSigV2FromUuids([stuUuid]);
       expect(stu, isNotNull);
       expect(stu!.isStudent, isTrue);
-      expect(stu.studentId, '202610012');
+      expect(stu.studentId, '202500101');
       expect(stu.code, '2468');
 
       final tok = SignalV2.signToken(secret: 'ios-secret', slot: 999999);
@@ -113,14 +113,14 @@ void main() {
       final xl = Excel.createExcel();
       final sh = xl[xl.getDefaultSheet()!];
       sh.appendRow([TextCellValue('الاسم'), TextCellValue('الرقم الجامعي')]);
-      sh.appendRow([TextCellValue('أحمد خالد'), DoubleCellValue(202610012.0)]);
-      sh.appendRow([TextCellValue('مريم عادل'), IntCellValue(202610014)]);
+      sh.appendRow([TextCellValue('يوسف عماد'), DoubleCellValue(202500101.0)]);
+      sh.appendRow([TextCellValue('مريم عادل'), IntCellValue(202500104)]);
       final bytes = xl.encode()!;
 
       final parsed = ReportService.parseSpreadsheetBytes(bytes, 'students.xlsx');
       expect(parsed.rows.length, 3);
-      expect(parsed.rows[1][1], '202610012'); // NOT 2026100120!
-      expect(parsed.rows[2][1], '202610014');
+      expect(parsed.rows[1][1], '202500101'); // NOT 2025001010!
+      expect(parsed.rows[2][1], '202500104');
 
       final det = ReportService.detectStudentColumns(parsed.rows);
       expect(det.idCol, 1);
@@ -128,11 +128,11 @@ void main() {
     });
 
     test('parses UTF-8 BOM semicolon CSV accurately', () {
-      final csv = '\uFEFF202610012;محمد إيهاب\n202610013;عمر طارق\n';
+      final csv = '\uFEFF202500101;طارق نبيل\n202500103;عمر طارق\n';
       final parsed = ReportService.parseSpreadsheetBytes(utf8.encode(csv), 'list.csv');
       expect(parsed.rows.length, 2);
-      expect(parsed.rows[0][0], '202610012');
-      expect(parsed.rows[0][1], 'محمد إيهاب');
+      expect(parsed.rows[0][0], '202500101');
+      expect(parsed.rows[0][1], 'طارق نبيل');
     });
 
     test('produces clean readable file stems', () {
@@ -176,7 +176,7 @@ void main() {
         '''<?xml version="1.0" encoding="UTF-8"?>
 <sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
   <si><t>الرقم الجامعي</t></si>
-  <si><r><t>أحمد </t></r><r><t>خالد &amp; علي</t></r></si>
+  <si><r><t>يوسف </t></r><r><t>عماد &amp; علي</t></r></si>
 </sst>''',
       );
       addXml(
@@ -194,11 +194,11 @@ void main() {
       <x:c r="B1" t="inlineStr"><x:is><x:t>اسم الطالب</x:t></x:is></x:c>
     </x:row>
     <x:row r="2">
-      <x:c r="A2"><x:v>2.02610012E+8</x:v></x:c>
+      <x:c r="A2"><x:v>2.02500101E+8</x:v></x:c>
       <x:c r="B2" t="s"><x:v>1</x:v></x:c>
     </x:row>
     <x:row r="3">
-      <x:c r="A3"><x:v>202610019.0</x:v></x:c>
+      <x:c r="A3"><x:v>202500102.0</x:v></x:c>
       <x:c r="B3" t="inlineStr"><x:is><x:t>مريم عادل</x:t></x:is></x:c>
     </x:row>
   </x:sheetData>
@@ -209,9 +209,9 @@ void main() {
       final parsed = ReportService.parseSpreadsheetBytes(zipBytes, 'portal_export.xlsx');
       expect(parsed.rows.length, 3);
       expect(parsed.rows[0], ['الرقم الجامعي', 'اسم الطالب']);
-      expect(parsed.rows[1][0], '202610012');
-      expect(parsed.rows[1][1], 'أحمد خالد & علي');
-      expect(parsed.rows[2][0], '202610019');
+      expect(parsed.rows[1][0], '202500101');
+      expect(parsed.rows[1][1], 'يوسف عماد & علي');
+      expect(parsed.rows[2][0], '202500102');
       expect(parsed.rows[2][1], 'مريم عادل');
     });
 
@@ -349,8 +349,8 @@ void main() {
     test('auto-detects Arabic ID & Name columns inside 5-column sheet', () {
       final rows = [
         ['#', 'القسم', 'المستوى', 'الرقم الجامعي', 'اسم الطالب'],
-        ['1', 'CS', '3', '202610012', 'أحمد خالد السيد'],
-        ['2', 'CS', '3', '202610013', 'مريم عادل إبراهيم'],
+        ['1', 'CS', '3', '202500101', 'يوسف عماد السيد'],
+        ['2', 'CS', '3', '202500102', 'مريم طارق إبراهيم'],
       ];
       final det = ReportService.detectStudentColumns(rows);
       expect(det.idCol, 3);
@@ -360,8 +360,8 @@ void main() {
     test('auto-detects Arabic ID & Score columns for private grade drops', () {
       final rows = [
         ['الاسم', 'الرقم الجامعي', 'درجة الميدتيرم'],
-        ['أحمد خالد', '202610012', '18.5'],
-        ['مريم عادل', '202610013', '19'],
+        ['يوسف عماد', '202500101', '18.5'],
+        ['مريم طارق', '202500102', '19'],
       ];
       final det = ReportService.detectGradeColumns(rows);
       expect(det.idCol, 1);
@@ -420,13 +420,61 @@ void main() {
         pw.Page(
           pageFormat: PdfPageFormat.a4,
           build: (_) => pw.Center(
-            child: pw.Text(ArabicPdfHelper.format('أحمد خالد - حاضر CS101')),
+            child: pw.Text(ArabicPdfHelper.format('يوسف عماد - حاضر CS101')),
           ),
         ),
       );
       final bytes = await doc.save();
       expect(bytes.length, greaterThan(1000));
       expect(ascii.decode(bytes.sublist(0, 5)), '%PDF-');
+    });
+
+    test('buildCustomExcelBytes produces non-empty readable xlsx on default Sheet1', () {
+      final xlBytes = ReportService.buildCustomExcelBytes(
+        headers: const ['المادة', 'الرقم الجامعي', 'الاسم', 'نسبة الحضور'],
+        rows: const [
+          ['CS301', '202500101', 'يوسف عماد', '90%'],
+          ['CS301', '202500102', 'مريم طارق', '60%'],
+        ],
+      );
+      expect(xlBytes.length, greaterThan(500));
+
+      final parsed = ReportService.parseSpreadsheetBytes(xlBytes, 'custom.xlsx');
+      expect(parsed.rows.length, 3);
+      expect(parsed.rows[0], ['المادة', 'الرقم الجامعي', 'الاسم', 'نسبة الحضور']);
+      expect(parsed.rows[1], ['CS301', '202500101', 'يوسف عماد', '90%']);
+      expect(parsed.rows[2], ['CS301', '202500102', 'مريم طارق', '60%']);
+    });
+
+    test('buildCustomPdfBytes renders multi-column Arabic report + emojis safely including empty rows', () async {
+      final regFile = File('assets/fonts/Amiri-Regular.ttf');
+      final boldFile = File('assets/fonts/Amiri-Bold.ttf');
+      final theme = pw.ThemeData.withFont(
+        base: pw.Font.ttf(ByteData.sublistView(await regFile.readAsBytes())),
+        bold: pw.Font.ttf(ByteData.sublistView(await boldFile.readAsBytes())),
+      );
+
+      final pdfBytes = await ReportService.buildCustomPdfBytes(
+        title: 'تقرير الحضور والميعاد البديل — 📊',
+        subtitle: 'أقل من 75% • الدرجات الخاصة',
+        headers: const ['المادة', 'الرقم الجامعي', 'الاسم', 'الحضور', 'النسبة', 'التقدير', 'البونص'],
+        rows: const [
+          ['CS301', '202500101', 'يوسف عماد', '5/8', '63%', '12/20 (60%)', '+1'],
+          ['CS301', '202500102', 'مريم طارق', '4/8', '50%', 'حضر بديل (سكشن 2)', '0'],
+        ],
+        overrideTheme: theme,
+      );
+      expect(pdfBytes.length, greaterThan(1500));
+      expect(ascii.decode(pdfBytes.sublist(0, 5)), '%PDF-');
+
+      final emptyPdf = await ReportService.buildCustomPdfBytes(
+        title: 'تقرير فارغ',
+        subtitle: 'لا يوجد طلاب مطابقون',
+        headers: const ['الرقم الجامعي', 'الاسم'],
+        rows: const [],
+        overrideTheme: theme,
+      );
+      expect(ascii.decode(emptyPdf.sublist(0, 5)), '%PDF-');
     });
 
     test('translates all server anti-proxy & window rejection codes clearly', () {

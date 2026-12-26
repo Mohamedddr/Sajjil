@@ -111,198 +111,238 @@ class _SettingsPageState extends State<SettingsPage> {
     await LocalDb.setKv('sig_v2', v ? '1' : '0');
   }
 
+  Widget _sectionHeader(BuildContext context, IconData icon, String title, Color color) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 14, 4, 8),
+      child: Row(
+        children: [
+          Icon(icon, size: 17, color: color),
+          const SizedBox(width: 7),
+          Text(
+            title,
+            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w900, color: color, letterSpacing: 0.2),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final ar = appLang.value == 'ar';
     final tag = _deviceId == '...' ? '...' : SajjilSecurity.shortDeviceTag(_deviceId);
+    final pendingAll = _pendingProofs + _unsyncedLectures;
     return Scaffold(
       appBar: AppBar(title: Text(tr('settings'))),
       body: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.fromLTRB(16, 6, 16, 28),
         children: [
+          // 1. APPEARANCE & ASSISTANT (compact grouped card)
+          _sectionHeader(context, Icons.palette_outlined, ar ? 'المظهر والمساعد الذكي' : 'Appearance & Assistant', SajjilTheme.cobaltSky),
           Card(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(tr('language'), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
-                  const SizedBox(height: 12),
-                  SegmentedButton<String>(
-                    segments: const [
-                      ButtonSegment(value: 'ar', label: Text('العربية')),
-                      ButtonSegment(value: 'en', label: Text('English')),
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        children: [
+                          const Icon(Icons.translate_rounded, size: 18, color: SajjilTheme.cobaltSky),
+                          const SizedBox(width: 8),
+                          Text(tr('language'), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
+                          const Spacer(),
+                          SegmentedButton<String>(
+                            style: const ButtonStyle(visualDensity: VisualDensity.compact),
+                            segments: const [
+                              ButtonSegment(value: 'ar', label: Text('العربية')),
+                              ButtonSegment(value: 'en', label: Text('English')),
+                            ],
+                            selected: {appLang.value},
+                            onSelectionChanged: (s) => _setLang(s.first),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      Text(tr('theme'), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)),
+                      const SizedBox(height: 8),
+                      SegmentedButton<ThemeMode>(
+                        style: const ButtonStyle(visualDensity: VisualDensity.compact),
+                        segments: [
+                          ButtonSegment(value: ThemeMode.system, label: Text(tr('theme_system'))),
+                          ButtonSegment(value: ThemeMode.light, label: Text(tr('theme_light'))),
+                          ButtonSegment(value: ThemeMode.dark, label: Text(tr('theme_dark'))),
+                        ],
+                        selected: {appThemeMode.value},
+                        onSelectionChanged: (s) => _setTheme(s.first),
+                      ),
                     ],
-                    selected: {appLang.value},
-                    onSelectionChanged: (s) => _setLang(s.first),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 12),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(tr('theme'), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
-                  const SizedBox(height: 12),
-                  SegmentedButton<ThemeMode>(
-                    segments: [
-                      ButtonSegment(value: ThemeMode.system, label: Text(tr('theme_system'))),
-                      ButtonSegment(value: ThemeMode.light, label: Text(tr('theme_light'))),
-                      ButtonSegment(value: ThemeMode.dark, label: Text(tr('theme_dark'))),
-                    ],
-                    selected: {appThemeMode.value},
-                    onSelectionChanged: (s) => _setTheme(s.first),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 12),
-          Card(
-            child: SwitchListTile(
-              secondary: const Icon(Icons.auto_awesome_rounded, color: SajjilTheme.cobaltSky),
-              title: Text(ar ? 'كرة المساعد الذكي العائمة' : 'Floating AI Orb'),
-              subtitle: Text(
-                ar
-                    ? 'بتظهر على جنب الشاشة في كل الواجهات وتقدر تسحبها لأي مكان.'
-                    : 'Draggable assistant bubble shown across doctor screens.',
-              ),
-              value: aiOrbEnabled.value,
-              onChanged: (v) async {
-                setState(() => aiOrbEnabled.value = v);
-                await LocalDb.setKv('ai_orb_enabled', v ? '1' : '0');
-              },
-            ),
-          ),
-          const SizedBox(height: 12),
-          Card(
-            child: SwitchListTile(
-              secondary: const Icon(Icons.data_saver_on_rounded, color: SajjilTheme.emerald),
-              title: Text(ar ? 'توفير الباقة (للإنترنت المحدود)' : 'Data Saver Mode'),
-              subtitle: Text(
-                ar
-                    ? 'على Wi-Fi: مفتوح. على باقة الموبايل: حد أقصى 10 MB يوميًا للإعلانات (وحجب الفيديو عند التفعيل). الحضور أقل من 50 KB.'
-                    : 'Wi-Fi: open. Mobile Data: 10 MB/day media cap (videos skipped when ON). Attendance < 50 KB.',
-              ),
-              value: _dataSaver,
-              onChanged: (v) async {
-                setState(() {
-                  _dataSaver = v;
-                  AdService.dataSaver = v;
-                });
-                await LocalDb.setKv('data_saver', v ? '1' : '0');
-              },
-            ),
-          ),
-          const SizedBox(height: 12),
-          Card(
-            child: SwitchListTile(
-              secondary: const Icon(Icons.phone_iphone_rounded, color: SajjilTheme.emerald),
-              title: Text(ar ? 'استقبال إشارات الآيفون (SigV2)' : 'Receive iPhone signals (SigV2)'),
-              subtitle: Text(
-                ar
-                    ? 'شغّلها لو فيه طلاب أو دكتور بآيفون (إشارة 128-bit UUID بـ CRC8). بتزود استهلاك البطارية شوية.'
-                    : 'Enable when iPhone users broadcast in the hall (128-bit UUID + CRC8).',
-              ),
-              value: _sigV2,
-              onChanged: _setSigV2,
-            ),
-          ),
-          const SizedBox(height: 12),
-          Card(
-            child: ListTile(
-              leading: const Icon(Icons.backup_rounded, color: SajjilTheme.emerald),
-              title: Text(ar ? 'النسخ الاحتياطي والاستعادة' : 'Backup & Restore'),
-              subtitle: Text(ar ? 'حفظ أو استعادة بياناتك من السحابة أو ملف مضغوط (Google Drive)' : 'Cloud or compressed file backup/restore'),
-              trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 16),
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => const BackupPage()),
-              ),
-            ),
-          ),
-          const SizedBox(height: 12),
-          Card(
-            child: ListTile(
-              leading: Icon(
-                SupabaseService.isReady ? Icons.cloud_done_rounded : Icons.cloud_outlined,
-                color: SupabaseService.isReady ? SajjilTheme.emerald : SajjilTheme.amber,
-              ),
-              title: Text(ar ? 'الحساب والسحابة (Sajjil)' : 'Account & Cloud'),
-              subtitle: Text(
-                SupabaseService.currentUser?.email ??
-                    (ar ? 'متصل بسيرفر Sajjil المستقل — اضغط للدخول' : 'Connected to Sajjil — tap to sign in'),
-              ),
-              trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 16),
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (_) => AccountPage(
-                    onSwitchRole: () {
-                      Navigator.of(context).popUntil((r) => r.isFirst);
-                      widget.onSwitchRole();
-                    },
                   ),
                 ),
-              ),
+                const Divider(height: 1),
+                SwitchListTile(
+                  secondary: const Icon(Icons.auto_awesome_rounded, color: SajjilTheme.cobaltSky),
+                  title: Text(ar ? 'كرة Prof العائمة' : 'Floating AI Orb', style: const TextStyle(fontWeight: FontWeight.w700)),
+                  subtitle: Text(
+                    ar ? 'تظهر في واجهات الدكتور وتُحرك بالسحب.' : 'Draggable assistant bubble.',
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                  value: aiOrbEnabled.value,
+                  onChanged: (v) async {
+                    setState(() => aiOrbEnabled.value = v);
+                    await LocalDb.setKv('ai_orb_enabled', v ? '1' : '0');
+                  },
+                ),
+              ],
             ),
           ),
-          const SizedBox(height: 12),
+
+          // 2. CONNECTIVITY, SIGNAL & SYNC (compact grouped card)
+          _sectionHeader(context, Icons.cell_tower_rounded, ar ? 'الباقة والإشارة والمزامنة' : 'Data, Signal & Sync', SajjilTheme.emerald),
           Card(
-            child: ListTile(
-              leading: const Icon(Icons.support_agent_rounded, color: SajjilTheme.amber),
-              title: Text(ar ? 'الدعم الفني' : 'Support'),
-              subtitle: Text(ar ? 'تواصل مع فريق سجّل لأي مشكلة أو اقتراح' : 'Message the Sajjil team'),
-              trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 16),
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => const SupportPage(role: 'user')),
-              ),
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              children: [
+                SwitchListTile(
+                  secondary: const Icon(Icons.data_saver_on_rounded, color: SajjilTheme.emerald),
+                  title: Text(ar ? 'توفير الباقة' : 'Data Saver Mode', style: const TextStyle(fontWeight: FontWeight.w700)),
+                  subtitle: Text(
+                    ar
+                        ? 'حد 10 MB/يوم للوسائط على الموبايل (Wi-Fi مفتوح).'
+                        : '10 MB/day media cap on cellular (Wi-Fi unlimited).',
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                  value: _dataSaver,
+                  onChanged: (v) async {
+                    setState(() {
+                      _dataSaver = v;
+                      AdService.dataSaver = v;
+                    });
+                    await LocalDb.setKv('data_saver', v ? '1' : '0');
+                  },
+                ),
+                const Divider(height: 1),
+                SwitchListTile(
+                  secondary: const Icon(Icons.phone_iphone_rounded, color: SajjilTheme.emerald),
+                  title: Text(ar ? 'إشارات الآيفون (SigV2)' : 'Receive iPhone signals', style: const TextStyle(fontWeight: FontWeight.w700)),
+                  subtitle: Text(
+                    ar ? 'فعّلها لو فيه طلاب أو دكاترة بآيفون داخل القاعة.' : 'Enable when iOS devices are in the hall.',
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                  value: _sigV2,
+                  onChanged: _setSigV2,
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  leading: Icon(
+                    pendingAll == 0 ? Icons.verified_rounded : Icons.sync_problem_rounded,
+                    color: pendingAll == 0 ? SajjilTheme.emerald : SajjilTheme.amber,
+                  ),
+                  title: Text(ar ? 'حالة المزامنة والأوفلاين' : 'Offline Sync Status', style: const TextStyle(fontWeight: FontWeight.w700)),
+                  subtitle: Text(
+                    ar
+                        ? 'إثباتات معلّقة: $_pendingProofs • محاضرات غير متزامنة: $_unsyncedLectures'
+                        : 'Pending: $_pendingProofs • Unsynced: $_unsyncedLectures',
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                  trailing: SizedBox(
+                    height: 36,
+                    child: FilledButton.tonal(
+                      onPressed: _syncing ? null : _runManualSync,
+                      child: Text(_syncing ? '...' : (ar ? 'مزامنة' : 'Sync')),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
-          const SizedBox(height: 12),
+
+          // 3. ACCOUNT, BACKUP & SUPPORT (compact grouped card)
+          _sectionHeader(context, Icons.manage_accounts_rounded, ar ? 'الحساب والنسخ الاحتياطي والدعم' : 'Account, Backup & Support', SajjilTheme.amber),
           Card(
-            child: ListTile(
-              leading: const Icon(Icons.swap_horiz_rounded, color: SajjilTheme.emeraldDark),
-              title: Text(tr('switch_role')),
-              trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 16),
-              onTap: () {
-                Navigator.of(context).pop();
-                widget.onSwitchRole();
-              },
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              children: [
+                ListTile(
+                  leading: Icon(
+                    SupabaseService.isReady ? Icons.cloud_done_rounded : Icons.cloud_outlined,
+                    color: SupabaseService.isReady ? SajjilTheme.emerald : SajjilTheme.amber,
+                  ),
+                  title: Text(ar ? 'الحساب والسحابة (دكتور / معيد)' : 'Account & Cloud Role', style: const TextStyle(fontWeight: FontWeight.w700)),
+                  subtitle: Text(
+                    SupabaseService.currentUser?.email ??
+                        (ar ? 'اضغط للدخول، تبديل دكتور/معيد، أو حذف الحساب' : 'Sign in, switch Doctor/TA, or manage account'),
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                  trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 15),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => AccountPage(
+                        onSwitchRole: () {
+                          Navigator.of(context).popUntil((r) => r.isFirst);
+                          widget.onSwitchRole();
+                        },
+                      ),
+                    ),
+                  ),
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  leading: const Icon(Icons.backup_rounded, color: SajjilTheme.emerald),
+                  title: Text(ar ? 'النسخ الاحتياطي والاستعادة' : 'Backup & Restore', style: const TextStyle(fontWeight: FontWeight.w700)),
+                  subtitle: Text(ar ? 'سحابي تلقائي أو ملف مضغوط' : 'Cloud sync or compressed archive', style: const TextStyle(fontSize: 12)),
+                  trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 15),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const BackupPage()),
+                  ),
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  leading: const Icon(Icons.support_agent_rounded, color: SajjilTheme.amber),
+                  title: Text(ar ? 'الدعم الفني' : 'Support', style: const TextStyle(fontWeight: FontWeight.w700)),
+                  subtitle: Text(ar ? 'تواصل مع فريق سجّل لأي مشكلة' : 'Message the Sajjil team', style: const TextStyle(fontSize: 12)),
+                  trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 15),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const SupportPage(role: 'user')),
+                  ),
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  leading: const Icon(Icons.swap_horiz_rounded, color: SajjilTheme.emeraldDark),
+                  title: Text(tr('switch_role'), style: const TextStyle(fontWeight: FontWeight.w700)),
+                  trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 15),
+                  onTap: () {
+                    Navigator.of(context).pop();
+                    widget.onSwitchRole();
+                  },
+                ),
+              ],
             ),
           ),
-          const SizedBox(height: 12),
-          Card(
-            child: ListTile(
-              leading: Icon(
-                (_pendingProofs + _unsyncedLectures) == 0 ? Icons.verified_rounded : Icons.sync_problem_rounded,
-                color: (_pendingProofs + _unsyncedLectures) == 0 ? SajjilTheme.emerald : SajjilTheme.amber,
-              ),
-              title: Text(ar ? 'حالة المزامنة والأوفلاين' : 'Offline Sync Status'),
-              subtitle: Text(
-                ar
-                    ? 'إثباتات معلّقة: $_pendingProofs • محاضرات غير متزامنة: $_unsyncedLectures'
-                    : 'Pending proofs: $_pendingProofs • Unsynced lectures: $_unsyncedLectures',
-              ),
-              trailing: FilledButton.tonal(
-                onPressed: _syncing ? null : _runManualSync,
-                child: Text(_syncing ? '...' : (ar ? 'مزامنة' : 'Sync')),
-              ),
+
+          const SizedBox(height: 14),
+          // 4. COMPACT SECURITY TAG FOOTER
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            decoration: BoxDecoration(
+              color: Theme.of(context).colorScheme.surfaceContainerHighest.withValues(alpha: 0.4),
+              borderRadius: BorderRadius.circular(14),
             ),
-          ),
-          const SizedBox(height: 12),
-          Card(
-            child: ListTile(
-              leading: const Icon(Icons.phonelink_lock_rounded, color: SajjilTheme.cobaltSky),
-              title: Text(ar ? 'بصمة حماية الجهاز (ليست رقمك الجامعي)' : 'Device Security Tag (not Student ID)'),
-              subtitle: Text(
-                ar
-                    ? 'الكود: $tag\nيُستخدم داخليًا فقط لمنع تسجيل الحضور نيابةً عن زميل.'
-                    : 'Tag: $tag\nUsed internally to prevent proxy check-ins.',
-              ),
+            child: Row(
+              children: [
+                const Icon(Icons.phonelink_lock_rounded, color: SajjilTheme.cobaltSky, size: 18),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    ar
+                        ? 'بصمة حماية الجهاز: $tag (للحماية الداخلية فقط وليست رقمك الجامعي)'
+                        : 'Device Security Tag: $tag (internal anti-proxy guard)',
+                    style: TextStyle(fontSize: 11.5, color: Theme.of(context).colorScheme.onSurfaceVariant),
+                  ),
+                ),
+              ],
             ),
           ),
         ],

@@ -1,5 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
+import 'dart:ui' show Rect;
 
 import 'package:archive/archive.dart' as ar;
 import 'package:excel/excel.dart';
@@ -41,8 +43,8 @@ class ReportService {
   }
 
   /// Safely extracts a clean string from ANY `excel ^4` CellValue:
-  ///   - Fixes `DoubleCellValue(202610012.0)` turning into `"2026100120"`!
-  ///   - Fixes scientific notation IDs (`2.0261E+8` -> `"202610000"`)!
+  ///   - Fixes `DoubleCellValue(202500101.0)` turning into `"2025001010"`!
+  ///   - Fixes scientific notation IDs (`2.0250E+8` -> `"202500101"`)!
   ///   - Handles `IntCellValue`, `TextCellValue`, `FormulaCellValue`, null safely.
   static String extractCellText(Data? cell) {
     final v = cell?.value;
@@ -59,7 +61,7 @@ class ReportService {
     return _cleanNumericString(v.toString().trim());
   }
 
-  /// Cleans Excel raw numeric XML text such as `202610012.0` or `2.02610012E+8`.
+  /// Cleans Excel raw numeric XML text such as `202500101.0` or `2.02500101E+8`.
   static String _cleanNumericString(String raw) {
     final s = raw.trim();
     if (s.isEmpty) return s;
@@ -734,35 +736,214 @@ class ReportService {
     return (idCol: bestIdCol, scoreCol: bestScCol);
   }
 
-  /// Exports full subject attendance summary to an `.xlsx` file with clean predictable name.
-  static Future<String> exportSubjectExcel(Subject subject) async {
+  /// Builds a valid `.xlsx` workbook directly on the primary native sheet
+  /// (avoids `excel ^4` sheet-rename bug that can yield blank sheets in mobile viewers).
+  static Uint8List buildCustomExcelBytes({
+    required List<String> headers,
+    required List<List<String>> rows,
+  }) {
+    final excel = Excel.createExcel();
+    final sheetName = excel.getDefaultSheet() ?? 'Sheet1';
+    final sheet = excel[sheetName];
+    if (headers.isNotEmpty) {
+      sheet.appendRow(headers.map((h) => TextCellValue(h)).toList());
+    }
+    for (final r in rows) {
+      sheet.appendRow(r.map((c) => TextCellValue(c)).toList());
+    }
+    final encoded = excel.encode();
+    if (encoded == null || encoded.isEmpty) {
+      throw StateError('Failed to encode Excel workbook');
+    }
+    return Uint8List.fromList(encoded);
+  }
+
+  /// Builds valid RTL-safe multi-column `.pdf` bytes without overflowing A4 page bounds.
+  static Future<Uint8List> buildCustomPdfBytes({
+    required String title,
+    required String subtitle,
+    required List<String> headers,
+    required List<List<String>> rows,
+    pw.ThemeData? overrideTheme,
+  }) async {
+    final pdfTheme = overrideTheme ?? await _loadArabicPdfTheme();
+    String tx(String s) {
+      final clean = ArabicPdfHelper.sanitizeForPdf(s);
+      return pdfTheme != null ? ArabicPdfHelper.format(clean) : clean;
+    }
+
+    final hasAr = ArabicPdfHelper.hasArabic(title) ||
+        ArabicPdfHelper.hasArabic(subtitle) ||
+        headers.any(ArabicPdfHelper.hasArabic);
+    final safeHeaders = headers.isEmpty ? ['Data'] : headers;
+    final safeRows = rows.isEmpty
+        ? [List<String>.filled(safeHeaders.length, '-')]
+        : rows.map((r) {
+            if (r.length == safeHeaders.length) return r;
+            if (r.length > safeHeaders.length) return r.sublist(0, safeHeaders.length);
+            return [...r, ...List<String>.filled(safeHeaders.length - r.length, '-')];
+          }).toList();
+
+    final shapedHeaders = (hasAr ? safeHeaders.reversed : safeHeaders).map(tx).toList();
+    final shapedRows = safeRows
+        .map((r) => (hasAr ? r.reversed : r).map(tx).toList())
+        .toList();
+
+    final pageFmt = safeHeaders.length >= 6 ? PdfPageFormat.a4.landscape : PdfPageFormat.a4;
+    final doc = pw.Document(theme: pdfTheme);
+    doc.addPage(
+      pw.MultiPage(
+        pageFormat: pageFmt,
+        margin: const pw.EdgeInsets.all(22),
+        maxPages: 250,
+        build: (ctx) => [
+          pw.Container(
+            padding: const pw.EdgeInsets.only(bottom: 8),
+            decoration: const pw.BoxDecoration(
+              border: pw.Border(bottom: pw.BorderSide(color: PdfColor.fromInt(0xFF1E3A8A), width: 1.5)),
+            ),
+            child: pw.Column(
+              crossAxisAlignment: hasAr ? pw.CrossAxisAlignment.end : pw.CrossAxisAlignment.start,
+              children: [
+                pw.Text(tx(title), style: pw.TextStyle(fontSize: 16, fontWeight: pw.FontWeight.bold)),
+                if (subtitle.trim().isNotEmpty) ...[
+                  pw.SizedBox(height: 3),
+                  pw.Text(tx(subtitle), style: const pw.TextStyle(fontSize: 10)),
+                ],
+                pw.SizedBox(height: 2),
+                pw.Text(
+                  tx('العدد: ${rows.length} | ${fmtDateTime(DateTime.now().millisecondsSinceEpoch)}'),
+                  style: const pw.TextStyle(fontSize: 9, color: PdfColor.fromInt(0xFF475569)),
+                ),
+              ],
+            ),
+          ),
+          pw.SizedBox(height: 10),
+          pw.TableHelper.fromTextArray(
+            headers: shapedHeaders,
+            data: shapedRows,
+            headerStyle: pw.TextStyle(
+              fontSize: 9.5,
+              fontWeight: pw.FontWeight.bold,
+              color: PdfColors.white,
+            ),
+            headerDecoration: const pw.BoxDecoration(color: PdfColor.fromInt(0xFF1E3A8A)),
+            cellStyle: const pw.TextStyle(fontSize: 9),
+            oddRowDecoration: const pw.BoxDecoration(color: PdfColor.fromInt(0xFFF1F5F9)),
+            cellPadding: const pw.EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+            cellAlignment: hasAr ? pw.Alignment.centerRight : pw.Alignment.centerLeft,
+            headerAlignment: hasAr ? pw.Alignment.centerRight : pw.Alignment.centerLeft,
+            border: pw.TableBorder.all(color: const PdfColor.fromInt(0xFFCBD5E1), width: 0.6),
+          ),
+        ],
+      ),
+    );
+    return Uint8List.fromList(await doc.save());
+  }
+
+  static Future<Directory> _reportsDir() async {
+    final docDir = await getApplicationDocumentsDirectory();
+    final dir = Directory(p.join(docDir.path, 'SajjilReports'));
+    if (!await dir.exists()) {
+      await dir.create(recursive: true);
+    }
+    return dir;
+  }
+
+  /// Safely opens the native share/open sheet with explicit MIME type & safe bounds.
+  static Future<bool> shareReportFile({
+    required String filePath,
+    required String title,
+    required bool isPdf,
+  }) async {
+    final f = File(filePath);
+    if (!await f.exists() || await f.length() == 0) return false;
+    try {
+      await Share.shareXFiles(
+        [
+          XFile(
+            filePath,
+            mimeType: isPdf
+                ? 'application/pdf'
+                : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+          ),
+        ],
+        text: title,
+        sharePositionOrigin: const Rect.fromLTWH(0, 0, 10, 10),
+      );
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<String> _saveAndRecord({
+    required String fileName,
+    required Uint8List bytes,
+    required String title,
+    required String kind,
+    required int rowCount,
+    List<String> headers = const [],
+    List<List<String>> rows = const [],
+    bool shareNow = true,
+  }) async {
+    final dir = await _reportsDir();
+    final filePath = p.join(dir.path, fileName);
+    await File(filePath).writeAsBytes(bytes, flush: true);
+
+    String previewJson = '';
+    if (headers.isNotEmpty) {
+      try {
+        previewJson = jsonEncode({
+          'headers': headers,
+          'rows': rows.take(120).toList(),
+        });
+      } catch (_) {}
+    }
+    try {
+      await LocalDbSignalV2.saveLocalReport(
+        title: title,
+        kind: kind,
+        filePath: filePath,
+        rowCount: rowCount,
+        previewJson: previewJson,
+      );
+    } catch (_) {}
+
+    if (shareNow) {
+      await shareReportFile(filePath: filePath, title: title, isPdf: kind == 'pdf');
+    }
+    return filePath;
+  }
+
+  /// Exports full subject attendance summary (with section & guest notes) to `.xlsx`.
+  static Future<String> exportSubjectExcel(Subject subject, {bool shareNow = true}) async {
     final students = await LocalDb.getStudents(subject.id);
     final sessions = await LocalDb.getSessions(subject.id);
+    final sections = await LocalDb.getSections(subject.id);
+    final secMap = {for (final sec in sections) sec.id: sec};
     final counts = await LocalDb.getPresentCounts(subject.id);
     final bonus = await LocalDb.getAdjustmentTotals(subject.id);
 
-    final excel = Excel.createExcel();
-    const sheetName = 'Attendance';
-    excel.rename(excel.getDefaultSheet() ?? 'Sheet1', sheetName);
-    final sheet = excel[sheetName];
-
-    final headers = <CellValue>[
-      TextCellValue('الرقم الجامعي'),
-      TextCellValue('الاسم'),
-      TextCellValue('الحضور'),
-      TextCellValue('إجمالي المحاضرات'),
-      TextCellValue('النسبة'),
-      TextCellValue('البونص'),
+    final headers = <String>[
+      'الرقم الجامعي',
+      'الاسم',
+      'السكشن',
+      'الحضور',
+      'إجمالي المحاضرات',
+      'النسبة',
+      'البونص',
+      ...sessions.reversed.map(
+        (s) => s.title.isNotEmpty
+            ? '${s.title} (${s.code})'
+            : '${secMap[s.sectionId]?.name ?? ''} ${s.code} (${fmtDateTime(s.startedAt).substring(0, 10)})'.trim(),
+      ),
     ];
-    for (final s in sessions.reversed) {
-      headers.add(TextCellValue(s.title.isNotEmpty ? '${s.title} (${s.code})' : '${s.code} (${fmtDateTime(s.startedAt).substring(0, 10)})'));
-    }
-    sheet.appendRow(headers);
 
-    final attendanceBySession = <String, Set<String>>{};
+    final attendanceBySession = <String, Map<String, AttendanceEntry>>{};
     for (final s in sessions) {
       final att = await LocalDb.getAttendance(s.id);
-      attendanceBySession[s.id] = att.map((e) => e.studentId).toSet();
+      attendanceBySession[s.id] = {for (final e in att) e.studentId: e};
     }
 
     final sorted = [...students]..sort((a, b) {
@@ -772,36 +953,145 @@ class ReportService {
         return cmp != 0 ? cmp : a.name.compareTo(b.name);
       });
 
+    final textRows = <List<String>>[];
     for (final st in sorted) {
       final c = counts[st.studentId] ?? 0;
       final pct = sessions.isEmpty ? '0%' : '${((c / sessions.length) * 100).round()}%';
-      final row = <CellValue>[
-        TextCellValue(st.studentId),
-        TextCellValue(st.name),
-        IntCellValue(c),
-        IntCellValue(sessions.length),
-        TextCellValue(pct),
-        IntCellValue(bonus[st.studentId] ?? 0),
+      final secName = secMap[st.homeSectionId]?.name ?? 'عام';
+      final row = <String>[
+        st.studentId,
+        st.name,
+        secName,
+        '$c',
+        '${sessions.length}',
+        pct,
+        '${bonus[st.studentId] ?? 0}',
       ];
       for (final s in sessions.reversed) {
-        final ok = attendanceBySession[s.id]?.contains(st.studentId) ?? false;
-        row.add(TextCellValue(ok ? 'حاضر' : 'غائب'));
+        final entry = attendanceBySession[s.id]?[st.studentId];
+        if (entry != null) {
+          final isGuest = entry.guestFromSectionId.isNotEmpty ||
+              (s.sectionId.isNotEmpty && st.homeSectionId.isNotEmpty && s.sectionId != st.homeSectionId);
+          row.add(isGuest ? 'حضر (ضيف)' : 'حاضر');
+        } else if (s.sectionId.isNotEmpty && st.homeSectionId == s.sectionId) {
+          final alt = await LocalDb.getAlternativeSectionAttendanceInWeek(
+            subjectId: subject.id,
+            weekNumber: s.weekNumber,
+            excludeSessionId: s.id,
+          );
+          final altSec = alt[st.studentId];
+          row.add(altSec != null ? 'حضر بديل ($altSec)' : 'غائب');
+        } else if (s.sectionId.isNotEmpty && st.homeSectionId.isNotEmpty && s.sectionId != st.homeSectionId) {
+          row.add('-');
+        } else {
+          row.add('غائب');
+        }
       }
-      sheet.appendRow(row);
+      textRows.add(row);
     }
 
-    final dir = await getApplicationDocumentsDirectory();
+    final bytes = buildCustomExcelBytes(headers: headers, rows: textRows);
     final safe = safeFileStem(subject.code.isNotEmpty ? subject.code : subject.name, fallback: 'Subject');
-    final filePath = p.join(dir.path, 'Sajjil_${safe}_All_Attendance.xlsx');
-    final bytes = excel.encode();
-    if (bytes == null) throw StateError('Failed to encode Excel file');
-    await File(filePath).writeAsBytes(bytes, flush: true);
-
-    await Share.shareXFiles(
-      [XFile(filePath)],
-      text: '${subject.name} (${subject.code}) — كشف الحضور الشامل',
+    return _saveAndRecord(
+      fileName: 'Sajjil_${safe}_All_Attendance.xlsx',
+      bytes: bytes,
+      title: '${subject.name} (${subject.code}) — كشف شامل',
+      kind: 'excel',
+      rowCount: textRows.length,
+      headers: headers,
+      rows: textRows,
+      shareNow: shareNow,
     );
-    return filePath;
+  }
+
+  /// Exports Excel specifically for ONE Section (showing enrolled students + out-of-slot guests + alternative slots).
+  static Future<String> exportSectionExcel({
+    required Subject subject,
+    required SubjectSection section,
+    bool shareNow = true,
+  }) async {
+    final allStudents = await LocalDb.getStudents(subject.id);
+    final sections = await LocalDb.getSections(subject.id);
+    final secMap = {for (final sec in sections) sec.id: sec};
+    final allSessions = await LocalDb.getSessions(subject.id);
+    final secSessions = allSessions.where((s) => s.sectionId == section.id).toList();
+    final bonus = await LocalDb.getAdjustmentTotals(subject.id);
+
+    final attBySession = <String, Map<String, AttendanceEntry>>{};
+    final guestIds = <String>{};
+    for (final s in secSessions) {
+      final att = await LocalDb.getAttendance(s.id);
+      final m = <String, AttendanceEntry>{for (final e in att) e.studentId: e};
+      attBySession[s.id] = m;
+      for (final e in att) {
+        final st = allStudents.where((x) => x.studentId == e.studentId).firstOrNull;
+        if (st == null || (st.homeSectionId.isNotEmpty && st.homeSectionId != section.id)) {
+          guestIds.add(e.studentId);
+        }
+      }
+    }
+
+    final roster = <StudentRecord>[
+      ...allStudents.where((st) => st.homeSectionId == section.id || (st.homeSectionId.isEmpty && secSessions.isNotEmpty)),
+      ...allStudents.where((st) => guestIds.contains(st.studentId) && st.homeSectionId != section.id && st.homeSectionId.isNotEmpty),
+    ];
+
+    final headers = <String>[
+      'الرقم الجامعي',
+      'الاسم',
+      'الصفة بالسكشن',
+      'البونص',
+      ...secSessions.reversed.map(
+        (s) => s.title.isNotEmpty
+            ? s.title
+            : 'أسبوع ${s.weekNumber} (${fmtDateTime(s.startedAt).substring(0, 10)})',
+      ),
+    ];
+
+    final rows = <List<String>>[];
+    for (final st in roster) {
+      final isGuestHere = st.homeSectionId.isNotEmpty && st.homeSectionId != section.id;
+      final roleTxt = isGuestHere
+          ? 'ضيف (من ${secMap[st.homeSectionId]?.name ?? "سكشن آخر"})'
+          : (st.homeSectionId == section.id ? 'مسجّل بالسكشن' : 'عام');
+      final r = <String>[
+        st.studentId,
+        st.name,
+        roleTxt,
+        '${bonus[st.studentId] ?? 0}',
+      ];
+      for (final s in secSessions.reversed) {
+        final entry = attBySession[s.id]?[st.studentId];
+        if (entry != null) {
+          r.add(isGuestHere ? 'حاضر (ضيف)' : 'حاضر');
+        } else if (!isGuestHere) {
+          final alt = await LocalDb.getAlternativeSectionAttendanceInWeek(
+            subjectId: subject.id,
+            weekNumber: s.weekNumber,
+            excludeSessionId: s.id,
+          );
+          final altSec = alt[st.studentId];
+          r.add(altSec != null ? 'حضر بديل ($altSec)' : 'غائب');
+        } else {
+          r.add('-');
+        }
+      }
+      rows.add(r);
+    }
+
+    final bytes = buildCustomExcelBytes(headers: headers, rows: rows);
+    final safeSub = safeFileStem(subject.code.isNotEmpty ? subject.code : subject.name, fallback: 'Subject');
+    final safeSec = safeFileStem(section.name, fallback: 'Section');
+    return _saveAndRecord(
+      fileName: 'Sajjil_${safeSub}_$safeSec.xlsx',
+      bytes: bytes,
+      title: '${subject.name} — ${section.name}',
+      kind: 'excel',
+      rowCount: rows.length,
+      headers: headers,
+      rows: rows,
+      shareNow: shareNow,
+    );
   }
 
   static pw.ThemeData? _cachedPdfTheme;
@@ -826,201 +1116,187 @@ class ReportService {
     required Subject subject,
     required LectureSession session,
   }) async {
-    final students = await LocalDb.getStudents(subject.id);
+    final students = await LocalDb.getStudentsForSession(subject.id, session.id);
+    final sections = await LocalDb.getSections(subject.id);
+    final secMap = {for (final sec in sections) sec.id: sec};
     final entries = await LocalDb.getAttendance(session.id);
     final presentMap = {for (final e in entries) e.studentId: e};
-    final pdfTheme = await _loadArabicPdfTheme();
+    final altWeek = session.sectionId.isNotEmpty
+        ? await LocalDb.getAlternativeSectionAttendanceInWeek(
+            subjectId: subject.id,
+            weekNumber: session.weekNumber,
+            excludeSessionId: session.id,
+          )
+        : <String, String>{};
     final ar = appLang.value == 'ar';
-    String tx(String s) => pdfTheme != null ? ArabicPdfHelper.format(s) : s;
 
-    final doc = pw.Document(theme: pdfTheme);
-    doc.addPage(
-      pw.MultiPage(
-        pageFormat: PdfPageFormat.a4,
-        build: (ctx) => [
-          pw.Header(
-            level: 0,
-            child: pw.Column(
-              crossAxisAlignment: pw.CrossAxisAlignment.start,
-              children: [
-                pw.Text(
-                  tx(ar ? 'تقرير حضور سجّل' : 'Sajjil - Attendance Report'),
-                  style: pw.TextStyle(fontSize: 20, fontWeight: pw.FontWeight.bold),
-                ),
-                pw.SizedBox(height: 4),
-                pw.Text(tx(ar ? 'المادة: ${subject.name} (${subject.code})' : 'Subject: ${subject.name} (${subject.code})')),
-                if (session.title.isNotEmpty)
-                  pw.Text(tx(ar ? 'اسم المحاضرة: ${session.title}' : 'Lecture: ${session.title}')),
-                pw.Text(tx(ar ? 'كود المحاضرة: ${session.code} | ${fmtDateTime(session.startedAt)}' : 'Lecture Code: ${session.code} | Date: ${fmtDateTime(session.startedAt)}')),
-                pw.Text(tx(ar ? 'الحضور: ${presentMap.length} / ${students.length}' : 'Present: ${presentMap.length} / ${students.length}')),
-              ],
-            ),
-          ),
-          pw.SizedBox(height: 12),
-          pw.TableHelper.fromTextArray(
-            headers: ar
-                ? [tx('الطريقة'), tx('الحالة'), tx('الاسم'), tx('الرقم الجامعي'), '#']
-                : const ['#', 'Student ID', 'Name', 'Status', 'Method'],
-            data: List<List<String>>.generate(students.length, (i) {
-              final st = students[i];
-              final entry = presentMap[st.studentId];
-              if (ar) {
-                return [
-                  entry?.method.toUpperCase() ?? '-',
-                  tx(entry != null ? 'حاضر' : 'غائب'),
-                  tx(st.name),
-                  st.studentId,
-                  '${i + 1}',
-                ];
-              }
-              return [
-                '${i + 1}',
-                st.studentId,
-                tx(st.name),
-                entry != null ? 'Present' : 'Absent',
-                entry?.method.toUpperCase() ?? '-',
-              ];
-            }),
-          ),
-        ],
-      ),
+    final filtered = session.sectionId.isEmpty
+        ? students
+        : students.where((st) {
+            final inSec = st.homeSectionId == session.sectionId || st.homeSectionId.isEmpty;
+            return inSec || presentMap.containsKey(st.studentId);
+          }).toList();
+
+    final headers = ar ? ['#', 'الرقم الجامعي', 'الاسم', 'الحالة', 'الطريقة'] : ['#', 'Student ID', 'Name', 'Status', 'Method'];
+    final rows = List<List<String>>.generate(filtered.length, (i) {
+      final st = filtered[i];
+      final entry = presentMap[st.studentId];
+      final altSec = altWeek[st.studentId];
+      final isGuest = entry != null &&
+          (entry.guestFromSectionId.isNotEmpty ||
+              (session.sectionId.isNotEmpty && st.homeSectionId.isNotEmpty && st.homeSectionId != session.sectionId));
+      final statusTxt = entry != null
+          ? (isGuest
+              ? (ar ? 'حاضر (ضيف من ${secMap[entry.guestFromSectionId]?.name ?? secMap[st.homeSectionId]?.name ?? "سكشن آخر"})' : 'Present (Guest)')
+              : (ar ? 'حاضر' : 'Present'))
+          : (altSec != null ? (ar ? 'حضر بديل ($altSec)' : 'Attended ($altSec)') : (ar ? 'غائب' : 'Absent'));
+      return [
+        '${i + 1}',
+        st.studentId,
+        st.name,
+        statusTxt,
+        entry?.method.toUpperCase() ?? '-',
+      ];
+    });
+
+    final lecLabel = session.title.isNotEmpty
+        ? '${session.title} (${session.code})'
+        : (ar ? 'كود ${session.code}' : 'Code ${session.code}');
+    final secLabel = session.sectionId.isNotEmpty ? ' • ${secMap[session.sectionId]?.name ?? ''}' : '';
+    final bytes = await buildCustomPdfBytes(
+      title: ar ? 'تقرير حضور سجّل - ${subject.name}' : 'Sajjil Attendance - ${subject.name}',
+      subtitle: '$lecLabel$secLabel | ${ar ? "الحضور" : "Present"}: ${presentMap.length}/${filtered.length}',
+      headers: headers,
+      rows: rows,
     );
-
-    final dir = await getApplicationDocumentsDirectory();
     final safe = safeFileStem(subject.code.isNotEmpty ? subject.code : subject.name, fallback: 'Subject');
     final lecPart = session.title.isNotEmpty ? safeFileStem(session.title, fallback: 'Lec_${session.code}') : 'Lec_${session.code}';
-    final filePath = p.join(dir.path, 'Sajjil_${safe}_$lecPart.pdf');
-    final bytes = await doc.save();
-    await File(filePath).writeAsBytes(bytes, flush: true);
-
-    await Share.shareXFiles(
-      [XFile(filePath)],
-      text: '${subject.name}${session.title.isNotEmpty ? " — ${session.title}" : ""} — محاضرة ${session.code}',
+    return _saveAndRecord(
+      fileName: 'Sajjil_${safe}_$lecPart.pdf',
+      bytes: bytes,
+      title: '${subject.name} - $lecLabel',
+      kind: 'pdf',
+      rowCount: rows.length,
+      headers: headers,
+      rows: rows,
+      shareNow: true,
     );
-    return filePath;
   }
 
-  /// Exports a single lecture attendance sheet to Excel with clean lecture-named file!
+  /// Exports a single lecture or section-date attendance sheet to Excel!
   static Future<String> exportSessionExcel({
     required Subject subject,
     required LectureSession session,
   }) async {
-    final students = await LocalDb.getStudents(subject.id);
+    final students = await LocalDb.getStudentsForSession(subject.id, session.id);
+    final sections = await LocalDb.getSections(subject.id);
+    final secMap = {for (final sec in sections) sec.id: sec};
     final entries = await LocalDb.getAttendance(session.id);
     final bonus = await LocalDb.getAdjustmentTotals(subject.id);
     final presentMap = {for (final e in entries) e.studentId: e};
+    final altWeek = session.sectionId.isNotEmpty
+        ? await LocalDb.getAlternativeSectionAttendanceInWeek(
+            subjectId: subject.id,
+            weekNumber: session.weekNumber,
+            excludeSessionId: session.id,
+          )
+        : <String, String>{};
 
-    final excel = Excel.createExcel();
-    const sheetName = 'Lecture';
-    excel.rename(excel.getDefaultSheet() ?? 'Sheet1', sheetName);
-    final sheet = excel[sheetName];
+    final filtered = session.sectionId.isEmpty
+        ? students
+        : students.where((st) {
+            final inSec = st.homeSectionId == session.sectionId || st.homeSectionId.isEmpty;
+            return inSec || presentMap.containsKey(st.studentId);
+          }).toList();
 
-    sheet.appendRow([
-      TextCellValue('#'),
-      TextCellValue('الرقم الجامعي'),
-      TextCellValue('الاسم'),
-      TextCellValue('الحالة'),
-      TextCellValue('البونص'),
-      TextCellValue('الطريقة'),
-      TextCellValue('الجهاز'),
-    ]);
-
-    for (var i = 0; i < students.length; i++) {
-      final st = students[i];
+    final headers = ['#', 'الرقم الجامعي', 'الاسم', 'السكشن الأساسي', 'الحالة', 'البونص', 'الطريقة'];
+    final rows = <List<String>>[];
+    for (var i = 0; i < filtered.length; i++) {
+      final st = filtered[i];
       final entry = presentMap[st.studentId];
-      sheet.appendRow([
-        IntCellValue(i + 1),
-        TextCellValue(st.studentId),
-        TextCellValue(st.name),
-        TextCellValue(entry != null ? 'حاضر' : 'غائب'),
-        IntCellValue(bonus[st.studentId] ?? 0),
-        TextCellValue(entry?.method.toUpperCase() ?? '-'),
-        TextCellValue(entry?.deviceTag ?? '-'),
+      final altSec = altWeek[st.studentId];
+      final isGuest = entry != null &&
+          (entry.guestFromSectionId.isNotEmpty ||
+              (session.sectionId.isNotEmpty && st.homeSectionId.isNotEmpty && st.homeSectionId != session.sectionId));
+      final guestName = secMap[entry?.guestFromSectionId ?? '']?.name ?? secMap[st.homeSectionId]?.name ?? 'سكشن آخر';
+      final statusTxt = entry != null
+          ? (isGuest ? 'حاضر (ضيف من $guestName)' : 'حاضر')
+          : (altSec != null ? 'حضر في ميعاد بديل ($altSec)' : 'غائب');
+      rows.add([
+        '${i + 1}',
+        st.studentId,
+        st.name,
+        secMap[st.homeSectionId]?.name ?? 'عام',
+        statusTxt,
+        '${bonus[st.studentId] ?? 0}',
+        entry?.method.toUpperCase() ?? '-',
       ]);
     }
 
-    final dir = await getApplicationDocumentsDirectory();
+    final bytes = buildCustomExcelBytes(headers: headers, rows: rows);
     final safe = safeFileStem(subject.code.isNotEmpty ? subject.code : subject.name, fallback: 'Subject');
     final lecPart = session.title.isNotEmpty ? safeFileStem(session.title, fallback: 'Lec_${session.code}') : 'Lec_${session.code}';
-    final filePath = p.join(dir.path, 'Sajjil_${safe}_$lecPart.xlsx');
-    final bytes = excel.encode();
-    if (bytes == null) throw StateError('Failed to encode Excel file');
-    await File(filePath).writeAsBytes(bytes, flush: true);
-
-    await Share.shareXFiles(
-      [XFile(filePath)],
-      text: '${subject.name} (${subject.code})${session.title.isNotEmpty ? " — ${session.title}" : ""} — محاضرة ${session.code}',
+    return _saveAndRecord(
+      fileName: 'Sajjil_${safe}_$lecPart.xlsx',
+      bytes: bytes,
+      title: '${subject.name}${session.title.isNotEmpty ? " - ${session.title}" : " - ${session.code}"}',
+      kind: 'excel',
+      rowCount: rows.length,
+      headers: headers,
+      rows: rows,
+      shareNow: true,
     );
-    return filePath;
   }
 
-  /// Exports a CUSTOM filtered Excel sheet with clean readable title-based filename!
+  /// Exports a CUSTOM filtered Excel sheet safely onto disk, saves to local archive, and shares!
   static Future<({String path, int rowCount})> exportCustomFilteredExcel({
     required String title,
     required List<String> headers,
     required List<List<String>> rows,
+    bool shareNow = true,
   }) async {
-    final excel = Excel.createExcel();
-    const sheetName = 'Report';
-    excel.rename(excel.getDefaultSheet() ?? 'Sheet1', sheetName);
-    final sheet = excel[sheetName];
-    sheet.appendRow(headers.map((h) => TextCellValue(h)).toList());
-    for (final r in rows) {
-      sheet.appendRow(r.map((c) => TextCellValue(c)).toList());
-    }
-    final dir = await getApplicationDocumentsDirectory();
+    final bytes = buildCustomExcelBytes(headers: headers, rows: rows);
     final stem = safeFileStem(title, fallback: 'Custom_Report');
-    final filePath = p.join(dir.path, 'Sajjil_$stem.xlsx');
-    final bytes = excel.encode();
-    if (bytes == null) throw StateError('Failed to encode custom Excel file');
-    await File(filePath).writeAsBytes(bytes, flush: true);
-
-    await Share.shareXFiles([XFile(filePath)], text: title);
-    return (path: filePath, rowCount: rows.length);
+    final stamp = DateTime.now().millisecondsSinceEpoch % 100000;
+    final path = await _saveAndRecord(
+      fileName: 'Sajjil_${stem}_$stamp.xlsx',
+      bytes: bytes,
+      title: title,
+      kind: 'excel',
+      rowCount: rows.length,
+      headers: headers,
+      rows: rows,
+      shareNow: shareNow,
+    );
+    return (path: path, rowCount: rows.length);
   }
 
-  /// Exports a CUSTOM filtered PDF report (with Arabic font + RTL shaping) & readable filename!
+  /// Exports a CUSTOM filtered PDF report safely onto disk, saves to local archive, and shares!
   static Future<({String path, int rowCount})> exportCustomPdf({
     required String title,
     required String subtitle,
     required List<String> headers,
     required List<List<String>> rows,
+    bool shareNow = true,
   }) async {
-    final pdfTheme = await _loadArabicPdfTheme();
-    String tx(String s) => pdfTheme != null ? ArabicPdfHelper.format(s) : s;
-    final hasAr = ArabicPdfHelper.hasArabic(title) || headers.any(ArabicPdfHelper.hasArabic);
-    final shapedHeaders = hasAr ? headers.reversed.map(tx).toList() : headers.map(tx).toList();
-    final shapedRows = rows
-        .map((r) => (hasAr ? r.reversed : r).map(tx).toList())
-        .toList();
-
-    final doc = pw.Document(theme: pdfTheme);
-    doc.addPage(
-      pw.MultiPage(
-        pageFormat: PdfPageFormat.a4,
-        build: (ctx) => [
-          pw.Header(
-            level: 0,
-            child: pw.Column(
-              crossAxisAlignment: pw.CrossAxisAlignment.start,
-              children: [
-                pw.Text(tx(title), style: pw.TextStyle(fontSize: 18, fontWeight: pw.FontWeight.bold)),
-                pw.SizedBox(height: 4),
-                pw.Text(tx(subtitle)),
-                pw.Text(tx('العدد: ${rows.length} | ${fmtDateTime(DateTime.now().millisecondsSinceEpoch)}')),
-              ],
-            ),
-          ),
-          pw.SizedBox(height: 10),
-          pw.TableHelper.fromTextArray(headers: shapedHeaders, data: shapedRows),
-        ],
-      ),
+    final bytes = await buildCustomPdfBytes(
+      title: title,
+      subtitle: subtitle,
+      headers: headers,
+      rows: rows,
     );
-    final dir = await getApplicationDocumentsDirectory();
     final stem = safeFileStem(title, fallback: 'Custom_Report');
-    final filePath = p.join(dir.path, 'Sajjil_$stem.pdf');
-    await File(filePath).writeAsBytes(await doc.save(), flush: true);
-    await Share.shareXFiles([XFile(filePath)], text: title);
-    return (path: filePath, rowCount: rows.length);
+    final stamp = DateTime.now().millisecondsSinceEpoch % 100000;
+    final path = await _saveAndRecord(
+      fileName: 'Sajjil_${stem}_$stamp.pdf',
+      bytes: bytes,
+      title: title,
+      kind: 'pdf',
+      rowCount: rows.length,
+      headers: headers,
+      rows: rows,
+      shareNow: shareNow,
+    );
+    return (path: path, rowCount: rows.length);
   }
 }

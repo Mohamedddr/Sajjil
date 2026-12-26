@@ -101,6 +101,7 @@ class _LiveLecturePageState extends State<LiveLecturePage>
   SubjectSection? _currentSection;
   final Map<String, StudentRecord> _pendingGuests = {}; // studentId -> guest awaiting TA approval
   Map<String, AttendanceEntry> _presentMap = {};
+  Map<String, String> _altWeekAttendance = {}; // studentId -> alternative section name in same week
   List<LectureSession> _rounds = [];
   String _search = '';
   String _prevNote = '';
@@ -234,11 +235,19 @@ class _LiveLecturePageState extends State<LiveLecturePage>
   }
 
   Future<void> _reloadData() async {
-    final students = await LocalDb.getStudents(widget.subject.id);
+    final students = await LocalDb.getStudentsForSession(widget.subject.id, widget.session.id);
     final sections = await LocalDb.getSections(widget.subject.id);
     final secMap = {for (final sec in sections) sec.id: sec};
+    final curSec = widget.session.sectionId.isNotEmpty ? secMap[widget.session.sectionId] : null;
     final att = await LocalDb.getAttendance(widget.session.id);
     final rounds = await LocalDb.getConfirmationRounds(widget.session.id);
+    final altWeek = curSec != null
+        ? await LocalDb.getAlternativeSectionAttendanceInWeek(
+            widget.subject.id,
+            widget.session.weekNumber,
+            excludeSessionId: widget.session.id,
+          )
+        : <String, String>{};
     final map = <String, AttendanceEntry>{};
     for (final e in att) {
       map[e.studentId] = e;
@@ -250,8 +259,9 @@ class _LiveLecturePageState extends State<LiveLecturePage>
       setState(() {
         _students = students;
         _sectionById = secMap;
-        _currentSection = widget.session.sectionId.isNotEmpty ? secMap[widget.session.sectionId] : null;
+        _currentSection = curSec;
         _presentMap = map;
+        _altWeekAttendance = altWeek;
         _rounds = rounds;
       });
     }
@@ -881,12 +891,17 @@ class _LiveLecturePageState extends State<LiveLecturePage>
   @override
   Widget build(BuildContext context) {
     final q = _search.toLowerCase();
-    final presentStudents = _students
-        .where((s) => _presentMap.containsKey(s.studentId))
+    final hasAssignedInCur = _currentSection != null && _students.any((s) => s.homeSectionId == _currentSection!.id);
+    final presentAll = _students.where((s) => _presentMap.containsKey(s.studentId)).toList();
+    final absentAll = _students.where((s) {
+      if (_presentMap.containsKey(s.studentId)) return false;
+      if (!hasAssignedInCur) return true;
+      return s.homeSectionId == _currentSection!.id || s.homeSectionId.isEmpty;
+    }).toList();
+    final presentStudents = presentAll
         .where((s) => q.isEmpty || s.name.toLowerCase().contains(q) || s.studentId.contains(q))
         .toList();
-    final absentStudents = _students
-        .where((s) => !_presentMap.containsKey(s.studentId))
+    final absentStudents = absentAll
         .where((s) => q.isEmpty || s.name.toLowerCase().contains(q) || s.studentId.contains(q))
         .toList();
 
@@ -977,7 +992,7 @@ class _LiveLecturePageState extends State<LiveLecturePage>
             ),
             Tab(
               icon: const Icon(Icons.cancel_outlined),
-              text: '${tr('absent')} (${(_students.length - _presentMap.length).clamp(0, 999999)})',
+              text: '${tr('absent')} (${absentAll.length})',
             ),
           ],
         ),
@@ -1593,14 +1608,22 @@ class _LiveLecturePageState extends State<LiveLecturePage>
                   style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
                 ),
                 const SizedBox(height: 14),
-                FilledButton.icon(
-                  onPressed: _toggleScan,
-                  style: FilledButton.styleFrom(
-                    backgroundColor: _scanning ? SajjilTheme.crimson : SajjilTheme.emeraldDark,
-                    foregroundColor: Colors.white,
+                SizedBox(
+                  height: 50,
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    onPressed: _toggleScan,
+                    style: FilledButton.styleFrom(
+                      backgroundColor: _scanning ? SajjilTheme.crimson : SajjilTheme.emeraldDark,
+                      foregroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                    ),
+                    icon: Icon(_scanning ? Icons.stop_rounded : Icons.radar_rounded, size: 22),
+                    label: Text(
+                      _scanning ? tr('stop_scan') : tr('start_scan'),
+                      style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w900),
+                    ),
                   ),
-                  icon: Icon(_scanning ? Icons.stop_rounded : Icons.radar_rounded),
-                  label: Text(_scanning ? tr('stop_scan') : tr('start_scan')),
                 ),
                 if (_scanning) ...[
                   const SizedBox(height: 10),
@@ -1855,14 +1878,21 @@ class _LiveLecturePageState extends State<LiveLecturePage>
                     final isRelayOrLate = src == 'relay' || src == 'late';
                     final isGuest = isPresent && (entry?.guestFromSectionId.isNotEmpty ?? false);
                     final guestFromName = isGuest ? (_sectionById[entry!.guestFromSectionId]?.name ?? 'سكشن آخر') : '';
+                    final altSectionName = !isPresent ? (_altWeekAttendance[st.studentId] ?? '') : '';
+                    final hasAlt = altSectionName.isNotEmpty;
                     final color = !isPresent
-                        ? SajjilTheme.crimson
+                        ? (hasAlt ? SajjilTheme.cobaltSky : SajjilTheme.crimson)
                         : ((isRelayOrLate || isGuest) ? SajjilTheme.amber : SajjilTheme.emerald);
                     return Card(
                       child: ListTile(
                         leading: CircleAvatar(
                           backgroundColor: color.withValues(alpha: 0.16),
-                          child: Icon(isPresent ? Icons.check_rounded : Icons.close_rounded, color: color),
+                          child: Icon(
+                            isPresent
+                                ? Icons.check_rounded
+                                : (hasAlt ? Icons.swap_horiz_rounded : Icons.close_rounded),
+                            color: color,
+                          ),
                         ),
                         title: Row(
                           children: [
@@ -1877,6 +1907,18 @@ class _LiveLecturePageState extends State<LiveLecturePage>
                                 child: Text(
                                   ar ? 'ضيف من $guestFromName' : 'Guest ($guestFromName)',
                                   style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: SajjilTheme.amber),
+                                ),
+                              )
+                            else if (hasAlt)
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                                decoration: BoxDecoration(
+                                  color: SajjilTheme.cobaltSky.withValues(alpha: 0.16),
+                                  borderRadius: BorderRadius.circular(99),
+                                ),
+                                child: Text(
+                                  ar ? 'حضر بديل ($altSectionName)' : 'Attended $altSectionName',
+                                  style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: SajjilTheme.cobaltSky),
                                 ),
                               ),
                           ],

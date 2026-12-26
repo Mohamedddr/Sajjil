@@ -274,7 +274,10 @@ class LocalDb {
   static Future<void> deleteUniversity(String id) async {
     final now = _now();
     await db.update('universities', {'deleted': 1, 'updated_at': now}, where: 'id = ?', whereArgs: [id]);
-    await db.update('subjects', {'deleted': 1, 'updated_at': now}, where: 'university_id = ?', whereArgs: [id]);
+    final subRows = await db.query('subjects', columns: ['id'], where: 'university_id = ?', whereArgs: [id]);
+    for (final r in subRows) {
+      await deleteSubject('${r['id']}');
+    }
   }
 
   // ---- Subjects ----
@@ -299,30 +302,35 @@ class LocalDb {
 
   static Future<Map<String, int>> getSubjectCountsByUniversity() async {
     final rows = await db.rawQuery('''
-      SELECT university_id, COUNT(*) AS cnt
-      FROM subjects
-      WHERE deleted = 0
-      GROUP BY university_id
+      SELECT sub.university_id, COUNT(*) AS cnt
+      FROM subjects sub
+      JOIN universities u ON u.id = sub.university_id
+      WHERE sub.deleted = 0 AND u.deleted = 0
+      GROUP BY sub.university_id
     ''');
     return {for (final r in rows) r['university_id'] as String: (r['cnt'] as int?) ?? 0};
   }
 
   static Future<Map<String, int>> getStudentCountsBySubject() async {
     final rows = await db.rawQuery('''
-      SELECT subject_id, COUNT(*) AS cnt
-      FROM students
-      WHERE deleted = 0
-      GROUP BY subject_id
+      SELECT st.subject_id, COUNT(*) AS cnt
+      FROM students st
+      JOIN subjects sub ON sub.id = st.subject_id
+      JOIN universities u ON u.id = sub.university_id
+      WHERE st.deleted = 0 AND sub.deleted = 0 AND u.deleted = 0
+      GROUP BY st.subject_id
     ''');
     return {for (final r in rows) r['subject_id'] as String: (r['cnt'] as int?) ?? 0};
   }
 
   static Future<Map<String, int>> getSessionCountsBySubject() async {
     final rows = await db.rawQuery('''
-      SELECT subject_id, COUNT(*) AS cnt
-      FROM sessions
-      WHERE deleted = 0 AND parent_session_id = ''
-      GROUP BY subject_id
+      SELECT s.subject_id, COUNT(*) AS cnt
+      FROM sessions s
+      JOIN subjects sub ON sub.id = s.subject_id
+      JOIN universities u ON u.id = sub.university_id
+      WHERE s.deleted = 0 AND s.parent_session_id = '' AND sub.deleted = 0 AND u.deleted = 0
+      GROUP BY s.subject_id
     ''');
     return {for (final r in rows) r['subject_id'] as String: (r['cnt'] as int?) ?? 0};
   }
@@ -376,7 +384,11 @@ class LocalDb {
   }
 
   static Future<void> deleteSubject(String id) async {
-    await db.update('subjects', {'deleted': 1, 'updated_at': _now()}, where: 'id = ?', whereArgs: [id]);
+    final now = _now();
+    await db.update('subjects', {'deleted': 1, 'updated_at': now}, where: 'id = ?', whereArgs: [id]);
+    await db.update('students', {'deleted': 1, 'updated_at': now}, where: 'subject_id = ? AND deleted = 0', whereArgs: [id]);
+    await db.update('sections', {'deleted': 1, 'updated_at': now}, where: 'subject_id = ? AND deleted = 0', whereArgs: [id]);
+    await db.update('sessions', {'deleted': 1, 'updated_at': now}, where: 'subject_id = ? AND deleted = 0', whereArgs: [id]);
   }
 
   // ---- Students ----
@@ -388,6 +400,77 @@ class LocalDb {
       orderBy: 'name COLLATE NOCASE',
     );
     return rows.map(StudentRecord.fromMap).toList();
+  }
+
+  /// Returns active students PLUS previously-enrolled students who attended [sessionId]
+  /// so deleting students later never erases historical lecture attendance records!
+  static Future<List<StudentRecord>> getStudentsForSession(String subjectId, String sessionId) async {
+    await _ensureV3Schema(db);
+    final rows = await db.rawQuery('''
+      SELECT st.*
+      FROM students st
+      WHERE st.subject_id = ?
+        AND (
+          st.deleted = 0
+          OR EXISTS (
+            SELECT 1 FROM attendance a
+            WHERE a.session_id = ? AND a.student_id = st.student_id
+          )
+        )
+      ORDER BY st.name COLLATE NOCASE
+    ''', [subjectId, sessionId]);
+    final list = rows.map(StudentRecord.fromMap).toList();
+    final seen = {for (final s in list) s.studentId};
+    // Also surface any ad-hoc attendance rows without a student row
+    final extra = await db.rawQuery('''
+      SELECT a.student_id, MAX(a.marked_at) AS ts
+      FROM attendance a
+      WHERE a.session_id = ?
+      GROUP BY a.student_id
+    ''', [sessionId]);
+    for (final e in extra) {
+      final sid = '${e['student_id'] ?? ''}';
+      if (sid.isNotEmpty && !seen.contains(sid)) {
+        list.add(StudentRecord(
+          subjectId: subjectId,
+          studentId: sid,
+          name: 'طالب ($sid)',
+          updatedAt: (e['ts'] as int?) ?? 0,
+        ));
+      }
+    }
+    return list;
+  }
+
+  /// Returns `{student_id: section_name}` for students enrolled in [subjectId] who attended
+  /// ANY other section's session in the same [weekNumber] (supports simple cross-slot tracking).
+  static Future<Map<String, String>> getAlternativeSectionAttendanceInWeek({
+    required String subjectId,
+    required int weekNumber,
+    required String excludeSessionId,
+  }) async {
+    await _ensureV3Schema(db);
+    final rows = await db.rawQuery('''
+      SELECT a.student_id, COALESCE(sec.name, '') AS sec_name
+      FROM attendance a
+      JOIN sessions s ON s.id = a.session_id
+      LEFT JOIN sections sec ON sec.id = s.section_id
+      WHERE s.subject_id = ?
+        AND s.deleted = 0
+        AND s.parent_session_id = ''
+        AND s.week_number = ?
+        AND s.id <> ?
+        AND s.section_id <> ''
+    ''', [subjectId, weekNumber, excludeSessionId]);
+    final out = <String, String>{};
+    for (final r in rows) {
+      final sid = '${r['student_id'] ?? ''}';
+      final sn = '${r['sec_name'] ?? ''}'.trim();
+      if (sid.isNotEmpty && sn.isNotEmpty) {
+        out[sid] = sn;
+      }
+    }
+    return out;
   }
 
   static Future<void> upsertStudent(String subjectId, String studentId, String name) async {
@@ -405,25 +488,41 @@ class LocalDb {
     );
   }
 
-  /// Fast batch import preserving existing `bound_device_tag` and `home_section_id`!
-  static Future<void> upsertStudentsBulk(String subjectId, List<Map<String, String>> students) async {
+  /// Fast batch import preserving existing `bound_device_tag` and optionally setting `home_section_id`!
+  static Future<void> upsertStudentsBulk(
+    String subjectId,
+    List<Map<String, String>> students, {
+    String homeSectionId = '',
+  }) async {
     if (students.isEmpty) return;
+    await _ensureV3Schema(db);
     final now = _now();
+    final secClean = homeSectionId.trim();
     final batch = db.batch();
     for (final s in students) {
       final sid = (s['id'] ?? '').trim();
       final name = (s['name'] ?? '').trim();
       if (sid.length < 4 || name.isEmpty) continue;
       batch.rawInsert(
-        '''
-        INSERT INTO students (subject_id, student_id, name, bound_device_tag, home_section_id, updated_at, deleted)
-        VALUES (?, ?, ?, '', '', ?, 0)
-        ON CONFLICT(subject_id, student_id) DO UPDATE SET
-          name = excluded.name,
-          updated_at = excluded.updated_at,
-          deleted = 0
-        ''',
-        [subjectId, sid, name, now],
+        secClean.isNotEmpty
+            ? '''
+              INSERT INTO students (subject_id, student_id, name, bound_device_tag, home_section_id, updated_at, deleted)
+              VALUES (?, ?, ?, '', ?, ?, 0)
+              ON CONFLICT(subject_id, student_id) DO UPDATE SET
+                name = excluded.name,
+                home_section_id = excluded.home_section_id,
+                updated_at = excluded.updated_at,
+                deleted = 0
+              '''
+            : '''
+              INSERT INTO students (subject_id, student_id, name, bound_device_tag, home_section_id, updated_at, deleted)
+              VALUES (?, ?, ?, '', '', ?, 0)
+              ON CONFLICT(subject_id, student_id) DO UPDATE SET
+                name = excluded.name,
+                updated_at = excluded.updated_at,
+                deleted = 0
+              ''',
+        secClean.isNotEmpty ? [subjectId, sid, name, secClean, now] : [subjectId, sid, name, now],
       );
     }
     await batch.commit(noResult: true);
@@ -1009,18 +1108,18 @@ class LocalDb {
     await addSubject(uni.id, 'Computer Networks', 'CS312');
 
     final demoStudents = [
-      ('617755246', 'آية مجدي علي'),
-      ('217586662', 'آية مصطفى محمود'),
-      ('202610011', 'أحمد خالد السيد'),
-      ('202610012', 'محمد إيهاب لاشين'),
-      ('202610013', 'عمر طارق حسن'),
-      ('202610014', 'مريم عادل إبراهيم'),
-      ('202610015', 'يوسف سامح فاروق'),
-      ('202610016', 'نور الهدى محمد'),
-      ('202610017', 'كريم أشرف عبدالله'),
-      ('202610018', 'سارة هاني فتحي'),
-      ('202610019', 'زياد محمود رجب'),
-      ('202610020', 'منة الله ياسر'),
+      ('202500101', 'يوسف عماد'),
+      ('202500102', 'مريم طارق'),
+      ('202500103', 'عمر حسام'),
+      ('202500104', 'آية مجدي'),
+      ('202500105', 'كريم أشرف'),
+      ('202500106', 'سارة هاني'),
+      ('202500107', 'نور الهدى محمد'),
+      ('202500108', 'زياد محمود'),
+      ('202500109', 'منة الله ياسر'),
+      ('202500110', 'سلمى عادل'),
+      ('202500111', 'مصطفى سامح'),
+      ('202500112', 'حبيبة وليد'),
     ];
     for (final s in demoStudents) {
       await upsertStudent(os.id, s.$1, s.$2);
@@ -1091,6 +1190,50 @@ extension LocalDbSignalV2 on LocalDb {
         PRIMARY KEY (session_id, student_id)
       )
     ''');
+    await d.execute('''
+      CREATE TABLE IF NOT EXISTS saved_reports (
+        id TEXT PRIMARY KEY,
+        title TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        file_path TEXT NOT NULL,
+        row_count INTEGER NOT NULL DEFAULT 0,
+        preview_json TEXT NOT NULL DEFAULT '',
+        created_at INTEGER NOT NULL
+      )
+    ''');
+  }
+
+  static Future<void> saveLocalReport({
+    required String title,
+    required String kind,
+    required String filePath,
+    required int rowCount,
+    String previewJson = '',
+  }) async {
+    await ensureV2Tables();
+    await LocalDb.db.insert(
+      'saved_reports',
+      {
+        'id': LocalDb.newId(),
+        'title': title.trim(),
+        'kind': kind,
+        'file_path': filePath,
+        'row_count': rowCount,
+        'preview_json': previewJson,
+        'created_at': DateTime.now().millisecondsSinceEpoch,
+      },
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  static Future<List<Map<String, Object?>>> getSavedReports({int limit = 40}) async {
+    await ensureV2Tables();
+    return LocalDb.db.query('saved_reports', orderBy: 'created_at DESC', limit: limit);
+  }
+
+  static Future<void> deleteSavedReport(String id) async {
+    await ensureV2Tables();
+    await LocalDb.db.delete('saved_reports', where: 'id = ?', whereArgs: [id]);
   }
 
   static Future<void> enqueueProof({

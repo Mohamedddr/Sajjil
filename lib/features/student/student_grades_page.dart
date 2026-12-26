@@ -82,7 +82,7 @@ class _StudentGradesPageState extends State<StudentGradesPage> {
                     }),
                     const SizedBox(height: 16),
                   ],
-                  Text(ar ? 'درجاتي السرية (${_grades.length})' : 'My Private Grades (${_grades.length})', style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800)),
+                  Text(ar ? 'درجاتي الخاصة (${_grades.length})' : 'My Private Grades (${_grades.length})', style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800)),
                   const SizedBox(height: 8),
                   if (_grades.isEmpty)
                     Card(

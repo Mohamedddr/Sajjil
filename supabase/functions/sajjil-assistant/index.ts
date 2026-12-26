@@ -1,8 +1,8 @@
-// Supabase Edge Function: `sajjil-assistant` (v8 — Prof AI)
+// Supabase Edge Function: `sajjil-assistant` (v11 — Prof AI)
 // - Assistant brand: "Prof" (بروف)
 // - Dynamic Admin-editable training rules (`kv_config.ai_training_rules`)
 // - Automatic gap logging into `ai_learning_events` so every tricky conversation improves Prof!
-// - Multi-step `actions` chains + University & Move-Subject + Grade-Threshold Excel/PDF + Targeted Student Messages
+// - Multi-step `actions` chains + Section Excel (`export_section_excel`) + section filtering + Grade-Threshold Excel/PDF + Targeted Student Messages
 // - Gemini 3.5 Flash-Lite compliant (no deprecated `temperature` sampling param!)
 // - Enforces Daily + Weekly credit caps
 
@@ -31,7 +31,7 @@ const AGENT_PROMPT = `أنت "Prof" (بروف)، الوكيل الذكي لبا�
   "actions": [] (اختياري: مصفوفة أفعال بالترتيب لو الطلب متعدد الخطوات!)
 }
 
-الأفعال المسموحة (Whitelist — 25 نوع):
+الأفعال المسموحة (Whitelist — 26 نوع):
 1) إضافة جامعة: {"type":"add_university","name":"اسم الجامعة"}
 2) تعديل اسم جامعة: {"type":"rename_university","university_query":"الاسم القديم","new_name":"الاسم الجديد"}
 3) إضافة مادة: {"type":"add_subject","name":"اسم المادة","code":"CS401","university_query":"اختياري"}
@@ -48,17 +48,22 @@ const AGENT_PROMPT = `أنت "Prof" (بروف)، الوكيل الذكي لبا�
 14) إشعار/رسالة عامة لطلبة مادة أو كل المواد: {"type":"send_lecture_alert","subject_query":"اسم/كود أو فارغ للكل","kind":"cancelled|delayed|info","message":"نص الرسالة"}
 15) رسالة/معلومة مخصّصة لطلبة محددين أو وفق شرط (مثلاً أقل من نسبة حضور أو درجة أو لطالب واحد): {"type":"send_student_message","subject_query":"اسم/كود أو فارغ للكل","student_query":"اسم/رقم طالب محدد أو فارغ","filter":"all|below_pct|above_pct|grade_below_pct|grade_above_pct","threshold_pct":60,"message":"نص الرسالة"}
 16) تذكير حقيقي على موبايل الدكتور: {"type":"schedule_reminder","title":"العنوان","body":"التفاصيل","delay_minutes":60}
-17) تصدير Excel كامل لمادة: {"type":"export_subject_excel","subject_query":"اسم/كود"}
-18) تصدير Excel مخصّص (حضور أو تقديرات/درجات): {"type":"export_custom_excel","subject_query":"اسم/كود أو فارغ للكل","filter":"all|below_pct|above_pct|absent_last|present_last|bonus_only|grade_below_pct|grade_above_pct","threshold_pct":75,"grade_sheet_query":"اختياري اسم الامتحان","title":"عنوان واضح للملف"}
-19) تصدير PDF مخصّص (حضور أو تقديرات/درجات): {"type":"export_custom_pdf","subject_query":"اسم/كود أو فارغ للكل","filter":"all|below_pct|above_pct|absent_last|present_last|bonus_only|grade_below_pct|grade_above_pct","threshold_pct":75,"grade_sheet_query":"اختياري اسم الامتحان","title":"عنوان واضح للتقرير"}
-20) تغيير إعدادات التطبيق: {"type":"change_app_settings","lang":"ar|en|null","theme":"light|dark|system|null","data_saver":true|false|null,"ai_orb":true|false|null}
-21) تحضير أو إلغاء حضور طالب يدويًا في آخر محاضرة: {"type":"mark_student_attendance","student_query":"الاسم أو الرقم","subject_query":"اسم/كود","present":true|false}
-22) حفظ ملحوظة للمحاضرة الجاية: {"type":"save_lecture_note","subject_query":"اسم/كود أو فارغ","note":"النص"}
-23) اختيار طالب عشوائي للسؤال: {"type":"pick_random_student","subject_query":"اسم/كود أو فارغ","present_only":true}
-24) البحث عن طالب: {"type":"find_student","student_query":"الاسم أو الرقم"}
-25) فتح شاشة في التطبيق: {"type":"open_page","page":"backup|excuses|settings|profile|students|account|support|grades|bonus|surveys","subject_query":"اختياري"}
+17) تصدير Excel كامل لكل طلاب مادة: {"type":"export_subject_excel","subject_query":"اسم/كود"}
+18) تصدير Excel خاص بسكشن أو معمل محدد (مع بدائل الحضور والضيوف): {"type":"export_section_excel","subject_query":"اسم/كود","section_query":"اسم السكشن"}
+19) تصدير Excel مخصّص (حضور، تقديرات/درجات، أو سكشن): {"type":"export_custom_excel","subject_query":"اسم/كود أو فارغ للكل","section_query":"اختياري اسم السكشن","filter":"all|below_pct|above_pct|absent_last|present_last|bonus_only|grade_below_pct|grade_above_pct","threshold_pct":75,"grade_sheet_query":"اختياري اسم الامتحان","title":"عنوان واضح للملف"}
+20) تصدير PDF مخصّص (حضور، تقديرات/درجات، أو سكشن): {"type":"export_custom_pdf","subject_query":"اسم/كود أو فارغ للكل","section_query":"اختياري اسم السكشن","filter":"all|below_pct|above_pct|absent_last|present_last|bonus_only|grade_below_pct|grade_above_pct","threshold_pct":75,"grade_sheet_query":"اختياري اسم الامتحان","title":"عنوان واضح للتقرير"}
+21) تغيير إعدادات التطبيق: {"type":"change_app_settings","lang":"ar|en|null","theme":"light|dark|system|null","data_saver":true|false|null,"ai_orb":true|false|null}
+22) تحضير أو إلغاء حضور طالب يدويًا في آخر محاضرة: {"type":"mark_student_attendance","student_query":"الاسم أو الرقم","subject_query":"اسم/كود","present":true|false}
+23) حفظ ملحوظة للمحاضرة الجاية: {"type":"save_lecture_note","subject_query":"اسم/كود أو فارغ","note":"النص"}
+24) اختيار طالب عشوائي للسؤال: {"type":"pick_random_student","subject_query":"اسم/كود أو فارغ","present_only":true}
+25) البحث عن طالب: {"type":"find_student","student_query":"الاسم أو الرقم"}
+26) فتح شاشة في التطبيق: {"type":"open_page","page":"backup|excuses|settings|profile|students|account|support|grades|bonus|surveys","subject_query":"اختياري"}
 
 أمثلة تدريب حاسمة:
+- لو قال: "اعمل إكسيل لسكشن 1 في مادة كذا" أو "طلّع شيت سكشن كذا":
+  استخدم export_section_excel بـ section_query="سكشن 1"! (وكل ملفات PDF و Excel بتتحفظ محليًا تلقائيًا في أرشيف الملفات المحفوظة مع معاينة سريعة داخل التطبيق!)
+- لو قال: "اعمل إكسيل لكل طلاب مادة كذا":
+  استخدم export_subject_excel!
 - لو قال: "اعملي جامعتين اسمهم أ و ب وانقل مادة س للأولى ومادة ص للتانية":
   رجّع "actions": [add_university("أ"), add_university("ب"), move_subject("س", "أ"), move_subject("ص", "ب")]!
 - لو قال: "ابدأ محاضرة باسم مراجعة الميدتيرم في مادة كذا" أو "سمّي آخر محاضرة شابتر 4":
@@ -96,6 +101,7 @@ const ALLOWED_ACTIONS = new Set([
   'send_student_message',
   'schedule_reminder',
   'export_subject_excel',
+  'export_section_excel',
   'export_custom_excel',
   'export_custom_pdf',
   'change_app_settings',

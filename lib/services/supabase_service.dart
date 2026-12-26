@@ -220,6 +220,21 @@ class SupabaseService {
     return null;
   }
 
+  /// Switches an authenticated Doctor <-> TA (`doctor` <-> `assistant`) while KEEPING
+  /// the exact same account, subjects, and cloud data intact!
+  static Future<Map<String, dynamic>?> switchStaffRole(String role) async {
+    final c = client;
+    if (c == null || !isSignedIn) return null;
+    final dbRole = (role == 'professor' || role == 'doctor') ? 'doctor' : 'assistant';
+    try {
+      final res = await c.rpc('switch_staff_role', params: {
+        'p_new_role': dbRole,
+      }).timeout(const Duration(seconds: 10));
+      if (res is Map) return Map<String, dynamic>.from(res);
+    } catch (_) {}
+    return null;
+  }
+
   /// Enforces two-way anti-proxy binding (1 Student ID <-> 1 Phone) on Supabase.
   static Future<Map<String, dynamic>?> registerStudentDevice({
     required String studentId,
@@ -414,6 +429,39 @@ class SupabaseService {
     } catch (e) {
       debugPrint('pushEnrollmentsBulk deferred: $e');
       return 0;
+    }
+  }
+
+  /// Mirrors student deletions (`deleteStudent` / `deleteAllStudents`) to Supabase `enrollments`.
+  static Future<bool> deleteEnrollmentsRemote({
+    required String subjectId,
+    List<String>? studentIds,
+  }) async {
+    final c = client;
+    if (c == null || !isSignedIn) return false;
+    try {
+      final nowIso = DateTime.now().toUtc().toIso8601String();
+      if (studentIds == null) {
+        await c
+            .from('enrollments')
+            .update({'deleted': true, 'updated_at': nowIso})
+            .eq('subject_id', subjectId)
+            .timeout(const Duration(seconds: 15));
+      } else if (studentIds.isNotEmpty) {
+        for (var i = 0; i < studentIds.length; i += 200) {
+          final chunk = studentIds.sublist(i, (i + 200).clamp(0, studentIds.length));
+          await c
+              .from('enrollments')
+              .update({'deleted': true, 'updated_at': nowIso})
+              .eq('subject_id', subjectId)
+              .inFilter('student_id', chunk)
+              .timeout(const Duration(seconds: 15));
+        }
+      }
+      return true;
+    } catch (e) {
+      debugPrint('deleteEnrollmentsRemote deferred: $e');
+      return false;
     }
   }
 

@@ -47,14 +47,14 @@ class _GradesPageState extends State<GradesPage> {
     if (!EntitlementService.canUse('grades')) {
       await EntitlementService.showProUpgradeSheet(
         context,
-        featureName: ar ? 'توزيع الدرجات السرية (Excel)' : 'Private Grades Drop',
+        featureName: ar ? 'توزيع الدرجات الخاصة (Excel)' : 'Private Grades Drop',
         featureKey: 'grades',
       );
       return;
     }
     if (!SupabaseService.isSignedIn) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(ar ? 'سجّل دخول الأول عشان ترفع الدرجات السرية للطلبة.' : 'Sign in first to publish grades.')),
+        SnackBar(content: Text(ar ? 'سجّل دخول الأول عشان ترفع الدرجات الخاصة للطلبة.' : 'Sign in first to publish grades.')),
       );
       return;
     }
@@ -307,7 +307,7 @@ class _GradesPageState extends State<GradesPage> {
   Widget build(BuildContext context) {
     final ar = appLang.value == 'ar';
     return Scaffold(
-      appBar: AppBar(title: Text('${ar ? "الدرجات السرية" : "Private Grades"} • ${widget.subject.code}')),
+      appBar: AppBar(title: Text('${ar ? "الدرجات الخاصة" : "Private Grades"} • ${widget.subject.code}')),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _busy ? null : _importAndPublish,
         backgroundColor: SajjilTheme.emeraldDark,

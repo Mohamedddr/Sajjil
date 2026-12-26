@@ -3,9 +3,26 @@
 class ArabicPdfHelper {
   static bool hasArabic(String s) => RegExp(r'[\u0600-\u06FF]').hasMatch(s);
 
+  /// Strips emoji & unsupported symbols that break embedded PDF fonts cleanly.
+  static String sanitizeForPdf(String input) {
+    return input
+        .replaceAll('—', '-')
+        .replaceAll('–', '-')
+        .replaceAll('✓', '')
+        .replaceAll('⚠️', '')
+        .replaceAll('•', '|')
+        .replaceAll(
+          RegExp(r'[\u{1F000}-\u{1FFFF}\u{2600}-\u{27BF}\uFE0E\uFE0F]', unicode: true),
+          '',
+        )
+        .replaceAll(RegExp(r'\s{2,}'), ' ')
+        .trim();
+  }
+
   static String format(String input) {
-    if (input.isEmpty || !hasArabic(input)) return input;
-    return input.split('\n').map(_formatLine).join('\n');
+    final safe = sanitizeForPdf(input);
+    if (safe.isEmpty || !hasArabic(safe)) return safe;
+    return safe.split('\n').map(_formatLine).join('\n');
   }
 
   static String _formatLine(String line) {

@@ -32,6 +32,7 @@ class _AccountPageState extends State<AccountPage> {
   bool _busy = false;
   String? _msg;
   bool _isError = false;
+  String _rawRole = 'doctor';
   String _roleLabel = '';
   String _planLabel = '';
 
@@ -50,9 +51,65 @@ class _AccountPageState extends State<AccountPage> {
     final r = '${p?['role'] ?? 'doctor'}';
     final pl = '${p?['plan'] ?? 'free'}';
     setState(() {
+      _rawRole = r;
       _roleLabel = r == 'assistant' ? (ar ? 'معيد' : 'TA') : (r == 'student' ? (ar ? 'طالب' : 'Student') : (ar ? 'دكتور' : 'Doctor'));
       _planLabel = pl == 'ai_pro' ? 'AI Pro' : (pl == 'pro' ? 'Pro' : (pl == 'institution' ? (ar ? 'مؤسسة' : 'Institution') : (ar ? 'مجاني' : 'Free')));
     });
+  }
+
+  Future<void> _switchStaffRoleInPlace() async {
+    final ar = appLang.value == 'ar';
+    final targetDbRole = _rawRole == 'assistant' ? 'doctor' : 'assistant';
+    final targetTitle = targetDbRole == 'doctor' ? (ar ? 'دكتور' : 'Doctor') : (ar ? 'معيد' : 'Teaching Assistant');
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(ar ? 'التبديل إلى حساب «$targetTitle»؟' : 'Switch to $targetTitle?'),
+        content: Text(
+          ar
+              ? 'هيتم تحويل نفس حسابك فورًا إلى $targetTitle مع الحفاظ على جميع جامعاتك وموادك والطلاب والمحاضرات وباقتك بدون أي فقد.'
+              : 'Keeps your account, subjects, roster, and active plan intact.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('cancel'))),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: SajjilTheme.cobalt, foregroundColor: Colors.white),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(ar ? 'تأكيد مع حفظ البيانات ✓' : 'Switch & Keep Data ✓'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+
+    setState(() {
+      _busy = true;
+      _msg = null;
+    });
+    try {
+      final res = await SupabaseService.switchStaffRole(targetDbRole);
+      if (res != null && res['ok'] == true) {
+        await LocalDb.setKv('role', targetDbRole == 'doctor' ? 'professor' : 'assistant');
+        await _loadMeta();
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              backgroundColor: SajjilTheme.emeraldDark,
+              content: Text(
+                ar ? 'تم التبديل إلى حساب $targetTitle مع الاحتفاظ بكل بياناتك ✓' : 'Switched to $targetTitle ✓',
+                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
+              ),
+            ),
+          );
+        }
+      } else if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(ar ? 'تعذر التحويل حاليًا — تأكد من الإنترنت.' : 'Switch failed — check connection.')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   @override
@@ -258,9 +315,27 @@ class _AccountPageState extends State<AccountPage> {
                     const Divider(),
                     const SizedBox(height: 6),
                     Text(
-                      ar ? 'تبديل الحساب أو الدور' : 'Switch Account or Role',
+                      ar ? 'تبديل الدور (دكتور / معيد) أو الحساب' : 'Switch Role (Doctor / TA) or Account',
                       style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Theme.of(context).colorScheme.onSurfaceVariant),
                     ),
+                    if (_rawRole == 'doctor' || _rawRole == 'assistant') ...[
+                      const SizedBox(height: 8),
+                      FilledButton.tonalIcon(
+                        onPressed: _busy ? null : _switchStaffRoleInPlace,
+                        style: FilledButton.styleFrom(
+                          backgroundColor: SajjilTheme.cobalt.withValues(alpha: 0.14),
+                          foregroundColor: SajjilTheme.cobaltSky,
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                        ),
+                        icon: const Icon(Icons.upgrade_rounded),
+                        label: Text(
+                          _rawRole == 'assistant'
+                              ? (ar ? 'ترقية إلى حساب دكتور (مع حفظ بياناتك)' : 'Upgrade to Doctor (Keep Data)')
+                              : (ar ? 'التبديل إلى حساب معيد (مع حفظ بياناتك)' : 'Switch to TA (Keep Data)'),
+                          style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 8),
                     OutlinedButton.icon(
                       onPressed: _busy ? null : () => _googleAuth(switchPicker: true),
@@ -310,8 +385,12 @@ class _AccountPageState extends State<AccountPage> {
                         final ok = await showDialog<bool>(
                           context: context,
                           builder: (ctx) => AlertDialog(
-                            title: Text(ar ? 'حذف الحساب نهائيًا' : 'Delete account permanently'),
-                            content: Text(ar ? 'سيتم حذف حسابك وبياناتك السحابية نهائيًا. متأكد؟' : 'This cannot be undone.'),
+                            title: Text(ar ? 'حذف الحساب والبدء من جديد' : 'Delete account permanently'),
+                            content: Text(
+                              ar
+                                  ? 'سيتم حذف حسابك السحابي نهائيًا لتقدر تسجل بحساب جديد كدكتور أو معيد من البداية. متأكد؟'
+                                  : 'Deletes your cloud account permanently so you can register fresh as Doctor or TA.',
+                            ),
                             actions: [
                               TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('cancel'))),
                               FilledButton(
@@ -328,9 +407,13 @@ class _AccountPageState extends State<AccountPage> {
                             await LocalDb.removeKv('cached_entitlements_v1');
                             if (mounted) {
                               ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(content: Text(ar ? 'تم حذف حسابك السحابي بنجاح.' : 'Account deleted.')),
+                                SnackBar(content: Text(ar ? 'تم حذف حسابك — تقدر دلوقتي تبدأ حساب جديد.' : 'Account deleted.')),
                               );
-                              setState(() {});
+                              if (widget.onSwitchRole != null) {
+                                widget.onSwitchRole!();
+                              } else {
+                                setState(() {});
+                              }
                             }
                           } catch (e) {
                             if (mounted) {

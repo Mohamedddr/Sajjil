@@ -1,5 +1,8 @@
+import 'dart:convert';
+import 'dart:io' show File;
 import 'dart:math';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -38,6 +41,11 @@ class _ChatMsg {
   final String? sourcePrompt;
   final bool canTrainFeedback;
   final bool trainSent;
+  final String? previewTitle;
+  final List<String>? previewHeaders;
+  final List<List<String>>? previewRows;
+  final String? filePath;
+  final bool fileIsPdf;
 
   const _ChatMsg({
     required this.fromUser,
@@ -50,7 +58,30 @@ class _ChatMsg {
     this.sourcePrompt,
     this.canTrainFeedback = false,
     this.trainSent = false,
+    this.previewTitle,
+    this.previewHeaders,
+    this.previewRows,
+    this.filePath,
+    this.fileIsPdf = false,
   });
+
+  _ChatMsg markActionDone() => _ChatMsg(
+        fromUser: fromUser,
+        text: text,
+        actionLabel: actionLabel,
+        onAction: onAction,
+        isDanger: isDanger,
+        actionDone: true,
+        creditsUsed: creditsUsed,
+        sourcePrompt: sourcePrompt,
+        canTrainFeedback: canTrainFeedback,
+        trainSent: trainSent,
+        previewTitle: previewTitle,
+        previewHeaders: previewHeaders,
+        previewRows: previewRows,
+        filePath: filePath,
+        fileIsPdf: fileIsPdf,
+      );
 }
 
 /// «Prof» — مساعد سجّل الذكي المرن (v8):
@@ -151,6 +182,11 @@ class _AiAssistantPageState extends State<AiAssistantPage> {
     String? sourcePrompt,
     bool canTrainFeedback = false,
     bool persist = true,
+    String? previewTitle,
+    List<String>? previewHeaders,
+    List<List<String>>? previewRows,
+    String? filePath,
+    bool fileIsPdf = false,
   }) async {
     if (persist) {
       await LocalDb.addAiMessage(fromUser: false, text: text, creditsUsed: creditsUsed);
@@ -166,10 +202,258 @@ class _AiAssistantPageState extends State<AiAssistantPage> {
         creditsUsed: creditsUsed,
         sourcePrompt: sourcePrompt,
         canTrainFeedback: canTrainFeedback,
+        previewTitle: previewTitle,
+        previewHeaders: previewHeaders,
+        previewRows: previewRows,
+        filePath: filePath,
+        fileIsPdf: fileIsPdf,
       ));
       _busy = false;
     });
     _scrollEnd();
+  }
+
+  Future<void> _showTablePreviewModal({
+    required String title,
+    required List<String> headers,
+    required List<List<String>> rows,
+    String? filePath,
+    bool isPdf = false,
+  }) async {
+    final ar = appLang.value == 'ar';
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (ctx) => DraggableScrollableSheet(
+        expand: false,
+        initialChildSize: 0.78,
+        minChildSize: 0.45,
+        maxChildSize: 0.94,
+        builder: (ctx, sc) => SafeArea(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+                child: Row(
+                  children: [
+                    Icon(
+                      isPdf ? Icons.picture_as_pdf_rounded : Icons.table_view_rounded,
+                      color: isPdf ? SajjilTheme.crimson : SajjilTheme.emerald,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900)),
+                          Text(
+                            ar ? '${rows.length} صف • محفوظ محليًا على جهازك' : '${rows.length} rows • Saved locally',
+                            style: TextStyle(fontSize: 11.5, color: Theme.of(ctx).colorScheme.onSurfaceVariant),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (filePath != null && filePath.isNotEmpty)
+                      FilledButton.tonalIcon(
+                        onPressed: () async {
+                          final ok = await ReportService.shareReportFile(filePath: filePath, title: title, isPdf: isPdf);
+                          if (!ok && ctx.mounted) {
+                            ScaffoldMessenger.of(ctx).showSnackBar(
+                              SnackBar(content: Text(ar ? 'مفيش تطبيق فتح خارجي متاح الآن — الملف محفوظ بأمان داخل أرشيفك.' : 'No external viewer available — saved safely inside Archive.')),
+                            );
+                          }
+                        },
+                        icon: const Icon(Icons.share_rounded, size: 16),
+                        label: Text(ar ? 'مشاركة / فتح' : 'Open / Share', style: const TextStyle(fontSize: 12)),
+                      ),
+                  ],
+                ),
+              ),
+              const Divider(height: 1),
+              Expanded(
+                child: rows.isEmpty || headers.isEmpty
+                    ? Center(child: Text(ar ? 'مفيش صفوف للعرض.' : 'No rows to preview.'))
+                    : SingleChildScrollView(
+                        controller: sc,
+                        padding: const EdgeInsets.all(12),
+                        child: SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: DataTable(
+                            headingRowColor: WidgetStatePropertyAll(SajjilTheme.cobalt.withValues(alpha: 0.14)),
+                            dataRowMinHeight: 36,
+                            dataRowMaxHeight: 54,
+                            columnSpacing: 16,
+                            columns: headers
+                                .map((h) => DataColumn(label: Text(h, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 12))))
+                                .toList(),
+                            rows: rows
+                                .take(120)
+                                .map(
+                                  (r) => DataRow(
+                                    cells: List.generate(
+                                      headers.length,
+                                      (c) => DataCell(
+                                        ConstrainedBox(
+                                          constraints: const BoxConstraints(maxWidth: 180),
+                                          child: Text(c < r.length ? r[c] : '', overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12)),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                )
+                                .toList(),
+                          ),
+                        ),
+                      ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showSavedReportsSheet() async {
+    final ar = appLang.value == 'ar';
+    var items = await LocalDbSignalV2.getSavedReports(limit: 40);
+    if (!mounted) return;
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setS) => SafeArea(
+          child: SizedBox(
+            height: MediaQuery.of(ctx).size.height * 0.72,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.folder_copy_rounded, color: SajjilTheme.cobaltSky),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          ar ? 'الملفات المحفوظة محليًا (${items.length})' : 'Saved Local Reports (${items.length})',
+                          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const Divider(height: 1),
+                Expanded(
+                  child: items.isEmpty
+                      ? Center(
+                          child: Padding(
+                            padding: const EdgeInsets.all(24),
+                            child: Text(
+                              ar
+                                  ? 'لسه مفيش ملفات PDF أو Excel اتحفظت.\nأي ملف بتطلبه من Prof أو تصدّره هيتحفظ هنا تلقائيًا.'
+                                  : 'No saved files yet.',
+                              textAlign: TextAlign.center,
+                            ),
+                          ),
+                        )
+                      : ListView.separated(
+                          padding: const EdgeInsets.all(14),
+                          itemCount: items.length,
+                          separatorBuilder: (_, __) => const SizedBox(height: 8),
+                          itemBuilder: (_, idx) {
+                            final r = items[idx];
+                            final id = '${r['id'] ?? ''}';
+                            final kind = '${r['kind'] ?? 'excel'}';
+                            final isPdf = kind == 'pdf';
+                            final title = '${r['title'] ?? 'Report'}';
+                            final path = '${r['file_path'] ?? ''}';
+                            final rc = (r['row_count'] as int?) ?? 0;
+                            final ts = (r['created_at'] as int?) ?? 0;
+                            final rawPrev = '${r['preview_json'] ?? ''}';
+                            List<String> headers = [];
+                            List<List<String>> rows = [];
+                            if (rawPrev.isNotEmpty) {
+                              try {
+                                final m = jsonDecode(rawPrev) as Map<String, dynamic>;
+                                headers = (m['headers'] as List?)?.map((e) => '$e').toList() ?? [];
+                                rows = (m['rows'] as List?)
+                                        ?.map((row) => (row as List).map((c) => '$c').toList())
+                                        .toList() ??
+                                    [];
+                              } catch (_) {}
+                            }
+                            return Card(
+                              child: ListTile(
+                                leading: CircleAvatar(
+                                  backgroundColor: (isPdf ? SajjilTheme.crimson : SajjilTheme.emerald).withValues(alpha: 0.16),
+                                  child: Icon(
+                                    isPdf ? Icons.picture_as_pdf_rounded : Icons.table_view_rounded,
+                                    color: isPdf ? SajjilTheme.crimson : SajjilTheme.emerald,
+                                  ),
+                                ),
+                                title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5)),
+                                subtitle: Text('$rc ${ar ? "صف" : "rows"} • ${ts > 0 ? fmtDateTime(ts) : ""}', style: const TextStyle(fontSize: 11.5)),
+                                trailing: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    if (headers.isNotEmpty)
+                                      IconButton(
+                                        tooltip: ar ? 'معاينة الجدول' : 'Preview',
+                                        icon: const Icon(Icons.visibility_rounded, color: SajjilTheme.cobaltSky, size: 20),
+                                        onPressed: () {
+                                          Navigator.pop(ctx);
+                                          _showTablePreviewModal(title: title, headers: headers, rows: rows, filePath: path, isPdf: isPdf);
+                                        },
+                                      ),
+                                    IconButton(
+                                      tooltip: ar ? 'مشاركة / فتح' : 'Share',
+                                      icon: const Icon(Icons.share_rounded, color: SajjilTheme.emerald, size: 20),
+                                      onPressed: () async {
+                                        final ok = await ReportService.shareReportFile(filePath: path, title: title, isPdf: isPdf);
+                                        if (!ok && mounted) {
+                                          ScaffoldMessenger.of(context).showSnackBar(
+                                            SnackBar(content: Text(ar ? 'الملف غير موجود أو مفيش تطبيق فتح متاح.' : 'File unavailable.')),
+                                          );
+                                        }
+                                      },
+                                    ),
+                                    IconButton(
+                                      tooltip: tr('delete'),
+                                      icon: const Icon(Icons.delete_outline_rounded, color: SajjilTheme.crimson, size: 20),
+                                      onPressed: () async {
+                                        await LocalDbSignalV2.deleteSavedReport(id);
+                                        if (!kIsWeb && path.isNotEmpty) {
+                                          try {
+                                            final f = File(path);
+                                            if (await f.exists()) await f.delete();
+                                          } catch (_) {}
+                                        }
+                                        final reloaded = await LocalDbSignalV2.getSavedReports(limit: 40);
+                                        setS(() => items = reloaded);
+                                      },
+                                    ),
+                                  ],
+                                ),
+                                onTap: headers.isNotEmpty
+                                    ? () {
+                                        Navigator.pop(ctx);
+                                        _showTablePreviewModal(title: title, headers: headers, rows: rows, filePath: path, isPdf: isPdf);
+                                      }
+                                    : () => ReportService.shareReportFile(filePath: path, title: title, isPdf: isPdf),
+                              ),
+                            );
+                          },
+                        ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   Future<void> _confirmClearChat() async {
@@ -223,29 +507,52 @@ class _AiAssistantPageState extends State<AiAssistantPage> {
     if (mounted) setState(() => _subjects = fresh);
   }
 
-  /// Resolves matching students for filtered Excel/PDF OR targeted messages (attendance % AND grades %!).
+  /// Resolves matching students for filtered Excel/PDF OR targeted messages (attendance %, grades %, AND section/guest filtering!).
   Future<({List<String> headers, List<List<String>> rows, String subtitle, Map<String, Set<String>> matchingIdsBySubject, String? warning})> _buildFilteredReport({
     required List<Subject> scopeSubs,
     required String filter,
     required double thresholdPct,
     String gradeSheetQuery = '',
+    String sectionQuery = '',
   }) async {
     final ar = appLang.value == 'ar';
     final isGradeFilter = filter == 'grade_below_pct' || filter == 'grade_above_pct';
     final sqLower = gradeSheetQuery.trim().toLowerCase();
+    final secQ = sectionQuery.trim().toLowerCase();
     final rows = <List<String>>[];
     final matchingIdsBySub = <String, Set<String>>{};
     bool sawAnyGrade = false;
 
     for (final s in scopeSubs) {
-      final lecs = await LocalDb.getSessions(s.id);
-      final stus = await LocalDb.getStudents(s.id);
-      final presentCounts = await LocalDb.getPresentCounts(s.id);
+      final allLecs = await LocalDb.getSessions(s.id);
+      final sections = await LocalDb.getSections(s.id);
+      final secMap = {for (final sec in sections) sec.id: sec};
+      final matchingSecIds = secQ.isEmpty
+          ? <String>{}
+          : sections.where((sec) => sec.name.toLowerCase().contains(secQ)).map((sec) => sec.id).toSet();
+      if (secQ.isNotEmpty && matchingSecIds.isEmpty) continue;
+
+      final lecs = secQ.isEmpty ? allLecs : allLecs.where((l) => matchingSecIds.contains(l.sectionId)).toList();
+      final allStus = await LocalDb.getStudents(s.id);
+      final attByLec = <String, Map<String, AttendanceEntry>>{};
+      final presentCounts = <String, int>{};
+      final guestInTargetSec = <String>{};
+      for (final l in lecs) {
+        final att = await LocalDb.getAttendance(l.id);
+        final map = <String, AttendanceEntry>{for (final e in att) e.studentId: e};
+        attByLec[l.id] = map;
+        for (final e in att) {
+          presentCounts[e.studentId] = (presentCounts[e.studentId] ?? 0) + 1;
+          if (secQ.isNotEmpty) guestInTargetSec.add(e.studentId);
+        }
+      }
+      final stus = secQ.isEmpty
+          ? allStus
+          : allStus.where((st) => matchingSecIds.contains(st.homeSectionId) || guestInTargetSec.contains(st.studentId)).toList();
       final bonus = await LocalDb.getAdjustmentTotals(s.id);
       Set<String> lastAtt = {};
       if (lecs.isNotEmpty) {
-        final att = await LocalDb.getAttendance(lecs.first.id);
-        lastAtt = att.map((e) => e.studentId).toSet();
+        lastAtt = (attByLec[lecs.first.id] ?? {}).keys.toSet();
       }
 
       // Load grades on demand from Supabase when grade filter/context is needed
@@ -349,7 +656,7 @@ class _AiAssistantPageState extends State<AiAssistantPage> {
 
     String? warning;
     if (isGradeFilter && !SupabaseService.isSignedIn) {
-      warning = ar ? 'سجّل دخول الأول عشان أقدر أقرأ شيتات الدرجات السرية من السيرفر.' : 'Sign in first to read grades.';
+      warning = ar ? 'سجّل دخول الأول عشان أقدر أقرأ شيتات الدرجات الخاصة من السيرفر.' : 'Sign in first to read grades.';
     } else if (isGradeFilter && !sawAnyGrade) {
       warning = ar
           ? 'ملقيتش درجات مرفوعة على السيرفر للمواد دي — ارفع شيت الدرجات الأول من تبويب الدرجات.'
@@ -394,12 +701,65 @@ class _AiAssistantPageState extends State<AiAssistantPage> {
         return ar ? '📢 رسالة لطلبة «${act['subject_query'] ?? 'الكل'}»: «${act['message'] ?? ''}»' : 'Alert students';
       case 'send_student_message':
         return ar ? '✉️ رسالة مخصّصة لطلبة «${act['subject_query'] ?? 'الكل'}»' : 'Send targeted message';
+      case 'export_subject_excel':
+        return ar ? '📊 تصدير Excel لمادة «${act['subject_query'] ?? ''}»' : 'Export subject Excel';
+      case 'export_section_excel':
+        return ar ? '📊 تصدير Excel لسكشن «${act['section_query'] ?? ''}»' : 'Export section Excel';
       case 'export_custom_excel':
         return ar ? '📊 تصدير Excel: ${act['title'] ?? ''}' : 'Export custom Excel';
       case 'export_custom_pdf':
         return ar ? '📄 تصدير PDF: ${act['title'] ?? ''}' : 'Export custom PDF';
       case 'rename_lecture':
         return ar ? '🏷️ تسمية محاضرة إلى «${act['new_title'] ?? ''}»' : 'Rename lecture';
+      case 'export_subject_excel':
+        final targetSub = _findSubjectIn(freshSubs, subQuery) ?? (freshSubs.isNotEmpty ? freshSubs.first : null);
+        if (targetSub == null) return ar ? '⚠️ لا توجد مادة لتصديرها' : 'No subject found';
+        try {
+          await ReportService.exportSubjectExcel(targetSub, shareNow: false);
+          return ar ? '✓ اتحفظ Excel مادة «${targetSub.name}» في الملفات المحفوظة' : '✓ Saved ${targetSub.name} Excel';
+        } catch (e) {
+          return ar ? '⚠️ تعذر إنشاء Excel: $e' : 'Excel error: $e';
+        }
+
+      case 'export_section_excel':
+        final targetSubSec = _findSubjectIn(freshSubs, subQuery) ?? (freshSubs.isNotEmpty ? freshSubs.first : null);
+        final secQueryStr = '${act['section_query'] ?? ''}'.trim().toLowerCase();
+        if (targetSubSec == null) return ar ? '⚠️ لا توجد مادة مطابقة' : 'No subject';
+        final secs = await LocalDb.getSections(targetSubSec.id);
+        final matchedSec = secQueryStr.isEmpty
+            ? (secs.isNotEmpty ? secs.first : null)
+            : secs.where((x) => x.name.toLowerCase().contains(secQueryStr)).firstOrNull;
+        if (matchedSec == null) return ar ? '⚠️ ملقيتش السكشن المطلوب في ${targetSubSec.name}' : 'Section not found';
+        try {
+          await ReportService.exportSectionExcel(subject: targetSubSec, section: matchedSec, shareNow: false);
+          return ar ? '✓ اتحفظ Excel «${matchedSec.name}» في الملفات المحفوظة' : '✓ Saved ${matchedSec.name} Excel';
+        } catch (e) {
+          return ar ? '⚠️ تعذر إنشاء Excel السكشن: $e' : 'Section Excel error: $e';
+        }
+
+      case 'export_custom_excel':
+      case 'export_custom_pdf':
+        final isPdf = type == 'export_custom_pdf';
+        final scopeSubs = subQuery.isEmpty ? freshSubs : [if (_findSubjectIn(freshSubs, subQuery) != null) _findSubjectIn(freshSubs, subQuery)!];
+        if (scopeSubs.isEmpty) return ar ? '⚠️ لا توجد مواد' : 'No subjects';
+        final filter = '${act['filter'] ?? 'all'}';
+        final thr = (act['threshold_pct'] is num) ? (act['threshold_pct'] as num).toDouble() : 75.0;
+        final sheetQ = '${act['grade_sheet_query'] ?? ''}'.trim();
+        final secQ = '${act['section_query'] ?? ''}'.trim();
+        final title = '${act['title'] ?? (isPdf ? "تقرير سجّل المخصّص" : "ملف Excel مخصّص")}'.trim();
+        final rep = await _buildFilteredReport(scopeSubs: scopeSubs, filter: filter, thresholdPct: thr, gradeSheetQuery: sheetQ, sectionQuery: secQ);
+        if (rep.rows.isEmpty) return rep.warning ?? (ar ? '⚠️ مفيش صفوف مطابقة' : 'No matching rows');
+        try {
+          if (isPdf) {
+            await ReportService.exportCustomPdf(title: title, subtitle: rep.subtitle, headers: rep.headers, rows: rep.rows, shareNow: false);
+          } else {
+            await ReportService.exportCustomFilteredExcel(title: title, headers: rep.headers, rows: rep.rows, shareNow: false);
+          }
+          return ar ? '✓ اتحفظ ${isPdf ? "PDF" : "Excel"} «$title» (${rep.rows.length} صف) في الملفات المحفوظة' : '✓ Saved $title';
+        } catch (e) {
+          return ar ? '⚠️ تعذر التصدير: $e' : 'Export error: $e';
+        }
+
       default:
         return '⚡ $t';
     }
@@ -567,6 +927,55 @@ class _AiAssistantPageState extends State<AiAssistantPage> {
         }
         await LocalDb.updateSessionTitle(targetSessionId, newTitle);
         return ar ? '✓ اتسمّت المحاضرة ($targetCode) باسم «$newTitle»' : '✓ Renamed lecture $targetCode -> $newTitle';
+
+      case 'export_subject_excel':
+        final targetSub = _findSubjectIn(freshSubs, subQuery) ?? (freshSubs.isNotEmpty ? freshSubs.first : null);
+        if (targetSub == null) return ar ? '⚠️ لا توجد مادة لتصديرها' : 'No subject found';
+        try {
+          await ReportService.exportSubjectExcel(targetSub, shareNow: false);
+          return ar ? '✓ اتحفظ Excel مادة «${targetSub.name}» في الملفات المحفوظة' : '✓ Saved ${targetSub.name} Excel';
+        } catch (e) {
+          return ar ? '⚠️ تعذر إنشاء Excel: $e' : 'Excel error: $e';
+        }
+
+      case 'export_section_excel':
+        final targetSubSec = _findSubjectIn(freshSubs, subQuery) ?? (freshSubs.isNotEmpty ? freshSubs.first : null);
+        final secQueryStr = '${act['section_query'] ?? ''}'.trim().toLowerCase();
+        if (targetSubSec == null) return ar ? '⚠️ لا توجد مادة مطابقة' : 'No subject';
+        final secs = await LocalDb.getSections(targetSubSec.id);
+        final matchedSec = secQueryStr.isEmpty
+            ? (secs.isNotEmpty ? secs.first : null)
+            : secs.where((x) => x.name.toLowerCase().contains(secQueryStr)).firstOrNull;
+        if (matchedSec == null) return ar ? '⚠️ ملقيتش السكشن المطلوب في ${targetSubSec.name}' : 'Section not found';
+        try {
+          await ReportService.exportSectionExcel(subject: targetSubSec, section: matchedSec, shareNow: false);
+          return ar ? '✓ اتحفظ Excel «${matchedSec.name}» في الملفات المحفوظة' : '✓ Saved ${matchedSec.name} Excel';
+        } catch (e) {
+          return ar ? '⚠️ تعذر إنشاء Excel السكشن: $e' : 'Section Excel error: $e';
+        }
+
+      case 'export_custom_excel':
+      case 'export_custom_pdf':
+        final isPdf = type == 'export_custom_pdf';
+        final scopeSubs = subQuery.isEmpty ? freshSubs : [if (_findSubjectIn(freshSubs, subQuery) != null) _findSubjectIn(freshSubs, subQuery)!];
+        if (scopeSubs.isEmpty) return ar ? '⚠️ لا توجد مواد' : 'No subjects';
+        final filter = '${act['filter'] ?? 'all'}';
+        final thr = (act['threshold_pct'] is num) ? (act['threshold_pct'] as num).toDouble() : 75.0;
+        final sheetQ = '${act['grade_sheet_query'] ?? ''}'.trim();
+        final secQ = '${act['section_query'] ?? ''}'.trim();
+        final title = '${act['title'] ?? (isPdf ? "تقرير سجّل المخصّص" : "ملف Excel مخصّص")}'.trim();
+        final rep = await _buildFilteredReport(scopeSubs: scopeSubs, filter: filter, thresholdPct: thr, gradeSheetQuery: sheetQ, sectionQuery: secQ);
+        if (rep.rows.isEmpty) return rep.warning ?? (ar ? '⚠️ مفيش صفوف مطابقة' : 'No matching rows');
+        try {
+          if (isPdf) {
+            await ReportService.exportCustomPdf(title: title, subtitle: rep.subtitle, headers: rep.headers, rows: rep.rows, shareNow: false);
+          } else {
+            await ReportService.exportCustomFilteredExcel(title: title, headers: rep.headers, rows: rep.rows, shareNow: false);
+          }
+          return ar ? '✓ اتحفظ ${isPdf ? "PDF" : "Excel"} «$title» (${rep.rows.length} صف) في الملفات المحفوظة' : '✓ Saved $title';
+        } catch (e) {
+          return ar ? '⚠️ تعذر التصدير: $e' : 'Export error: $e';
+        }
 
       default:
         return ar ? '• تم تخطي خطوة ($type) في الدفعة' : 'Skipped $type';
@@ -1001,7 +1410,8 @@ class _AiAssistantPageState extends State<AiAssistantPage> {
     }
 
     if (type == 'export_subject_excel') {
-      final sub = _findSubjectIn(_subjects, subQuery) ?? (_subjects.isNotEmpty ? _subjects.first : null);
+      final freshSubs = await LocalDb.getAllSubjects();
+      final sub = _findSubjectIn(freshSubs, subQuery) ?? (freshSubs.isNotEmpty ? freshSubs.first : null);
       if (sub == null) {
         await _addBot(ar ? 'لا توجد مادة مطابقة للتصدير.' : 'Subject not found.', creditsUsed: creditsUsed);
         return;
@@ -1009,10 +1419,76 @@ class _AiAssistantPageState extends State<AiAssistantPage> {
       await _addBot(
         ar ? '$reply\n\n📊 جاهز لتصدير تقرير Excel كامل لمادة ${sub.name} (${sub.code}).' : 'Export ${sub.name} Excel.',
         creditsUsed: creditsUsed,
-        actionLabel: ar ? 'تصدير Excel الآن' : 'Export Excel',
+        actionLabel: ar ? 'إنشاء Excel الآن' : 'Generate Excel',
         onAction: () async {
-          await ReportService.exportSubjectExcel(sub);
-          await _addBot(ar ? 'تم إنشاء ملف Excel ومشاركته ✓' : 'Excel exported ✓');
+          try {
+            final path = await ReportService.exportSubjectExcel(sub, shareNow: false);
+            final saved = await LocalDbSignalV2.getSavedReports(limit: 1);
+            List<String>? h;
+            List<List<String>>? r;
+            if (saved.isNotEmpty && '${saved.first['preview_json'] ?? ''}'.isNotEmpty) {
+              final m = jsonDecode('${saved.first['preview_json']}') as Map<String, dynamic>;
+              h = (m['headers'] as List?)?.map((e) => '$e').toList();
+              r = (m['rows'] as List?)?.map((row) => (row as List).map((c) => '$c').toList()).toList();
+            }
+            await _addBot(
+              ar ? 'تم إنشاء ملف Excel لمادة ${sub.name} وحفظه في جهازك ✓' : 'Excel saved locally ✓',
+              previewTitle: '${sub.name} (${sub.code})',
+              previewHeaders: h,
+              previewRows: r,
+              filePath: path,
+              fileIsPdf: false,
+            );
+          } catch (e) {
+            await _addBot(ar ? 'حصلت مشكلة أثناء إنشاء ملف Excel: $e' : 'Excel failed: $e');
+          }
+        },
+      );
+      return;
+    }
+
+    if (type == 'export_section_excel') {
+      final freshSubs = await LocalDb.getAllSubjects();
+      final sub = _findSubjectIn(freshSubs, subQuery) ?? (freshSubs.isNotEmpty ? freshSubs.first : null);
+      if (sub == null) {
+        await _addBot(ar ? 'ملقيتش المادة المطلوبة لتصدير السكشن.' : 'Subject not found.', creditsUsed: creditsUsed);
+        return;
+      }
+      final secs = await LocalDb.getSections(sub.id);
+      final secQ = '${action['section_query'] ?? ''}'.trim().toLowerCase();
+      final sec = secQ.isEmpty
+          ? (secs.isNotEmpty ? secs.first : null)
+          : secs.where((s) => s.name.toLowerCase().contains(secQ)).firstOrNull;
+      if (sec == null) {
+        await _addBot(ar ? 'ملقيتش السكشن المطلوب جوه مادة ${sub.name}.' : 'Section not found.', creditsUsed: creditsUsed);
+        return;
+      }
+      await _addBot(
+        ar ? '$reply\n\n📊 جاهز لتصدير Excel شامل لسكشن «${sec.name}» في مادة ${sub.name}.' : 'Export ${sec.name} Excel?',
+        creditsUsed: creditsUsed,
+        actionLabel: ar ? 'إنشاء Excel السكشن' : 'Generate Section Excel',
+        onAction: () async {
+          try {
+            final path = await ReportService.exportSectionExcel(subject: sub, section: sec, shareNow: false);
+            final saved = await LocalDbSignalV2.getSavedReports(limit: 1);
+            List<String>? h;
+            List<List<String>>? r;
+            if (saved.isNotEmpty && '${saved.first['preview_json'] ?? ''}'.isNotEmpty) {
+              final m = jsonDecode('${saved.first['preview_json']}') as Map<String, dynamic>;
+              h = (m['headers'] as List?)?.map((e) => '$e').toList();
+              r = (m['rows'] as List?)?.map((row) => (row as List).map((c) => '$c').toList()).toList();
+            }
+            await _addBot(
+              ar ? 'تم إنشاء Excel لـ «${sec.name}» وحفظه محليًا ✓' : 'Section Excel saved ✓',
+              previewTitle: '${sub.name} - ${sec.name}',
+              previewHeaders: h,
+              previewRows: r,
+              filePath: path,
+              fileIsPdf: false,
+            );
+          } catch (e) {
+            await _addBot(ar ? 'تعذر إنشاء Excel السكشن: $e' : 'Failed: $e');
+          }
         },
       );
       return;
@@ -1020,7 +1496,8 @@ class _AiAssistantPageState extends State<AiAssistantPage> {
 
     if (type == 'export_custom_excel' || type == 'export_custom_pdf') {
       final isPdf = type == 'export_custom_pdf';
-      final scopeSubs = subQuery.isEmpty ? _subjects : [if (_findSubjectIn(_subjects, subQuery) != null) _findSubjectIn(_subjects, subQuery)!];
+      final freshSubs = await LocalDb.getAllSubjects();
+      final scopeSubs = subQuery.isEmpty ? freshSubs : [if (_findSubjectIn(freshSubs, subQuery) != null) _findSubjectIn(freshSubs, subQuery)!];
       if (scopeSubs.isEmpty) {
         await _addBot(ar ? 'لا توجد مواد للتصدير.' : 'No subjects.', creditsUsed: creditsUsed);
         return;
@@ -1028,8 +1505,9 @@ class _AiAssistantPageState extends State<AiAssistantPage> {
       final filter = '${action['filter'] ?? 'all'}';
       final thr = (action['threshold_pct'] is num) ? (action['threshold_pct'] as num).toDouble() : 75.0;
       final sheetQ = '${action['grade_sheet_query'] ?? ''}'.trim();
+      final secQ = '${action['section_query'] ?? ''}'.trim();
       final title = '${action['title'] ?? (isPdf ? "تقرير سجّل المخصّص" : "ملف Excel مخصّص")}'.trim();
-      final rep = await _buildFilteredReport(scopeSubs: scopeSubs, filter: filter, thresholdPct: thr, gradeSheetQuery: sheetQ);
+      final rep = await _buildFilteredReport(scopeSubs: scopeSubs, filter: filter, thresholdPct: thr, gradeSheetQuery: sheetQ, sectionQuery: secQ);
       if (rep.warning != null && rep.rows.isEmpty) {
         await _addBot(rep.warning!, creditsUsed: creditsUsed);
         return;
@@ -1041,14 +1519,25 @@ class _AiAssistantPageState extends State<AiAssistantPage> {
       await _addBot(
         ar ? '$reply\n\n${isPdf ? "📄 ملف PDF مخصّص" : "📊 ملف Excel مخصّص"}:\n• العنوان: $title\n• عدد الصفوف: ${rep.rows.length}' : 'Export ${rep.rows.length} rows?',
         creditsUsed: creditsUsed,
-        actionLabel: isPdf ? (ar ? 'تصدير PDF الآن' : 'Export PDF') : (ar ? 'تصدير Excel الآن' : 'Export Excel'),
+        actionLabel: isPdf ? (ar ? 'إنشاء PDF الآن' : 'Generate PDF') : (ar ? 'إنشاء Excel الآن' : 'Generate Excel'),
         onAction: () async {
-          if (isPdf) {
-            await ReportService.exportCustomPdf(title: title, subtitle: rep.subtitle, headers: rep.headers, rows: rep.rows);
-          } else {
-            await ReportService.exportCustomFilteredExcel(title: title, headers: rep.headers, rows: rep.rows);
+          try {
+            final res = isPdf
+                ? await ReportService.exportCustomPdf(title: title, subtitle: rep.subtitle, headers: rep.headers, rows: rep.rows, shareNow: false)
+                : await ReportService.exportCustomFilteredExcel(title: title, headers: rep.headers, rows: rep.rows, shareNow: false);
+            await _addBot(
+              ar
+                  ? 'تم إنشاء ملف ${isPdf ? "PDF" : "Excel"} (${res.rowCount} صف) وحفظه محليًا على جهازك ✓\nتقدر تعاينه فورًا أو تشاركه بأمان:'
+                  : 'Saved ${res.rowCount} rows locally ✓',
+              previewTitle: title,
+              previewHeaders: rep.headers,
+              previewRows: rep.rows,
+              filePath: res.path,
+              fileIsPdf: isPdf,
+            );
+          } catch (e) {
+            await _addBot(ar ? 'تعذر إنشاء الملف: $e' : 'Failed to create file: $e');
           }
-          await _addBot(ar ? 'تم إنشاء الملف (${rep.rows.length} صف) وفتح المشاركة ✓' : 'Exported ✓');
         },
       );
       return;
@@ -1450,24 +1939,30 @@ class _AiAssistantPageState extends State<AiAssistantPage> {
     HapticFeedback.lightImpact();
     await _addUser(text);
 
+    final freshSubs = await LocalDb.getAllSubjects();
+    if (mounted) _subjects = freshSubs;
     final recent = await LocalDb.getRecentSessions(limit: 8);
     final stuCounts = await LocalDb.getStudentCountsBySubject();
     final lecCounts = await LocalDb.getSessionCountsBySubject();
     final unis = await LocalDb.getUniversities();
     final uniNames = {for (final u in unis) u.id: u.name};
+    final subsPayload = <Map<String, dynamic>>[];
+    for (final s in freshSubs) {
+      final secs = await LocalDb.getSections(s.id);
+      subsPayload.add({
+        'id': s.id,
+        'name': s.name,
+        'code': s.code,
+        'university_id': s.universityId,
+        'university': uniNames[s.universityId] ?? '',
+        'students': stuCounts[s.id] ?? 0,
+        'lectures': lecCounts[s.id] ?? 0,
+        'sections': secs.map((sec) => {'name': sec.name, 'time': '${sec.startTime}-${sec.endTime}'}).toList(),
+      });
+    }
     final ctxData = {
       'universities': unis.map((u) => {'id': u.id, 'name': u.name}).toList(),
-      'subjects': _subjects
-          .map((s) => {
-                'id': s.id,
-                'name': s.name,
-                'code': s.code,
-                'university_id': s.universityId,
-                'university': uniNames[s.universityId] ?? '',
-                'students': stuCounts[s.id] ?? 0,
-                'lectures': lecCounts[s.id] ?? 0,
-              })
-          .toList(),
+      'subjects': subsPayload,
       'recent_lectures': recent
           .map((r) => {
                 'subject': r['subject_name'],
@@ -1578,6 +2073,11 @@ class _AiAssistantPageState extends State<AiAssistantPage> {
           ],
         ),
         actions: [
+          IconButton(
+            tooltip: ar ? 'الملفات المحفوظة' : 'Saved files',
+            icon: const Icon(Icons.folder_copy_rounded, color: SajjilTheme.cobaltSky),
+            onPressed: _showSavedReportsSheet,
+          ),
           IconButton(
             tooltip: ar ? 'مسح المحادثة' : 'Clear chat',
             icon: const Icon(Icons.delete_sweep_outlined),
@@ -1774,6 +2274,47 @@ class _AiAssistantPageState extends State<AiAssistantPage> {
                             ],
                           ),
                         ],
+                        if (m.filePath != null && m.filePath!.isNotEmpty) ...[
+                          const SizedBox(height: 10),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 6,
+                            children: [
+                              if (m.previewHeaders != null && m.previewHeaders!.isNotEmpty)
+                                FilledButton.tonalIcon(
+                                  onPressed: () => _showTablePreviewModal(
+                                    title: m.previewTitle ?? 'Report',
+                                    headers: m.previewHeaders!,
+                                    rows: m.previewRows ?? const [],
+                                    filePath: m.filePath,
+                                    isPdf: m.fileIsPdf,
+                                  ),
+                                  icon: const Icon(Icons.visibility_rounded, size: 17),
+                                  label: Text(ar ? 'معاينة الجدول' : 'Preview'),
+                                ),
+                              FilledButton.icon(
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: m.fileIsPdf ? SajjilTheme.crimson : SajjilTheme.emeraldDark,
+                                  foregroundColor: Colors.white,
+                                ),
+                                onPressed: () async {
+                                  final ok = await ReportService.shareReportFile(
+                                    filePath: m.filePath!,
+                                    title: m.previewTitle ?? 'Report',
+                                    isPdf: m.fileIsPdf,
+                                  );
+                                  if (!ok && mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(content: Text(ar ? 'مفيش تطبيق خارجي فتح الملف — تقدر تعاينه من «معاينة الجدول» أو «الملفات المحفوظة».' : 'Saved in archive.')),
+                                    );
+                                  }
+                                },
+                                icon: const Icon(Icons.share_rounded, size: 17),
+                                label: Text(ar ? 'مشاركة / فتح' : 'Open / Share'),
+                              ),
+                            ],
+                          ),
+                        ],
                         if (m.actionLabel != null && m.onAction != null && !m.actionDone) ...[
                           const SizedBox(height: 10),
                           Wrap(
@@ -1789,18 +2330,7 @@ class _AiAssistantPageState extends State<AiAssistantPage> {
                                 onPressed: () {
                                   final cb = m.onAction;
                                   setState(() {
-                                    _msgs[i] = _ChatMsg(
-                                      fromUser: m.fromUser,
-                                      text: m.text,
-                                      actionLabel: m.actionLabel,
-                                      onAction: m.onAction,
-                                      isDanger: m.isDanger,
-                                      actionDone: true,
-                                      creditsUsed: m.creditsUsed,
-                                      sourcePrompt: m.sourcePrompt,
-                                      canTrainFeedback: m.canTrainFeedback,
-                                      trainSent: m.trainSent,
-                                    );
+                                    _msgs[i] = m.markActionDone();
                                   });
                                   cb?.call();
                                 },
@@ -1810,18 +2340,7 @@ class _AiAssistantPageState extends State<AiAssistantPage> {
                               TextButton(
                                 onPressed: () {
                                   setState(() {
-                                    _msgs[i] = _ChatMsg(
-                                      fromUser: m.fromUser,
-                                      text: m.text,
-                                      actionLabel: m.actionLabel,
-                                      onAction: m.onAction,
-                                      isDanger: m.isDanger,
-                                      actionDone: true,
-                                      creditsUsed: m.creditsUsed,
-                                      sourcePrompt: m.sourcePrompt,
-                                      canTrainFeedback: m.canTrainFeedback,
-                                      trainSent: m.trainSent,
-                                    );
+                                    _msgs[i] = m.markActionDone();
                                   });
                                 },
                                 child: Text(ar ? 'إلغاء' : 'Cancel'),

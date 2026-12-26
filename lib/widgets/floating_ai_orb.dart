@@ -105,21 +105,60 @@ class _ProfMascotPainter extends CustomPainter {
     canvas.drawCircle(rightLens, r, glassesPaint);
     canvas.drawLine(Offset(leftLens.dx + r, h * 0.54), Offset(rightLens.dx - r, h * 0.54), glassesPaint);
 
-    // Eyes (blinking vs cheerful)
+    // Eyebrows (expressive curved arches above glasses)
+    final browPaint = Paint()
+      ..color = Colors.white.withValues(alpha: 0.85)
+      ..strokeWidth = math.max(1.2, w * 0.032)
+      ..strokeCap = StrokeCap.round
+      ..style = PaintingStyle.stroke;
+    canvas.drawArc(
+      Rect.fromCenter(center: Offset(leftLens.dx, leftLens.dy - r * 0.95), width: r * 1.15, height: r * 0.6),
+      math.pi + 0.35,
+      math.pi - 0.7,
+      false,
+      browPaint,
+    );
+    canvas.drawArc(
+      Rect.fromCenter(center: Offset(rightLens.dx, rightLens.dy - r * 0.95), width: r * 1.15, height: r * 0.6),
+      math.pi + 0.35,
+      math.pi - 0.7,
+      false,
+      browPaint,
+    );
+
+    // Eyes (happy curved blinking lids vs cute warm glossy anime-style irises)
     if (isBlinking) {
       final blinkPaint = Paint()
         ..color = Colors.white
-        ..strokeWidth = math.max(1.6, w * 0.042)
-        ..strokeCap = StrokeCap.round;
-      canvas.drawLine(Offset(leftLens.dx - r * 0.45, leftLens.dy), Offset(leftLens.dx + r * 0.45, leftLens.dy), blinkPaint);
-      canvas.drawLine(Offset(rightLens.dx - r * 0.45, rightLens.dy), Offset(rightLens.dx + r * 0.45, rightLens.dy), blinkPaint);
+        ..strokeWidth = math.max(1.8, w * 0.044)
+        ..strokeCap = StrokeCap.round
+        ..style = PaintingStyle.stroke;
+      canvas.drawArc(
+        Rect.fromCenter(center: Offset(leftLens.dx, leftLens.dy + r * 0.14), width: r * 1.0, height: r * 0.65),
+        math.pi + 0.25,
+        math.pi - 0.5,
+        false,
+        blinkPaint,
+      );
+      canvas.drawArc(
+        Rect.fromCenter(center: Offset(rightLens.dx, rightLens.dy + r * 0.14), width: r * 1.0, height: r * 0.65),
+        math.pi + 0.25,
+        math.pi - 0.5,
+        false,
+        blinkPaint,
+      );
     } else {
-      final eyeFill = Paint()..color = Colors.white;
-      final glint = Paint()..color = const Color(0xFF38BDF8);
-      canvas.drawCircle(leftLens, w * 0.042, eyeFill);
-      canvas.drawCircle(rightLens, w * 0.042, eyeFill);
-      canvas.drawCircle(Offset(leftLens.dx + w * 0.015, leftLens.dy - w * 0.015), w * 0.016, glint);
-      canvas.drawCircle(Offset(rightLens.dx + w * 0.015, rightLens.dy - w * 0.015), w * 0.016, glint);
+      final scleraPaint = Paint()..color = Colors.white.withValues(alpha: 0.96);
+      final irisPaint = Paint()..color = const Color(0xFF0F172A);
+      final catchMain = Paint()..color = Colors.white;
+      final catchSub = Paint()..color = const Color(0xFF7DD3FC);
+
+      for (final c in [leftLens, rightLens]) {
+        canvas.drawCircle(c, w * 0.068, scleraPaint);
+        canvas.drawCircle(Offset(c.dx + w * 0.004, c.dy + w * 0.006), w * 0.048, irisPaint);
+        canvas.drawCircle(Offset(c.dx - w * 0.018, c.dy - w * 0.016), w * 0.019, catchMain);
+        canvas.drawCircle(Offset(c.dx + w * 0.020, c.dy + w * 0.018), w * 0.010, catchSub);
+      }
     }
 
     // Playful Smile / Mini Mustache curve
