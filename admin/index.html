@@ -4,23 +4,23 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Sajjil OS — مركز القيادة والإدارة</title>
-<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='18' fill='%2310b981'/%3E%3Ctext x='50%25' y='56%25' dominant-baseline='middle' text-anchor='middle' font-family='Segoe UI,sans-serif' font-size='36' font-weight='900' fill='%2304120c'%3E%D8%B3%3C/text%3E%3C/svg%3E">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='18' fill='%232563eb'/%3E%3Ctext x='50%25' y='56%25' dominant-baseline='middle' text-anchor='middle' font-family='Segoe UI,sans-serif' font-size='28' font-weight='900' fill='%23ffffff'%3ESG%3C/text%3E%3C/svg%3E">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <style>
 :root{
-  --bg:#f4f6fa;--surface:#ffffff;--surface2:#f8fafc;--border:#e5e9f0;
-  --ink:#0b1220;--muted:#64748b;--subtle:#94a3b8;
-  --brand:#10b981;--brand-soft:rgba(16,185,129,.12);--brand-dark:#059669;
-  --sky:#38bdf8;--amber:#f59e0b;--rose:#f43f5e;--violet:#8b5cf6;
-  --sidebar:#0a1220;--sidebar-ink:#cbd5e1;
-  --radius:16px;--shadow:0 1px 2px rgba(15,23,42,.04),0 8px 24px rgba(15,23,42,.05);
+  --bg:#f4f7ff;--surface:#ffffff;--surface2:#f8faff;--border:#e2e8f5;
+  --ink:#0b1220;--muted:#475569;--subtle:#64748b;
+  --brand:#2563eb;--brand-soft:rgba(37,99,235,.12);--brand-dark:#1d4ed8;
+  --sky:#0ea5e9;--amber:#f59e0b;--rose:#f43f5e;--violet:#7c3aed;
+  --sidebar:#0a1122;--sidebar-ink:#cbd5e1;
+  --radius:16px;--shadow:0 1px 2px rgba(15,23,42,.04),0 8px 24px rgba(37,99,235,.06);
 }
 [data-theme="dark"]{
-  --bg:#050911;--surface:#0b1220;--surface2:#0f192b;--border:#1a273e;
+  --bg:#060a15;--surface:#0c1428;--surface2:#111c36;--border:#1d2b4a;
   --ink:#f1f5f9;--muted:#94a3b8;--subtle:#64748b;
-  --sidebar:#04070d;--shadow:none;
+  --sidebar:#040812;--shadow:none;
 }
 *{box-sizing:border-box}
 html,body{height:100%;margin:0;font-family:"Inter","Segoe UI",system-ui,Tahoma,sans-serif;background:var(--bg);color:var(--ink);font-size:14px;line-height:1.5}
@@ -29,17 +29,17 @@ button{cursor:pointer}
 
 /* Auth Gate */
 .auth-wrap{min-height:100vh;display:grid;place-items:center;padding:24px;
-  background:radial-gradient(900px 500px at 80% 10%,rgba(16,185,129,.14),transparent 60%),
-             radial-gradient(700px 450px at 10% 90%,rgba(56,189,248,.11),transparent 55%),var(--bg)}
+  background:radial-gradient(900px 500px at 80% 10%,rgba(37,99,235,.18),transparent 60%),
+             radial-gradient(700px 450px at 10% 90%,rgba(124,58,237,.14),transparent 55%),var(--bg)}
 .auth-card{width:100%;max-width:410px;background:var(--surface);border:1px solid var(--border);border-radius:22px;padding:30px;box-shadow:var(--shadow)}
 .auth-brand{display:flex;align-items:center;gap:12px;margin-bottom:20px}
-.mark{width:42px;height:42px;border-radius:13px;background:linear-gradient(135deg,#10b981,#059669);display:grid;place-items:center;color:#04120c;font-weight:900;font-size:20px;box-shadow:0 8px 24px rgba(16,185,129,.35)}
+.mark{width:42px;height:42px;border-radius:13px;background:linear-gradient(135deg,#2563eb,#7c3aed);display:grid;place-items:center;color:#fff;font-weight:900;font-size:18px;box-shadow:0 8px 24px rgba(37,99,235,.35)}
 .field{display:flex;flex-direction:column;gap:5px;margin-bottom:12px}
 .field label{font-size:12px;font-weight:600;color:var(--muted)}
 .inp{width:100%;padding:10px 13px;border-radius:11px;border:1px solid var(--border);background:var(--surface2);outline:none;transition:.15s}
 .inp:focus{border-color:var(--brand);box-shadow:0 0 0 3px var(--brand-soft)}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:9px 15px;border-radius:11px;border:1px solid transparent;font-weight:700;font-size:13px;transition:.15s}
-.btn-pri{background:linear-gradient(135deg,var(--brand),var(--brand-dark));color:#04160f}
+.btn-pri{background:linear-gradient(135deg,var(--brand),var(--violet));color:#fff}
 .btn-pri:hover{filter:brightness(1.07)}
 .btn-ghost{background:transparent;border-color:var(--border);color:var(--ink)}
 .btn-ghost:hover{background:var(--surface2)}
@@ -109,8 +109,8 @@ tr:last-child td{border-bottom:0}
 tbody tr:hover td{background:var(--surface2)}
 .user-cell{display:flex;align-items:center;gap:10px}
 .chip{display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:99px;font-size:11.5px;font-weight:700}
-.c-em{background:rgba(16,185,129,.14);color:#10b981}
-.c-sky{background:rgba(56,189,248,.14);color:#38bdf8}
+.c-em{background:rgba(56,189,248,.15);color:#38bdf8}
+.c-sky{background:rgba(37,99,235,.15);color:#60a5fa}
 .c-am{background:rgba(245,158,11,.15);color:#f59e0b}
 .c-ro{background:rgba(244,63,94,.14);color:#f43f5e}
 .c-vi{background:rgba(139,92,246,.14);color:#8b5cf6}
@@ -152,20 +152,20 @@ tbody tr:hover td{background:var(--surface2)}
 .err{color:var(--rose);font-size:12.5px}
 .empty{text-align:center;color:var(--muted);padding:28px}
 
-/* Floating Draggable AI Orb + Chat Panel */
-.ai-fab{position:fixed;bottom:24px;left:24px;width:58px;height:58px;border-radius:50%;border:2px solid rgba(255,255,255,.72);
-  background:linear-gradient(135deg,#38bdf8,#2563eb 52%,#10b981);color:#fff;font-size:25px;display:grid;place-items:center;
-  cursor:grab;z-index:60;box-shadow:0 10px 30px rgba(37,99,235,.45),0 0 0 0 rgba(56,189,248,.4);
+/* Floating Draggable Prof Mascot Orb + Chat Panel */
+.ai-fab{position:fixed;bottom:24px;left:24px;width:60px;height:60px;border-radius:50%;border:2px solid rgba(255,255,255,.78);
+  background:linear-gradient(135deg,#0ea5e9,#2563eb 52%,#7c3aed);color:#fff;font-size:24px;display:grid;place-items:center;
+  cursor:grab;z-index:60;box-shadow:0 10px 30px rgba(37,99,235,.48),0 0 0 0 rgba(56,189,248,.4);
   animation:aiPulse 2.4s infinite;user-select:none;touch-action:none;transition:transform .15s}
 .ai-fab:active{cursor:grabbing;transform:scale(1.08)}
-.ai-fab .ai-dot{position:absolute;top:5px;right:5px;width:10px;height:10px;border-radius:50%;background:#5eead4;border:2px solid #0b1220}
-@keyframes aiPulse{0%,100%{box-shadow:0 10px 28px rgba(37,99,235,.42),0 0 0 0 rgba(56,189,248,.35)}50%{box-shadow:0 12px 34px rgba(16,185,129,.5),0 0 0 10px rgba(56,189,248,0)}}
-.ai-panel{position:fixed;bottom:94px;left:24px;width:390px;max-width:calc(100vw - 24px);height:540px;max-height:calc(100vh - 120px);
+.ai-fab .ai-dot{position:absolute;top:4px;right:4px;width:10px;height:10px;border-radius:50%;background:#f59e0b;border:2px solid #0b1220}
+@keyframes aiPulse{0%,100%{box-shadow:0 10px 28px rgba(37,99,235,.45),0 0 0 0 rgba(56,189,248,.38)}50%{box-shadow:0 12px 34px rgba(124,58,237,.55),0 0 0 10px rgba(56,189,248,0)}}
+.ai-panel{position:fixed;bottom:96px;left:24px;width:390px;max-width:calc(100vw - 24px);height:540px;max-height:calc(100vh - 120px);
   background:var(--surface);border:1px solid var(--border);border-radius:20px;box-shadow:0 24px 60px rgba(0,0,0,.5);
   display:none;flex-direction:column;overflow:hidden;z-index:65;animation:aiOpen .18s ease}
 .ai-panel.on{display:flex}
 @keyframes aiOpen{from{opacity:0;transform:translateY(14px) scale(.97)}to{opacity:1;transform:none}}
-.ai-head{padding:13px 16px;background:linear-gradient(135deg,rgba(37,99,235,.18),rgba(16,185,129,.16));border-bottom:1px solid var(--border);
+.ai-head{padding:13px 16px;background:linear-gradient(135deg,rgba(37,99,235,.2),rgba(124,58,237,.18));border-bottom:1px solid var(--border);
   display:flex;align-items:center;justify-content:space-between;gap:10px}
 .ai-chips{display:flex;gap:6px;overflow-x:auto;padding:9px 12px;border-bottom:1px solid var(--border);scrollbar-width:none}
 .ai-chips::-webkit-scrollbar{display:none}
@@ -228,6 +228,7 @@ tbody tr:hover td{background:var(--surface2)}
     <div class="sb-sec">العمليات</div>
     <button class="nav-btn" data-v="finance"><span class="nav-l">💳 المالية والفواتير</span><span class="sb-badge" id="bdgBills" style="display:none">!</span></button>
     <button class="nav-btn" data-v="control"><span class="nav-l">🎛️ التحكم والإعلانات</span></button>
+    <button class="nav-btn" data-v="prof"><span class="nav-l">🎓 تدريب Prof والليميت</span><span class="sb-badge" id="bdgProf" style="display:none"></span></button>
     <button class="nav-btn" data-v="courses"><span class="nav-l">🎓 الكورسات والشركاء</span></button>
     <button class="nav-btn" data-v="catalog"><span class="nav-l">🏛 الجامعات والكليات</span></button>
     <button class="nav-btn" data-v="support"><span class="nav-l">💬 مكتب الدعم</span><span class="sb-badge" id="bdgSup" style="display:none"></span></button>
@@ -471,18 +472,50 @@ tbody tr:hover td{background:var(--surface2)}
           <small id="promoStats" style="display:block;margin-top:8px;color:var(--muted)"></small>
         </div>
         <div class="card" style="margin-bottom:14px">
-          <div class="sec-h"><h2>حصص الوحدات الذكية الشهرية (وزن فعلي للتوكنز + ترحيل يومي تلقائي)</h2><span class="chip c-vi" id="aiqChip">ترحيل يومي ✓</span></div>
-          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;align-items:end">
-            <div class="field" style="margin:0"><label>وحدات Pro شهريًا (≈250=$0.15)</label><input id="aq_pro" type="number" min="0" value="250" class="inp"></div>
-            <div class="field" style="margin:0"><label>وحدات AI Pro شهريًا (≈1000=$0.60)</label><input id="aq_aipro" type="number" min="0" value="1000" class="inp"></div>
-            <div class="toggle-row" style="margin:0;height:40px"><span>تفعيل الترحيل اليومي (Rollover)</span><input type="checkbox" id="aq_roll" class="switch" checked></div>
-            <button class="btn btn-pri" style="height:40px" onclick="saveAiQuota()">حفظ الحصص</button>
+          <div class="sec-h"><h2>حدود المساعد الذكي Prof (اليومي والأسبوعي لكل باقة + ترحيل داخل الأسبوع)</h2><span class="chip c-vi" id="aiqChip">ترحيل أسبوعي ✓</span></div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:10px;align-items:end">
+            <div class="field" style="margin:0"><label>الحد اليومي (Pro)</label><input id="aq_d_pro" type="number" min="0" value="12" class="inp"></div>
+            <div class="field" style="margin:0"><label>الحد الأسبوعي (Pro)</label><input id="aq_w_pro" type="number" min="0" value="60" class="inp"></div>
+            <div class="field" style="margin:0"><label>الحد اليومي (AI Pro)</label><input id="aq_d_aipro" type="number" min="0" value="40" class="inp"></div>
+            <div class="field" style="margin:0"><label>الحد الأسبوعي (AI Pro)</label><input id="aq_w_aipro" type="number" min="0" value="220" class="inp"></div>
+            <div class="toggle-row" style="margin:0;height:40px"><span>ترحيل غير المستخدم داخل الأسبوع</span><input type="checkbox" id="aq_roll" class="switch" checked></div>
+            <button class="btn btn-pri" style="height:40px" onclick="saveAiQuota()">حفظ الحدود ✓</button>
           </div>
-          <small style="display:block;margin-top:8px;color:var(--muted)">أي يوم ما يستخدمش فيه الدكتور بيترحّل رصيده تلقائيًا للأيام التالية! بداية الشهر بتفتح 20% فورًا عشان ما يتخنقش، وتكمل يوميًا (≈34 وحدة/يوم لـ AI Pro) لحد السقف الشهري. 1 وحدة ≈ $0.0006.</small>
+          <small style="display:block;margin-top:8px;color:var(--muted)">ما يظهرش للدكتور في التطبيق غير <b>الحد اليومي والأسبوعي</b> فقط. الأمر البسيط = 1 وحدة، الأمر المعقّد (متعدّد الخطوات) ≈ 2–4 وحدات ($0.0006/وحدة على Gemini 3.5 Flash-Lite).</small>
         </div>
         <div class="card">
           <div class="sec-h"><h2>بوابات الميزات (free / pro / ai_pro / off)</h2><button class="btn btn-pri" onclick="saveFeats()">حفظ الميزات</button></div>
           <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px" id="featGrid"></div>
+        </div>
+      </section>
+
+      <!-- PROF AI TRAINING & QUOTA DESK -->
+      <section id="v_prof" hidden>
+        <div class="page-head">
+          <div><h1>🎓 مركز تدريب Prof والليميت</h1><p>راقب استهلاك كل دكتور يوميًا وأسبوعيًا، وحوّل الطلبات الصعبة لقواعد تدريب حية تنزل لكل الدكاترة فورًا.</p></div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <a class="btn btn-ghost" href="https://aistudio.google.com/rate-limit" target="_blank" rel="noopener">📊 ليميت Google AI Studio المجاني</a>
+            <button class="btn btn-pri" onclick="loadProfTraining()">↻ تحديث التدريب</button>
+          </div>
+        </div>
+        <div class="bento-4" id="profStatsGrid" style="margin-bottom:14px"></div>
+        <div class="bento-2" style="margin-bottom:14px">
+          <div class="card">
+            <div class="sec-h"><h2>قواعد وتعليمات تدريب Prof الحية (بدون تحديث APK!)</h2><span class="chip c-vi">Dynamic Prompt</span></div>
+            <div class="field">
+              <label>كل قاعدة تكتبها هنا تُحقن تلقائيًا في عقل Prof لكل الأطباء:</label>
+              <textarea id="prof_rules" rows="9" class="inp" placeholder="- لما دكتور يطلب ... اعمل ..."></textarea>
+            </div>
+            <button class="btn btn-pri" style="width:100%" onclick="saveProfRules(null)">💾 حفظ قواعد التدريب وتفعيلها فورًا</button>
+          </div>
+          <div class="card" style="padding:0;overflow:hidden">
+            <div class="sec-h" style="padding:16px 18px 0"><h2>أكثر الدكاترة استهلاكًا لـ Prof</h2><span class="chip c-sky">اليومي / الأسبوعي</span></div>
+            <div class="tw"><table><thead><tr><th>الدكتور</th><th>الخطة</th><th>اليوم</th><th>الأسبوع</th><th>تكلفة الشهر</th></tr></thead><tbody id="profTopUsers"></tbody></table></div>
+          </div>
+        </div>
+        <div class="card" style="padding:0;overflow:hidden">
+          <div class="sec-h" style="padding:16px 18px 0"><h2>طلبات لم يتقنها Prof أو أبلغ عنها الأطباء</h2><span class="chip c-am" id="profEventsCnt">0</span></div>
+          <div class="tw"><table><thead><tr><th>التاريخ</th><th>الدكتور</th><th>الطلب</th><th>ملاحظة</th><th>الحالة</th><th></th></tr></thead><tbody id="profEventsBody"></tbody></table></div>
         </div>
       </section>
 
@@ -601,13 +634,13 @@ tbody tr:hover td{background:var(--surface2)}
   <div class="drawer" id="drawerContent"></div>
 </div>
 
-<!-- FLOATING DRAGGABLE AI ORB + PANEL -->
-<button id="admAiFab" class="ai-fab" hidden title="مساعد إدارة سجّل OS (اسحبني لأي مكان)"><span class="ai-dot"></span>✨</button>
+<!-- FLOATING DRAGGABLE PROF MASCOT ORB + PANEL -->
+<button id="admAiFab" class="ai-fab" hidden title="Prof الإدارة (اسحبني لأي مكان)"><span class="ai-dot"></span>🎓</button>
 <div id="admAiPanel" class="ai-panel">
   <div class="ai-head">
     <div style="display:flex;align-items:center;gap:9px">
-      <div class="mark" style="width:32px;height:32px;font-size:15px;border-radius:50%;background:linear-gradient(135deg,#38bdf8,#10b981);color:#fff">✨</div>
-      <div><b style="font-size:14px">مساعد إدارة سجّل OS</b><div style="font-size:10.5px;color:var(--muted)">Gemini 3.5 Flash-Lite • مرتبط بأرقامك الحية</div></div>
+      <div class="mark" style="width:34px;height:34px;font-size:17px;border-radius:50%;background:linear-gradient(135deg,#0ea5e9,#2563eb,#7c3aed);color:#fff">🎓</div>
+      <div><b style="font-size:14px">Prof الإدارة — Sajjil OS</b><div style="font-size:10.5px;color:var(--muted)">Gemini 3.5 Flash-Lite • مرتبط بأرقامك الحية</div></div>
     </div>
     <button class="btn btn-ghost" style="padding:5px 9px" onclick="toggleAdmAi(false)">✕</button>
   </div>
@@ -696,8 +729,64 @@ async function loadAll(silent=false){
     D.ov=ov||{};D.docs=docs||[];D.exc=exc||[];D.cfg=cfg||{};D.rev=rev||[];D.sto=sto||[];D.hl=hl||{};D.pays=pays||[];
     $('lastUpd').textContent='آخر تحديث '+new Date().toLocaleTimeString('ar-EG',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
     renderOverview();renderUsers();renderExcuses();renderFinance();renderControl();renderStorage();
-    loadComm();loadSupport();loadTeam();loadCourses();loadCatalog();
+    loadComm();loadSupport();loadTeam();loadCourses();loadCatalog();loadProfTraining();
   }catch(e){if(!silent)toast('خطأ: '+e.message,true)}
+}
+
+async function loadProfTraining(){
+  try{
+    const res=await call('admin_list_ai_training',{p_limit:50});
+    D.prof=res||{};
+    const st=res?.stats||{};
+    const rate=Math.max(1,Number((D.cfg||{}).ops_bills?.usd_rate)||50);
+    const usdMo=Number(st.usd_month||0);
+    const egpMo=Math.round(usdMo*rate);
+    $('profStatsGrid').innerHTML=[
+      ['طلبات اليوم',st.reqs_today||0,'⚡','#2563eb'],
+      ['وحدات اليوم (المجاني ≈ 500 طلب/يوم)',st.credits_today||0,'📅','#0ea5e9'],
+      ['وحدات الأسبوع الحالي',st.credits_week||0,'🗓️','#7c3aed'],
+      ['تكلفة الشهر الفعلية',`$${usdMo.toFixed(4)} (${egpMo} ج.م)`,'💳','#f59e0b']
+    ].map(([l,v,ic,c])=>`<div class="card kpi"><div class="kpi-top"><span style="color:var(--muted);font-size:12px;font-weight:700">${l}</span><div class="kpi-ico" style="background:${c}22">${ic}</div></div><b style="font-size:21px">${v}</b><div class="kpi-bar" style="background:${c}"></div></div>`).join('');
+
+    $('prof_rules').value=res?.rules||'';
+    const evs=res?.events||[];
+    const pendingCnt=evs.filter(e=>e.outcome!=='trained').length;
+    $('profEventsCnt').textContent=evs.length;
+    $('bdgProf').style.display=pendingCnt?'':'none';
+    if(pendingCnt)$('bdgProf').textContent=pendingCnt;
+
+    $('profEventsBody').innerHTML=evs.map(e=>`<tr>
+      <td style="font-size:11.5px;white-space:nowrap">${new Date(e.created_at).toLocaleString('ar-EG',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})}</td>
+      <td dir="ltr" style="font-size:12px">${esc(e.email||'—')}</td>
+      <td style="max-width:260px"><b>${esc(e.prompt)}</b></td>
+      <td style="max-width:200px;font-size:12px;color:var(--muted)">${esc(e.feedback||e.ai_reply||'—')}</td>
+      <td><span class="chip ${e.outcome==='trained'?'c-em':'c-am'}">${e.outcome==='trained'?'متدرّب ✓':'يحتاج تدريب'}</span></td>
+      <td><button class="btn btn-ghost" style="padding:4px 9px;font-size:11.5px" onclick="promoteEventToRule('${e.id}')">+ علّم Prof</button></td>
+    </tr>`).join('')||'<tr><td colspan="6" class="empty">لا توجد ملاحظات أو فجوات تدريب بعد — أي طلب صعب يظهر هنا تلقائيًا</td></tr>';
+
+    const top=res?.top_users||[];
+    $('profTopUsers').innerHTML=top.map(u=>`<tr>
+      <td><b>${esc(u.name||u.email||'—')}</b><div style="font-size:11px;color:var(--muted)" dir="ltr">${esc(u.email)}</div></td>
+      <td><span class="chip c-vi">${esc(u.plan)}</span></td>
+      <td><b>${u.credits_today||0}</b></td>
+      <td><b>${u.credits_week||0}</b></td>
+      <td dir="ltr">$${Number(u.usd_month||0).toFixed(4)}</td>
+    </tr>`).join('')||'<tr><td colspan="5" class="empty">لا يوجد استهلاك مسجل هذا الشهر</td></tr>';
+  }catch(e){}
+}
+async function promoteEventToRule(evId){
+  const ev=(D.prof?.events||[]).find(x=>x.id===evId);if(!ev)return;
+  const cur=$('prof_rules').value.trim();
+  const addition=`- لما دكتور يطلب: "${ev.prompt}" ${ev.feedback?('← '+ev.feedback):'← نفّذ الخطوات بدقة حسب الصلاحيات'}`;
+  $('prof_rules').value=(cur?cur+'\n':'')+addition;
+  await saveProfRules(evId);
+}
+async function saveProfRules(evId){
+  try{
+    await call('admin_save_ai_training_rule',{p_event_id:evId||null,p_rules_text:$('prof_rules').value});
+    toast('تم حفظ تدريب Prof وتفعيله لكل الدكاترة ✓');
+    loadProfTraining();
+  }catch(e){toast('خطأ: '+e.message,true)}
 }
 
 async function loadCatalog(){
@@ -846,7 +935,11 @@ function openDrawer(id){
     <div class="field"><label>الحالة</label><select id="dr_status" class="inp"><option ${d.status==='active'?'selected':''} value="active">active</option><option ${d.status==='suspended'?'selected':''} value="suspended">suspended</option></select></div>
     <div class="field"><label>تاريخ الانتهاء</label><input id="dr_until" type="date" class="inp" value="${esc(d.free_until||'')}"></div>
     <div class="field"><label>المسوّق / Referrer</label><input id="dr_ref" class="inp" value="${esc(d.referrer||'')}"></div>
-    <div class="field"><label>استثناءات الميزات</label><input id="dr_ov" class="inp" dir="ltr" value="${esc(ovStr)}" placeholder="surveys=pro, bonus=free"></div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+      <div class="field" style="margin:0"><label>ليميت يومي مخصّص (اختياري)</label><input id="dr_aid" type="number" min="0" class="inp" placeholder="افتراضي الباقة" value="${esc(d.overrides?.ai_daily||'')}"></div>
+      <div class="field" style="margin:0"><label>ليميت أسبوعي مخصّص (اختياري)</label><input id="dr_aiw" type="number" min="0" class="inp" placeholder="افتراضي الباقة" value="${esc(d.overrides?.ai_weekly||'')}"></div>
+    </div>
+    <div class="field"><label>استثناءات أخرى (Features)</label><input id="dr_ov" class="inp" dir="ltr" value="${esc(Object.entries(d.overrides||{}).filter(([k])=>k!=='ai_daily'&&k!=='ai_weekly').map(([k,v])=>k+'='+v).join(', '))}" placeholder="surveys=pro, bonus=free"></div>
     <div class="toggle-row"><span>قفل هذا المستخدم فقط</span><input type="checkbox" id="dr_lock" class="switch" ${d.locked?'checked':''}></div>
     <div class="field"><label>رسالة القفل</label><input id="dr_note" class="inp" value="${esc(d.lock_note||'')}"></div>
     <div class="field"><label>ملاحظة إدارية داخلية (لا تظهر للمستخدم)</label><textarea id="dr_adm" rows="3" class="inp" placeholder="تفاصيل التعاقد أو سبب الاستثناء...">${esc(d.admin_note||'')}</textarea></div>
@@ -976,6 +1069,9 @@ async function exportDoctorArchive(id){
 function closeDrawer(){$('drawerBg').classList.remove('on')}
 async function saveDrawer(id){
   const ov={};for(const p of $('dr_ov').value.split(/[,\s]+/)){const [k,v]=p.split('=');if(FEATS.includes(k)&&['free','pro','ai_pro','off'].includes(v))ov[k]=v}
+  const ad=$('dr_aid').value.trim(),aw=$('dr_aiw').value.trim();
+  if(/^\d+$/.test(ad))ov.ai_daily=ad;
+  if(/^\d+$/.test(aw))ov.ai_weekly=aw;
   try{
     await call('admin_set_doctor',{p_id:id,p_plan:$('dr_plan').value,p_status:$('dr_status').value,p_until:$('dr_until').value||null,
       p_locked:$('dr_lock').checked,p_note:$('dr_note').value.trim(),p_overrides:ov,p_referrer:$('dr_ref').value.trim(),p_admin_note:$('dr_adm').value.trim(),p_role:$('dr_role').value});
@@ -1133,19 +1229,25 @@ function renderControl(){
   $('promoChip').className='chip '+(pr.enabled?'c-em':'c-mu');
   $('promoStats').textContent=`عدد الدكاترة والمعيدين الحالي: ${docCnt} / ${Number(pr.max_doctors??0)} • المتبقي: ${pr.enabled?Math.max(0,Number(pr.max_doctors??0)-docCnt):0}`;
   const aq=c.ai_quota||{};
-  $('aq_pro').value=Number(aq.monthly_credits_pro??250);$('aq_aipro').value=Number(aq.monthly_credits_ai_pro??1000);$('aq_roll').checked=(aq.daily_rollover!==false && aq.weekend_rollover!==false);
-  $('aiqChip').textContent=(aq.daily_rollover!==false && aq.weekend_rollover!==false)?'ترحيل يومي ✓':'مفتوح شهريًا';
+  $('aq_d_pro').value=Number(aq.daily_limit_pro??12);$('aq_w_pro').value=Number(aq.weekly_limit_pro??60);
+  $('aq_d_aipro').value=Number(aq.daily_limit_ai_pro??40);$('aq_w_aipro').value=Number(aq.weekly_limit_ai_pro??220);
+  $('aq_roll').checked=(aq.daily_rollover!==false);
+  $('aiqChip').textContent=(aq.daily_rollover!==false)?'ترحيل أسبوعي ✓':'يوم بيومه';
   $('featGrid').innerHTML=FEATS.map(k=>`<div class="field" style="margin:0"><label>${k}</label><select id="ft_${k}" class="inp">${['free','pro','ai_pro','off'].map(v=>`<option ${(f[k]||'free')===v?'selected':''}>${v}</option>`).join('')}</select></div>`).join('');
 }
 async function saveAiQuota(){
   const roll=$('aq_roll').checked;
   const val={
-    monthly_credits_pro:Math.max(0,Number($('aq_pro').value)||0),
-    monthly_credits_ai_pro:Math.max(0,Number($('aq_aipro').value)||0),
+    daily_limit_pro:Math.max(0,Number($('aq_d_pro').value)||0),
+    weekly_limit_pro:Math.max(0,Number($('aq_w_pro').value)||0),
+    daily_limit_ai_pro:Math.max(0,Number($('aq_d_aipro').value)||0),
+    weekly_limit_ai_pro:Math.max(0,Number($('aq_w_aipro').value)||0),
+    monthly_credits_pro:Math.max(0,(Number($('aq_w_pro').value)||60)*4),
+    monthly_credits_ai_pro:Math.max(0,(Number($('aq_w_aipro').value)||220)*4),
     daily_rollover:roll,
     weekend_rollover:roll
   };
-  try{await call('admin_set_config',{p_key:'ai_quota',p_value:val});toast('تم حفظ حصص الوحدات الذكية ✓');loadAll()}catch(e){toast('خطأ: '+e.message,true)}
+  try{await call('admin_set_config',{p_key:'ai_quota',p_value:val});toast('تم حفظ حدود اليوم والأسبوع بنجاح ✓');loadAll()}catch(e){toast('خطأ: '+e.message,true)}
 }
 async function savePromo(){
   const val={

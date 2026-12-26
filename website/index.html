@@ -44,8 +44,9 @@
         <a href="#modes" data-i18n="navModes">آلية العمل</a>
         <a href="#professor" data-i18n="navProf">للدكتور والمعيد</a>
         <a href="#anti-proxy" data-i18n="navShield">مكافحة الغش</a>
-        <a href="#ai-os" data-i18n="navAi">المساعد الذكي</a>
+        <a href="#ai-os" data-i18n="navAi">المساعد Prof</a>
         <a href="#faq" data-i18n="navFaq">الأسئلة</a>
+        <a href="#support" data-i18n="navSupport">الدعم الفني</a>
         <a href="privacy.html" data-i18n="navPrivacy">الخصوصية</a>
       </nav>
 
@@ -255,10 +256,10 @@
       <div class="container">
         <div class="ai-spotlight" data-reveal>
           <div>
-            <span class="sec-kicker" style="background:rgba(56,189,248,0.18);color:#bae6fd" data-i18n="aiKicker">Sajjil AI & Admin OS</span>
-            <h2 style="margin:6px 0 12px;font-size:clamp(1.6rem,2.8vw,2.2rem)" data-i18n="aiTitle">مساعد ذكي للدكتور + لوحة إدارة شاملة</h2>
+            <span class="sec-kicker" style="background:rgba(56,189,248,0.18);color:#bae6fd" data-i18n="aiKicker">Prof AI & Admin OS</span>
+            <h2 style="margin:6px 0 12px;font-size:clamp(1.6rem,2.8vw,2.2rem)" data-i18n="aiTitle">تعرف على Prof — مساعدك الجامعي الذكي + لوحة الإدارة</h2>
             <p style="margin:0 0 18px;color:#cbd5e1;font-size:.98rem" data-i18n="aiDesc">
-              كرة عائمة للمساعد داخل التطبيق بذاكرة محلية، يلخص تقييمات الطلبة بعد المحاضرة بعد تنقية الألفاظ تلقائيًا، وينفذ أوامر الدكتور المجمّعة بعد بطاقة تأكيد صريحة.
+              شخصية تفاعلية عائمة بذاكرة محلية، ينشئ الجامعات وينقل المواد، يصدر تقارير الدرجات والحضور، يلخص آراء الطلبة بعد تنقية الألفاظ، وينفذ الأوامر المجمّعة بعد تأكيدك.
             </p>
             <div class="tag-row">
               <span class="chip" style="background:rgba(255,255,255,.1);color:#e0f2fe;border-color:rgba(255,255,255,.2)" data-i18n="aiTag1">Google Sign-In سريع</span>
@@ -333,6 +334,43 @@
       </div>
     </section>
 
+    <!-- Web Support Contact Section -->
+    <section class="section" id="support">
+      <div class="container">
+        <div class="support-wrap" data-reveal>
+          <div>
+            <span class="sec-kicker" data-i18n="supKicker">الدعم المباشر</span>
+            <h2 style="margin:4px 0 12px;font-size:clamp(1.5rem,2.8vw,2.1rem)" data-i18n="supTitle">تواصل مع فريق دعم سجّل</h2>
+            <p style="margin:0 0 18px;color:var(--muted)" data-i18n="supSub">
+              واجهت مشكلة في التسجيل، نسيت كلمة المرور، أو عايز تفعل باقة Pro / AI Pro لكلية أو دكتور؟ ابعتلنا رسالتك وهتوصل مباشرة لمكتب الدعم في لوحة الإدارة.
+            </p>
+            <div class="tag-row">
+              <a href="https://github.com/Mohamedddr/Sajjil/issues" target="_blank" rel="noopener" class="chip">💬 GitHub Issues</a>
+              <a href="admin/" class="chip">🛡️ <span data-i18n="supAdminLink">بوابة الإدارة</span></a>
+            </div>
+          </div>
+
+          <form class="support-form" id="web-support-form">
+            <div class="support-row">
+              <input type="text" id="sup-name" class="sup-inp" required placeholder="الاسم (مثال: د. أحمد خالد)">
+              <input type="text" id="sup-contact" class="sup-inp" required placeholder="البريد أو رقم الموبايل / واتساب">
+            </div>
+            <div class="support-row">
+              <select id="sup-role" class="sup-inp">
+                <option value="doctor">دكتور / عضو هيئة تدريس</option>
+                <option value="assistant">معيد / مساعد</option>
+                <option value="student">طالب</option>
+              </select>
+              <input type="text" id="sup-subject" class="sup-inp" required placeholder="الموضوع (دعم / استرجاع حساب / اشتراك)">
+            </div>
+            <textarea id="sup-body" rows="3" class="sup-inp" required placeholder="اكتب تفاصيل طلبك أو مشكلتك هنا..."></textarea>
+            <button type="submit" class="btn btn-primary" id="sup-submit" data-i18n="supSendBtn">إرسال رسالة الدعم ←</button>
+            <div class="sup-status" id="sup-status"></div>
+          </form>
+        </div>
+      </div>
+    </section>
+
     <!-- Bottom CTA -->
     <section class="section" style="padding-top:16px">
       <div class="container">
@@ -354,6 +392,7 @@
       <div class="footer-links">
         <a href="https://github.com/Mohamedddr/Sajjil" target="_blank" rel="noopener" data-i18n="footRepo">المستودع الرسمي على GitHub</a>
         <a href="https://github.com/Mohamedddr/Sajjil/actions" target="_blank" rel="noopener" data-i18n="footActions">تحديثات البناء (APK)</a>
+        <a href="#support" data-i18n="footSupport">تواصل مع الدعم</a>
         <a href="privacy.html" data-i18n="footPrivacy">سياسة الخصوصية</a>
       </div>
     </div>

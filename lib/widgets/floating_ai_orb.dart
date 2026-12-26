@@ -1,15 +1,16 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../core/i18n.dart';
-import '../core/theme.dart';
 import '../data/local_db.dart';
 import '../features/professor/ai_assistant_page.dart';
 
-/// Global navigator key so the floating AI orb can open the assistant from ANY screen.
+/// Global navigator key so the floating Prof mascot can open the assistant from ANY screen.
 final GlobalKey<NavigatorState> sajjilNavKey = GlobalKey<NavigatorState>();
 
-/// Controls whether the floating AI orb is allowed (professor/assistant only).
+/// Controls whether the floating Prof orb is allowed (professor/assistant only).
 final ValueNotifier<bool> aiOrbRoleAllowed = ValueNotifier<bool>(false);
 
 /// User preference toggle in Settings (ON by default for doctors/assistants).
@@ -18,11 +19,125 @@ final ValueNotifier<bool> aiOrbEnabled = ValueNotifier<bool>(true);
 /// Automatically hides the orb while the user is already inside AiAssistantPage.
 final ValueNotifier<bool> aiOrbInChat = ValueNotifier<bool>(false);
 
-/// Cute, glowing, draggable floating AI orb (like Messenger chat head) that:
-///   - Appears across EVERY doctor/assistant screen
-///   - Smoothly snaps to the nearest left or right edge when released
-///   - Remembers its vertical position and side in SQLite across restarts
-///   - Stays completely above the keyboard and inside SafeArea
+/// Playful, expressive "Prof" mascot avatar:
+///   - Electric Cobalt -> Royal Violet gradient (no dark green)
+///   - Mini graduation cap + golden amber tassel + smart round glasses + blinking eyes!
+class ProfMascotAvatar extends StatelessWidget {
+  final double size;
+  final double blinkT; // 0..1 animation phase; brief blink near 0.94..1.0
+  const ProfMascotAvatar({super.key, this.size = 54, this.blinkT = 0.0});
+
+  @override
+  Widget build(BuildContext context) {
+    final isBlinking = blinkT > 0.93;
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFF0EA5E9), Color(0xFF2563EB), Color(0xFF7C3AED)],
+        ),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.85), width: math.max(1.4, size * 0.03)),
+      ),
+      child: CustomPaint(
+        painter: _ProfMascotPainter(isBlinking: isBlinking),
+      ),
+    );
+  }
+}
+
+class _ProfMascotPainter extends CustomPainter {
+  final bool isBlinking;
+  const _ProfMascotPainter({required this.isBlinking});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+
+    // Graduation Cap (mortarboard diamond + base)
+    final capPaint = Paint()..color = const Color(0xFF0F172A);
+    final capDiamond = Path()
+      ..moveTo(w * 0.50, h * 0.13)
+      ..lineTo(w * 0.80, h * 0.25)
+      ..lineTo(w * 0.50, h * 0.35)
+      ..lineTo(w * 0.20, h * 0.25)
+      ..close();
+    canvas.save();
+    canvas.translate(w * 0.50, h * 0.24);
+    canvas.rotate(-0.08);
+    canvas.translate(-w * 0.50, -h * 0.24);
+    canvas.drawPath(capDiamond, capPaint);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromCenter(center: Offset(w * 0.50, h * 0.33), width: w * 0.34, height: h * 0.08),
+        Radius.circular(w * 0.03),
+      ),
+      capPaint,
+    );
+    // Golden Tassel
+    final tasselPaint = Paint()
+      ..color = const Color(0xFFF59E0B)
+      ..strokeWidth = math.max(1.5, w * 0.038)
+      ..strokeCap = StrokeCap.round
+      ..style = PaintingStyle.stroke;
+    canvas.drawLine(Offset(w * 0.77, h * 0.26), Offset(w * 0.81, h * 0.42), tasselPaint);
+    canvas.drawCircle(Offset(w * 0.81, h * 0.44), math.max(1.8, w * 0.042), Paint()..color = const Color(0xFFFBBF24));
+    canvas.restore();
+
+    // Cute Warm Blush Cheeks
+    final cheekPaint = Paint()..color = const Color(0xFFFB7185).withValues(alpha: 0.45);
+    canvas.drawOval(Rect.fromCenter(center: Offset(w * 0.27, h * 0.65), width: w * 0.13, height: h * 0.07), cheekPaint);
+    canvas.drawOval(Rect.fromCenter(center: Offset(w * 0.73, h * 0.65), width: w * 0.13, height: h * 0.07), cheekPaint);
+
+    // Round Glasses Frames
+    final glassesPaint = Paint()
+      ..color = Colors.white
+      ..strokeWidth = math.max(1.5, w * 0.042)
+      ..style = PaintingStyle.stroke;
+    final leftLens = Offset(w * 0.37, h * 0.54);
+    final rightLens = Offset(w * 0.63, h * 0.54);
+    final r = w * 0.115;
+    canvas.drawCircle(leftLens, r, glassesPaint);
+    canvas.drawCircle(rightLens, r, glassesPaint);
+    canvas.drawLine(Offset(leftLens.dx + r, h * 0.54), Offset(rightLens.dx - r, h * 0.54), glassesPaint);
+
+    // Eyes (blinking vs cheerful)
+    if (isBlinking) {
+      final blinkPaint = Paint()
+        ..color = Colors.white
+        ..strokeWidth = math.max(1.6, w * 0.042)
+        ..strokeCap = StrokeCap.round;
+      canvas.drawLine(Offset(leftLens.dx - r * 0.45, leftLens.dy), Offset(leftLens.dx + r * 0.45, leftLens.dy), blinkPaint);
+      canvas.drawLine(Offset(rightLens.dx - r * 0.45, rightLens.dy), Offset(rightLens.dx + r * 0.45, rightLens.dy), blinkPaint);
+    } else {
+      final eyeFill = Paint()..color = Colors.white;
+      final glint = Paint()..color = const Color(0xFF38BDF8);
+      canvas.drawCircle(leftLens, w * 0.042, eyeFill);
+      canvas.drawCircle(rightLens, w * 0.042, eyeFill);
+      canvas.drawCircle(Offset(leftLens.dx + w * 0.015, leftLens.dy - w * 0.015), w * 0.016, glint);
+      canvas.drawCircle(Offset(rightLens.dx + w * 0.015, rightLens.dy - w * 0.015), w * 0.016, glint);
+    }
+
+    // Playful Smile / Mini Mustache curve
+    final smilePaint = Paint()
+      ..color = Colors.white
+      ..strokeWidth = math.max(1.5, w * 0.042)
+      ..strokeCap = StrokeCap.round
+      ..style = PaintingStyle.stroke;
+    final smileRect = Rect.fromCenter(center: Offset(w * 0.50, h * 0.70), width: w * 0.24, height: h * 0.14);
+    canvas.drawArc(smileRect, 0.2, math.pi - 0.4, false, smilePaint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _ProfMascotPainter oldDelegate) => oldDelegate.isBlinking != isBlinking;
+}
+
+/// Cute, glowing, draggable floating Prof mascot orb that snaps cleanly to edges
+/// and stays synced with SQLite position across restarts.
 class FloatingAiOrbHost extends StatefulWidget {
   final Widget child;
   const FloatingAiOrbHost({super.key, required this.child});
@@ -32,11 +147,11 @@ class FloatingAiOrbHost extends StatefulWidget {
 }
 
 class _FloatingAiOrbHostState extends State<FloatingAiOrbHost> with TickerProviderStateMixin {
-  static const double _size = 54;
+  static const double _size = 58;
   static const double _edgePad = 10;
 
-  bool _onRight = true; // default right/end side
-  double _yFrac = 0.72; // relative vertical fraction of screen height
+  bool _onRight = true;
+  double _yFrac = 0.72;
   Offset? _dragPos;
   bool _dragging = false;
   late final AnimationController _pulse;
@@ -46,8 +161,8 @@ class _FloatingAiOrbHostState extends State<FloatingAiOrbHost> with TickerProvid
     super.initState();
     _pulse = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 2200),
-    )..repeat(reverse: true);
+      duration: const Duration(milliseconds: 3400),
+    )..repeat();
     _restorePos();
   }
 
@@ -92,7 +207,7 @@ class _FloatingAiOrbHostState extends State<FloatingAiOrbHost> with TickerProvid
     final w = mq.size.width;
     final h = mq.size.height;
     final topMin = mq.padding.top + 64;
-    final botMax = h - mq.padding.bottom - mq.viewInsets.bottom - _size - 20;
+    final botMax = h - mq.padding.bottom - mq.viewInsets.bottom - _size - 24;
     final safeBot = botMax > topMin ? botMax : topMin;
 
     final snappedX = _onRight ? (w - _size - _edgePad) : _edgePad;
@@ -149,73 +264,67 @@ class _FloatingAiOrbHostState extends State<FloatingAiOrbHost> with TickerProvid
                       _savePos();
                     },
                     child: Semantics(
-                      label: ar ? 'مساعد سجّل الذكي' : 'Sajjil Smart Assistant',
+                      label: ar ? 'Prof — المساعد الذكي' : 'Prof — Smart Assistant',
                       button: true,
                       child: AnimatedBuilder(
                         animation: _pulse,
-                        builder: (_, child) {
-                          final glow = 0.25 + (_pulse.value * 0.22);
-                          final scale = _dragging ? 1.08 : (1.0 + _pulse.value * 0.035);
-                          return Transform.scale(
-                            scale: scale,
-                            child: Container(
-                              width: _size,
-                              height: _size,
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                gradient: const LinearGradient(
-                                  begin: Alignment.topLeft,
-                                  end: Alignment.bottomRight,
-                                  colors: [
-                                    Color(0xFF38BDF8),
-                                    Color(0xFF2563EB),
-                                    Color(0xFF10B981),
-                                  ],
-                                ),
-                                border: Border.all(
-                                  color: Colors.white.withValues(alpha: 0.72),
-                                  width: 1.6,
-                                ),
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: SajjilTheme.cobaltSky.withValues(alpha: glow),
-                                    blurRadius: _dragging ? 20 : 14,
-                                    spreadRadius: _dragging ? 2 : 1,
+                        builder: (_, __) {
+                          final wave = (math.sin(_pulse.value * math.pi * 2) + 1) / 2;
+                          final scale = _dragging ? 1.09 : (1.0 + wave * 0.04);
+                          final bobDy = _dragging ? 0.0 : -wave * 3.0;
+                          return Transform.translate(
+                            offset: Offset(0, bobDy),
+                            child: Transform.scale(
+                              scale: scale,
+                              child: Stack(
+                                clipBehavior: Clip.none,
+                                alignment: Alignment.center,
+                                children: [
+                                  Container(
+                                    width: _size,
+                                    height: _size,
+                                    decoration: BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      boxShadow: [
+                                        BoxShadow(
+                                          color: const Color(0xFF2563EB).withValues(alpha: 0.35 + wave * 0.2),
+                                          blurRadius: _dragging ? 22 : 16,
+                                          spreadRadius: _dragging ? 3 : 1,
+                                        ),
+                                        const BoxShadow(
+                                          color: Color(0x55000000),
+                                          blurRadius: 10,
+                                          offset: Offset(0, 4),
+                                        ),
+                                      ],
+                                    ),
+                                    child: ProfMascotAvatar(size: _size, blinkT: _pulse.value),
                                   ),
-                                  const BoxShadow(
-                                    color: Color(0x55000000),
-                                    blurRadius: 10,
-                                    offset: Offset(0, 4),
+                                  Positioned(
+                                    bottom: -6,
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1.5),
+                                      decoration: BoxDecoration(
+                                        color: const Color(0xFF0F172A),
+                                        borderRadius: BorderRadius.circular(99),
+                                        border: Border.all(color: const Color(0xFF38BDF8), width: 1),
+                                      ),
+                                      child: const Text(
+                                        'Prof',
+                                        style: TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 9.5,
+                                          fontWeight: FontWeight.w900,
+                                          letterSpacing: 0.3,
+                                        ),
+                                      ),
+                                    ),
                                   ),
                                 ],
                               ),
-                              child: child,
                             ),
                           );
                         },
-                        child: Stack(
-                          alignment: Alignment.center,
-                          children: [
-                            const Icon(
-                              Icons.auto_awesome_rounded,
-                              color: Colors.white,
-                              size: 26,
-                            ),
-                            Positioned(
-                              right: 8,
-                              top: 8,
-                              child: Container(
-                                width: 8,
-                                height: 8,
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFF5EEAD4),
-                                  shape: BoxShape.circle,
-                                  border: Border.all(color: const Color(0xFF0F172A), width: 1.2),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
                       ),
                     ),
                   ),

@@ -6,8 +6,9 @@
       navModes: 'آلية العمل',
       navProf: 'للدكتور والمعيد',
       navShield: 'مكافحة الغش',
-      navAi: 'المساعد الذكي',
+      navAi: 'المساعد Prof',
       navFaq: 'الأسئلة',
+      navSupport: 'الدعم الفني',
       navPrivacy: 'الخصوصية',
       navDownload: 'تحميل التطبيق',
       roleProfBtn: '👨‍🏫 تطبيق الدكتور',
@@ -70,14 +71,19 @@
       b5Title: 'حماية مزدوجة ضد الحضور بالإنابة (Anti-Proxy)',
       b5Desc:
         'قفل الجهازين على السيرفر يربط الرقم الجامعي بهاتف الطالب لمدة 7 أيام لمنع تسجيل زميله بنفس الهاتف، مع مهلة تعديل محمية وتوقيت التقاط فعلي للإشارة لا يتأثر بتأخر الإنترنت.',
-      aiKicker: 'Sajjil AI & Admin OS',
-      aiTitle: 'مساعد ذكي للدكتور + لوحة إدارة شاملة',
+      aiKicker: 'Prof AI & Admin OS',
+      aiTitle: 'تعرف على Prof — مساعدك الجامعي الذكي + لوحة الإدارة',
       aiDesc:
-        'كرة عائمة للمساعد داخل التطبيق بذاكرة محلية، يلخص تقييمات الطلبة بعد المحاضرة بعد تنقية الألفاظ تلقائيًا، وينفذ أوامر الدكتور المجمّعة بعد بطاقة تأكيد صريحة.',
-      aiU1: '«أضف +2 بونص لكل اللي حضروا محاضرة الشبكات النهاردة»',
-      aiB1: 'جهّزت التنفيذ لـ 84 طالبًا حاضرين في محاضرة اليوم. هل أعتمد الإضافة؟',
+        'شخصية تفاعلية عائمة بذاكرة محلية، ينشئ الجامعات وينقل المواد، يصدر تقارير الدرجات والحضور، يلخص آراء الطلبة بعد تنقية الألفاظ، وينفذ الأوامر المجمّعة بعد تأكيدك.',
+      aiU1: '«اعملي جامعتين وانقل المواد وصدرلي إكسيل اللي درجاتهم أقل من 60%»',
+      aiB1: 'جهّزتلك خطة من 4 خطوات + ملف Excel جاهز. هل أعتمد التنفيذ؟',
       aiYes: 'تأكيد التنفيذ ✓',
       aiNo: 'إلغاء',
+      supKicker: 'الدعم المباشر',
+      supTitle: 'تواصل مع فريق دعم سجّل',
+      supSub: 'واجهت مشكلة في التسجيل، نسيت كلمة المرور، أو عايز تفعل باقة Pro / AI Pro لكلية أو دكتور؟ ابعتلنا رسالتك وهتوصل مباشرة لمكتب الدعم في لوحة الإدارة.',
+      supAdminLink: 'بوابة الإدارة',
+      supSendBtn: 'إرسال رسالة الدعم ←',
       faqKicker: 'أسئلة متكررة',
       faqTitle: 'كل ما يهم الدكتور والطالب',
       ctaTitle: 'جاهز لتجربة سجّل في محاضرتك القادمة؟',
@@ -87,6 +93,7 @@
       footCopy: '© 2026 سجّل (Sajjil) — نظام الحضور الجامعي الذكي',
       footRepo: 'المستودع الرسمي على GitHub',
       footActions: 'تحديثات البناء (APK)',
+      footSupport: 'تواصل مع الدعم',
       footPrivacy: 'سياسة الخصوصية',
     },
     en: {
@@ -95,8 +102,9 @@
       navModes: 'How It Works',
       navProf: 'Professors',
       navShield: 'Anti-Proxy',
-      navAi: 'AI Assistant',
+      navAi: 'Prof AI',
       navFaq: 'FAQ',
+      navSupport: 'Support',
       navPrivacy: 'Privacy',
       navDownload: 'Download App',
       roleProfBtn: '👨‍🏫 Professor App',
@@ -159,14 +167,19 @@
       b5Title: 'Two-Way Anti-Proxy Security Shield',
       b5Desc:
         'Server-enforced 7-day device binding blocks one phone from marking attendance for a classmate, paired with 10s rotating QR tokens and true capture-time validation.',
-      aiKicker: 'Sajjil AI & Admin OS',
-      aiTitle: 'Actionable AI Assistant + Operations Dashboard',
+      aiKicker: 'Prof AI & Admin OS',
+      aiTitle: 'Meet Prof — Your Smart Campus AI + Operations Dashboard',
       aiDesc:
-        'Floating in-app assistant orb with local chat history, moderated student lecture-feedback summaries, and confirmation-gated bulk actions.',
-      aiU1: '"Give +2 bonus marks to everyone present in today’s Networks lecture"',
-      aiB1: 'Prepared +2 bonus for 84 present students in today’s session. Confirm action?',
+        'Playful floating mascot with local memory: creates universities, moves courses, exports grade/attendance threshold sheets, moderates feedback, and asks before every bulk mutation.',
+      aiU1: '"Create 2 universities, move my courses, and export students under 60% grade"',
+      aiB1: 'Prepared a 4-step plan + filtered Excel sheet. Confirm execution?',
       aiYes: 'Confirm Action ✓',
       aiNo: 'Cancel',
+      supKicker: 'Direct Support',
+      supTitle: 'Contact Sajjil Support Team',
+      supSub: 'Need account recovery, institution onboarding, or Pro / AI Pro activation? Send us a message straight into the Sajjil Admin Support Desk.',
+      supAdminLink: 'Admin Portal',
+      supSendBtn: 'Send Support Message →',
       faqKicker: 'FAQ',
       faqTitle: 'Common Questions',
       ctaTitle: 'Ready to Run Sajjil in Your Next Lecture?',
@@ -176,6 +189,7 @@
       footCopy: '© 2026 Sajjil — Smart University Attendance System',
       footRepo: 'Official GitHub Repository',
       footActions: 'APK Builds (Actions)',
+      footSupport: 'Contact Support',
       footPrivacy: 'Privacy Policy',
     },
   };
@@ -547,6 +561,54 @@
           ans.style.maxHeight = ans.scrollHeight + 'px';
         }
       });
+    });
+
+    document.getElementById('web-support-form')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById('sup-submit');
+      const status = document.getElementById('sup-status');
+      const ar = curLang === 'ar';
+      const name = document.getElementById('sup-name').value.trim();
+      const contact = document.getElementById('sup-contact').value.trim();
+      const role = document.getElementById('sup-role').value;
+      const subject = document.getElementById('sup-subject').value.trim();
+      const body = document.getElementById('sup-body').value.trim();
+      status.className = 'sup-status';
+      status.textContent = '';
+      btn.disabled = true;
+      try {
+        const res = await fetch('https://ewnvyqsmrxtvszhogjtm.supabase.co/rest/v1/rpc/support_web_send', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            apikey: 'sb_publishable_0MtnRPuiE9r5GM57WfYezg_WcQ09JdO',
+          },
+          body: JSON.stringify({
+            p_name: name,
+            p_contact: contact,
+            p_role: role,
+            p_subject: subject,
+            p_body: body,
+          }),
+        });
+        const data = await res.json();
+        if (res.ok && data && data.ok) {
+          status.className = 'sup-status ok';
+          status.textContent = ar
+            ? '✓ وصلت رسالتك لمكتب الدعم في سجّل بنجاح! هنتواصل معاك على البيانات اللي كتبتها قريبًا.'
+            : '✓ Support ticket sent to Sajjil Admin Desk! We will reach out shortly.';
+          e.target.reset();
+        } else {
+          throw new Error(data?.reason || 'failed');
+        }
+      } catch (_) {
+        status.className = 'sup-status err';
+        status.textContent = ar
+          ? 'تعذر الإرسال حاليًا — تأكد من البيانات أو افتح تذكرة على GitHub Issues.'
+          : 'Could not submit right now — please check your inputs or use GitHub Issues.';
+      } finally {
+        btn.disabled = false;
+      }
     });
 
     applyLang(curLang);

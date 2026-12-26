@@ -991,22 +991,40 @@ class SupabaseService {
     return [];
   }
 
-  // ---- Lecture Alerts (Cancel / Delay / Reminder) ----
+  static Future<List<Map<String, dynamic>>> fetchSubjectGradeEntries(String subjectId) async {
+    final c = client;
+    if (c == null || !isSignedIn) return [];
+    try {
+      final res = await c.rpc('fetch_subject_grade_entries', params: {
+        'p_subject_id': subjectId,
+      }).timeout(const Duration(seconds: 15));
+      if (res is List) return res.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+    } catch (_) {}
+    return [];
+  }
+
+  // ---- Lecture Alerts & Targeted Student Messages ----
   static Future<bool> announceLectureAlert({
     required String subjectId,
     required String subjectName,
     required String subjectCode,
     required String kind, // 'cancelled' | 'delayed' | 'info'
     required String message,
+    List<String>? targetStudentIds,
   }) async {
     final c = client;
     if (c == null || !isSignedIn) return false;
     try {
       await ensureSubjectSynced(subjectId: subjectId, name: subjectName, code: subjectCode);
+      final cleanTargets = targetStudentIds
+          ?.map((e) => e.trim())
+          .where((e) => e.isNotEmpty)
+          .toList();
       final res = await c.rpc('announce_lecture_alert', params: {
         'p_subject_id': subjectId,
         'p_kind': kind,
         'p_message': message.trim(),
+        'p_target_student_ids': (cleanTargets != null && cleanTargets.isNotEmpty) ? cleanTargets : null,
       }).timeout(const Duration(seconds: 12));
       return res is Map && res['ok'] == true;
     } catch (_) {
@@ -1171,6 +1189,28 @@ class SupabaseService {
     try {
       await c.rpc('doctor_delete_backup', params: {'p_id': id}).timeout(const Duration(seconds: 10));
       return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Logs an unmatched or user-flagged Prof prompt for continuous training in Admin OS.
+  static Future<bool> logAiLearningEvent({
+    required String prompt,
+    String aiReply = '',
+    String outcome = 'needs_training',
+    String feedback = '',
+  }) async {
+    final c = client;
+    if (c == null || !isSignedIn || prompt.trim().isEmpty) return false;
+    try {
+      final res = await c.rpc('log_ai_learning_event', params: {
+        'p_prompt': prompt.trim(),
+        'p_ai_reply': aiReply.trim(),
+        'p_outcome': outcome,
+        'p_feedback': feedback.trim(),
+      }).timeout(const Duration(seconds: 8));
+      return res is Map && res['ok'] == true;
     } catch (_) {
       return false;
     }

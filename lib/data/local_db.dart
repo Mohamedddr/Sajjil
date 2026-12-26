@@ -364,6 +364,15 @@ class LocalDb {
     );
   }
 
+  static Future<void> moveSubject(String subjectId, String targetUniversityId) async {
+    await db.update(
+      'subjects',
+      {'university_id': targetUniversityId, 'updated_at': _now()},
+      where: 'id = ?',
+      whereArgs: [subjectId],
+    );
+  }
+
   static Future<void> deleteSubject(String id) async {
     await db.update('subjects', {'deleted': 1, 'updated_at': _now()}, where: 'id = ?', whereArgs: [id]);
   }

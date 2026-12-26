@@ -1043,6 +1043,64 @@ html[dir="ltr"] .phone-shell {
   font-size: 0.92rem;
 }
 
+/* Bottom CTA & Web Support Desk */
+.support-wrap {
+  display: grid;
+  grid-template-columns: 0.95fr 1.05fr;
+  gap: 24px;
+  background: #fff;
+  border: 1px solid var(--border-strong);
+  border-radius: 26px;
+  padding: 32px;
+  box-shadow: var(--shadow-md);
+}
+.support-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.support-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.sup-inp {
+  width: 100%;
+  padding: 11px 14px;
+  border-radius: 13px;
+  border: 1.5px solid var(--border);
+  background: var(--bg);
+  font-family: inherit;
+  font-size: 0.92rem;
+  color: var(--ink);
+  outline: none;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+.sup-inp:focus {
+  border-color: var(--primary);
+  background: #fff;
+  box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.12);
+}
+.sup-status {
+  padding: 10px 14px;
+  border-radius: 12px;
+  font-size: 0.88rem;
+  font-weight: 700;
+  display: none;
+}
+.sup-status.ok {
+  display: block;
+  background: rgba(37, 99, 235, 0.1);
+  color: var(--primary-deep);
+  border: 1px solid rgba(37, 99, 235, 0.25);
+}
+.sup-status.err {
+  display: block;
+  background: rgba(244, 63, 94, 0.1);
+  color: #be123c;
+  border: 1px solid rgba(244, 63, 94, 0.28);
+}
+
 /* CTA Footer Banner */
 .cta-box {
   background: #fff;
@@ -1094,7 +1152,11 @@ html[dir="ltr"] .phone-shell {
 /* Responsive */
 @media (max-width: 960px) {
   .hero-grid,
-  .ai-spotlight {
+  .ai-spotlight,
+  .support-wrap {
+    grid-template-columns: 1fr;
+  }
+  .support-row {
     grid-template-columns: 1fr;
   }
   .metrics-grid {

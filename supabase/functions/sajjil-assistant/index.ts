@@ -1,8 +1,10 @@
-// Supabase Edge Function: `sajjil-assistant` (v7)
-// - TRUE multi-turn conversation memory (`body.history` passed straight into Gemini `contents`)!
-// - Multi-step `actions` array support (chain complex doctor commands seamlessly!)
-// - Weighted real-cost credit ledger + true DAILY rollover
-// - 19 whitelisted actions (Confirm Cards mandatory for every mutation!)
+// Supabase Edge Function: `sajjil-assistant` (v8 — Prof AI)
+// - Assistant brand: "Prof" (بروف)
+// - Dynamic Admin-editable training rules (`kv_config.ai_training_rules`)
+// - Automatic gap logging into `ai_learning_events` so every tricky conversation improves Prof!
+// - Multi-step `actions` chains + University & Move-Subject + Grade-Threshold Excel/PDF + Targeted Student Messages
+// - Gemini 3.5 Flash-Lite compliant (no deprecated `temperature` sampling param!)
+// - Enforces Daily + Weekly credit caps
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4';
 
@@ -12,59 +14,69 @@ const CORS = {
   'Content-Type': 'application/json',
 };
 
-const SYSTEM_PROMPT = `أنت "مساعد سجّل الذكي" داخل تطبيق الحضور الجامعي سجّل (Sajjil).
+const SYSTEM_PROMPT = `أنت "Prof" (بروف)، المساعد الذكي الطريف والعملي داخل تطبيق الحضور الجامعي سجّل (Sajjil).
 مهمتك مساعدة الدكتور في شؤون المحاضرات والحضور والمواعيد والسكاشن والأعذار والدرجات.
-- أنت تتذكر سياق المحادثة كاملة — لو قالك "خلّيها 75%" أو "ضيفلهم بونص" اربطها فورًا بالرسائل السابقة!
-- أجب دائمًا باللهجة المصرية الطبيعية والعملية.
+- أسلوبك ذكي، ودود، ومصري طبيعي فيه خفة دم محترمة دون مبالغة.
+- تتذكر سياق المحادثة كاملة — لو قالك "خلّيها 75%" أو "ضيفلهم بونص" اربطها فورًا بالرسائل السابقة!
 - لا تستخدم رموز >= أو <= أو ≥ أو ≤ لأن العربي بيعكسها — اكتب «فأكثر» أو «فأقل» أو «أعلى من» أو «أقل من».
 - اعتمد على البيانات الحقيقية الممررة في السياق فقط ولا تخترع أرقامًا.`;
 
-const AGENT_PROMPT = `أنت "وكيل AI Pro" الذكي داخل تطبيق سجّل (Sajjil).
-أنت بتفهم الكلام الطبيعي وتتذكر **كل الرسائل السابقة في المحادثة** — لو الدكتور قال:
-- "اعمل ملف إكسيل باللي أقل من 80%" وبعدين قال "لا خليها 75%" ← افهم إنه يقصد نفس الطلب بـ 75%!
-- "ضيفلهم بونص 2 كمان" ← افهم إنه يقصد نفس مجموعة الطلاب من الرسالة السابقة!
-- "اعمل مادة جديدة وضيف فيها طالب أحمد وابعتلهم إشعار" ← رجّع أكتر من فعل جوه مصفوفة "actions"!
+const AGENT_PROMPT = `أنت "Prof" (بروف)، الوكيل الذكي لباقة AI Pro داخل تطبيق سجّل (Sajjil).
+أسلوبك مصري ذكي وطريف ولطيف، وبتفهم الكلام الطبيعي وبتتذكر **كل الرسائل السابقة في المحادثة**.
 
 أجب **بصيغة JSON صالحة فقط** بدون markdown أو \`\`\` وبنفس الشكل:
 {
-  "reply": "رد مصري ذكي وطبيعي يربط بالسياق السابق (اكتب «فأكثر»/«فأقل» بدون رموز ≥ أو ≤)",
+  "reply": "رد مصري ذكي وواضح يربط بالسياق (اكتب «فأكثر»/«فأقل» بدون رموز ≥ أو ≤)",
   "action": null أو فعل واحد من القائمة,
-  "actions": [] (اختياري: لو الطلب محتاج أكتر من خطوة بالترتيب!)
+  "actions": [] (اختياري: مصفوفة أفعال بالترتيب لو الطلب متعدد الخطوات!)
 }
 
-الأفعال المسموحة (Whitelist — 19 نوع):
-1) إضافة مادة: {"type":"add_subject","name":"اسم المادة","code":"CS401","university_query":"اختياري"}
-2) حذف مادة: {"type":"delete_subject","subject_query":"اسم/كود"}
-3) إضافة طالب: {"type":"add_student","student_id":"الرقم الجامعي","student_name":"الاسم","subject_query":"اسم/كود"}
-4) حذف طالب: {"type":"delete_student","student_query":"الاسم أو الرقم","subject_query":"اسم/كود أو فارغ"}
-5) إضافة سكشن/معمل: {"type":"add_section","subject_query":"اسم/كود","name":"سكشن 1","kind":"section|lab","day_of_week":0-6,"start_time":"09:00","end_time":"11:00","room":"اختياري","guest_policy":"allow_flag|pending|deny"}
-6) بدء محاضرة: {"type":"start_lecture","subject_query":"اسم/كود","mode":"br|at"}
-7) بونص/ماينص بقواعد ذكية عبر مادة أو كل المواد: {"type":"bulk_bonus_rule","operator":"gte|lte","threshold_pct":80,"points":2,"reason":"مكافأة حضور","subject_query":"فارغ للكل أو اسم/كود"}
-8) بونص/ماينص لطالب محدد: {"type":"adjust_student","student_query":"الاسم أو الرقم","subject_query":"اسم/كود","points":2,"reason":"السبب"}
-9) إشعار إلغاء/تأجيل/تنبيه لمادة أو كل المواد: {"type":"send_lecture_alert","subject_query":"اسم/كود أو فارغ للكل","kind":"cancelled|delayed|info","message":"نص الإشعار"}
-10) تذكير حقيقي على موبايل الدكتور: {"type":"schedule_reminder","title":"العنوان","body":"التفاصيل","delay_minutes":60}
-11) تصدير Excel كامل لمادة: {"type":"export_subject_excel","subject_query":"اسم/كود"}
-12) تصدير Excel مخصّص: {"type":"export_custom_excel","subject_query":"اسم/كود أو فارغ للكل","filter":"all|below_pct|above_pct|absent_last|present_last|bonus_only","threshold_pct":75,"title":"عنوان واضح للملف"}
-13) تصدير PDF مخصّص: {"type":"export_custom_pdf","subject_query":"اسم/كود أو فارغ للكل","filter":"all|below_pct|above_pct|absent_last|present_last|bonus_only","threshold_pct":75,"title":"عنوان واضح للتقرير"}
-14) تغيير إعدادات التطبيق: {"type":"change_app_settings","lang":"ar|en|null","theme":"light|dark|system|null","data_saver":true|false|null,"ai_orb":true|false|null}
-15) تحضير أو إلغاء حضور طالب يدويًا في آخر محاضرة: {"type":"mark_student_attendance","student_query":"الاسم أو الرقم","subject_query":"اسم/كود","present":true|false}
-16) حفظ ملحوظة للمحاضرة الجاية: {"type":"save_lecture_note","subject_query":"اسم/كود أو فارغ","note":"النص"}
-17) اختيار طالب عشوائي للسؤال: {"type":"pick_random_student","subject_query":"اسم/كود أو فارغ","present_only":true}
-18) البحث عن طالب: {"type":"find_student","student_query":"الاسم أو الرقم"}
-19) فتح شاشة في التطبيق: {"type":"open_page","page":"backup|excuses|settings|profile|students|account|support|grades|bonus|surveys","subject_query":"اختياري"}
+الأفعال المسموحة (Whitelist — 24 نوع):
+1) إضافة جامعة: {"type":"add_university","name":"اسم الجامعة"}
+2) تعديل اسم جامعة: {"type":"rename_university","university_query":"الاسم القديم","new_name":"الاسم الجديد"}
+3) إضافة مادة: {"type":"add_subject","name":"اسم المادة","code":"CS401","university_query":"اختياري"}
+4) تعديل مادة: {"type":"rename_subject","subject_query":"اسم/كود","new_name":"الاسم الجديد","new_code":"اختياري"}
+5) نقل مادة لجامعة أخرى: {"type":"move_subject","subject_query":"اسم/كود المادة","target_university":"اسم الجامعة الجديدة"}
+6) حذف مادة: {"type":"delete_subject","subject_query":"اسم/كود"}
+7) إضافة طالب: {"type":"add_student","student_id":"الرقم الجامعي","student_name":"الاسم","subject_query":"اسم/كود"}
+8) حذف طالب: {"type":"delete_student","student_query":"الاسم أو الرقم","subject_query":"اسم/كود أو فارغ"}
+9) إضافة سكشن/معمل: {"type":"add_section","subject_query":"اسم/كود","name":"سكشن 1","kind":"section|lab","day_of_week":0-6,"start_time":"09:00","end_time":"11:00","room":"اختياري","guest_policy":"allow_flag|pending|deny"}
+10) بدء محاضرة: {"type":"start_lecture","subject_query":"اسم/كود","mode":"br|at"}
+11) بونص/ماينص بقواعد ذكية: {"type":"bulk_bonus_rule","operator":"gte|lte","threshold_pct":80,"points":2,"reason":"مكافأة حضور","subject_query":"فارغ للكل أو اسم/كود"}
+12) بونص/ماينص لطالب محدد: {"type":"adjust_student","student_query":"الاسم أو الرقم","subject_query":"اسم/كود","points":2,"reason":"السبب"}
+13) إشعار/رسالة عامة لطلبة مادة أو كل المواد: {"type":"send_lecture_alert","subject_query":"اسم/كود أو فارغ للكل","kind":"cancelled|delayed|info","message":"نص الرسالة"}
+14) رسالة/معلومة مخصّصة لطلبة محددين أو وفق شرط (مثلاً أقل من نسبة حضور أو درجة أو لطالب واحد): {"type":"send_student_message","subject_query":"اسم/كود أو فارغ للكل","student_query":"اسم/رقم طالب محدد أو فارغ","filter":"all|below_pct|above_pct|grade_below_pct|grade_above_pct","threshold_pct":60,"message":"نص الرسالة"}
+15) تذكير حقيقي على موبايل الدكتور: {"type":"schedule_reminder","title":"العنوان","body":"التفاصيل","delay_minutes":60}
+16) تصدير Excel كامل لمادة: {"type":"export_subject_excel","subject_query":"اسم/كود"}
+17) تصدير Excel مخصّص (حضور أو تقديرات/درجات): {"type":"export_custom_excel","subject_query":"اسم/كود أو فارغ للكل","filter":"all|below_pct|above_pct|absent_last|present_last|bonus_only|grade_below_pct|grade_above_pct","threshold_pct":75,"grade_sheet_query":"اختياري اسم الامتحان","title":"عنوان واضح للملف"}
+18) تصدير PDF مخصّص (حضور أو تقديرات/درجات): {"type":"export_custom_pdf","subject_query":"اسم/كود أو فارغ للكل","filter":"all|below_pct|above_pct|absent_last|present_last|bonus_only|grade_below_pct|grade_above_pct","threshold_pct":75,"grade_sheet_query":"اختياري اسم الامتحان","title":"عنوان واضح للتقرير"}
+19) تغيير إعدادات التطبيق: {"type":"change_app_settings","lang":"ar|en|null","theme":"light|dark|system|null","data_saver":true|false|null,"ai_orb":true|false|null}
+20) تحضير أو إلغاء حضور طالب يدويًا في آخر محاضرة: {"type":"mark_student_attendance","student_query":"الاسم أو الرقم","subject_query":"اسم/كود","present":true|false}
+21) حفظ ملحوظة للمحاضرة الجاية: {"type":"save_lecture_note","subject_query":"اسم/كود أو فارغ","note":"النص"}
+22) اختيار طالب عشوائي للسؤال: {"type":"pick_random_student","subject_query":"اسم/كود أو فارغ","present_only":true}
+23) البحث عن طالب: {"type":"find_student","student_query":"الاسم أو الرقم"}
+24) فتح شاشة في التطبيق: {"type":"open_page","page":"backup|excuses|settings|profile|students|account|support|grades|bonus|surveys","subject_query":"اختياري"}
 
-قواعد ذهبية:
-- استخدم history دايمًا لفهم الضمائر ("ده"، "هم"، "نفس المادة"، "اللي فات"، "خليها بدل كده").
-- لو طلب الدكتور حاجة إبداعية أو جديدة مش محتاجة تعديل (رسالة واتساب، مقارنة، أسئلة كويز، خطة مراجعة، نصيحة) خلي "action": null وأبدع في "reply".
-- لو طلب تعديل واضح من الـ 19 فعل، رجّع "action" (أو "actions" لو خطوات متعددة) وما تعتذرش أبدًا!`;
+أمثلة تدريب حاسمة:
+- لو قال: "اعملي جامعتين اسمهم أ و ب وانقل مادة س للأولى ومادة ص للتانية":
+  رجّع "actions": [add_university("أ"), add_university("ب"), move_subject("س", "أ"), move_subject("ص", "ب")]!
+- لو قال: "اعمل إكسيل لطلاب تقديراتهم / درجاتهم أقل من 60%":
+  استخدم export_custom_excel بـ filter="grade_below_pct" و threshold_pct=60!
+- لو قال: "ابعت رسالة لطلاب مادة X قولهم كذا":
+  استخدم send_lecture_alert بـ kind="info" و message="كذا"! (ولو حدد طلبة معينين زي "اللي أقل من 70%" استخدم send_student_message!)
+- لو الطلب مجرد نصيحة/أسئلة كويز/خطة/تحليل إبداعي، خلي "action": null وأبدع في "reply".`;
 
-const ADMIN_SYSTEM_PROMPT = `أنت "مساعد إدارة سجّل OS" الذكي داخل لوحة قيادة مؤسس منصة سجّل (Sajjil).
-مهمتك مساعدة الأدمن فقط في تحليل أرقام المنصة (الدكاترة، الطلاب، السعة، الإيرادات، الفواتير، الأعذار، تذاكر الدعم)، وصياغة ردود الدعم أو الإعلانات القصيرة.
+const ADMIN_SYSTEM_PROMPT = `أنت "Prof الإدارة" — المساعد الذكي الطريف داخل لوحة قيادة مؤسس منصة سجّل (Sajjil OS).
+مهمتك مساعدة الأدمن فقط في تحليل أرقام المنصة (الدكاترة، الطلاب، السعة، الإيرادات، الفواتير، استهلاك AI، تذاكر الدعم)، وصياغة ردود الدعم أو الإعلانات القصيرة.
 - أجب دائمًا باللهجة المصرية العملية والمختصرة في نقاط واضحة.
 - اعتمد فقط على الأرقام الحقيقية الممرّرة في السياق ولا تخترع أرقامًا.`;
 
 const ALLOWED_ACTIONS = new Set([
+  'add_university',
+  'rename_university',
   'add_subject',
+  'rename_subject',
+  'move_subject',
   'delete_subject',
   'add_student',
   'delete_student',
@@ -73,6 +85,7 @@ const ALLOWED_ACTIONS = new Set([
   'bulk_bonus_rule',
   'adjust_student',
   'send_lecture_alert',
+  'send_student_message',
   'schedule_reminder',
   'export_subject_excel',
   'export_custom_excel',
@@ -84,6 +97,8 @@ const ALLOWED_ACTIONS = new Set([
   'find_student',
   'open_page',
 ]);
+
+const OP_VERB_RE = /(اعمل|أنشئ|انشئ|ضيف|أضف|احذف|امسح|انقل|نقل|انقلوا|اكسيل|excel|pdf|ابعت|أرسل|ارسل|بونص|ماينص|تقدير|درج|جامع|ماد|سكشن|تذكير|غير اللغة|تبديل)/i;
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
@@ -139,7 +154,7 @@ Deno.serve(async (req) => {
           JSON.stringify({
             ok: false,
             error: 'pro_required',
-            reply: 'المساعد السحابي متاح لباقتي Pro و AI Pro. الأزرار المحلية السريعة مجانية دائمًا!',
+            reply: 'المساعد السحابي Prof متاح لباقتي Pro و AI Pro. الأزرار المحلية السريعة مجانية دائمًا!',
           }),
           { status: 403, headers: CORS },
         );
@@ -159,10 +174,11 @@ Deno.serve(async (req) => {
       const { data: q } = await sb.rpc('ai_get_my_quota');
       quotaBefore = q ?? null;
       if (q && q.allowed === false) {
+        const remWeek = Number(q.remaining_week ?? 0);
         const msg =
-          Number(q.remaining_month ?? 0) <= 0
-            ? `استهلكت كامل رصيدك الشهري (${q.used_month}/${q.monthly_cap} وحدة). بيتجدد تلقائيًا بداية الشهر الجديد!`
-            : `استهلكت الرصيد المتاح حتى اليوم (${q.used_month}/${q.unlocked_so_far} من إجمالي ${q.monthly_cap} وحدة). بينضافلك ${q.daily_rate ?? 34} وحدة جديدة بكرة تلقائيًا!`;
+          remWeek <= 0
+            ? `استهلكت كامل حدك الأسبوعي (${q.used_week ?? 0}/${q.weekly_cap ?? 0} وحدة). بيتجدد رصيد الأسبوع تلقائيًا!`
+            : `استهلكت رصيدك المتاح لليوم (${q.used_today ?? 0}/${q.daily_cap ?? 0} وحدة يوميًا • متبقي بالأسبوع ${remWeek}). بيتفتحلك رصيد جديد بكرة تلقائيًا!`;
         return new Response(
           JSON.stringify({ ok: false, error: 'quota_exhausted', reply: msg, quota: q }),
           { status: 429, headers: CORS },
@@ -175,7 +191,7 @@ Deno.serve(async (req) => {
         JSON.stringify({
           ok: false,
           error: 'ai_not_configured',
-          reply: 'المساعد السحابي لسه بيتجهز على السيرفر — كل الأدوات المحلية شغّالة معاك علطول!',
+          reply: 'Prof السحابي لسه بيتجهز على السيرفر — كل الأدوات المحلية شغّالة معاك علطول!',
         }),
         { status: 503, headers: CORS },
       );
@@ -185,10 +201,21 @@ Deno.serve(async (req) => {
       ? 'admin_ask'
       : (rawMode === 'ai_pro_agent' ? 'ai_pro_agent' : (rawMode === 'summarize_notes' ? 'summarize_notes' : 'ask'));
     const userPrompt = String(body?.prompt ?? '').slice(0, 1500).trim();
-    const ctxText = JSON.stringify(body?.context ?? {}).slice(0, 8500);
+    const ctxText = JSON.stringify(body?.context ?? {}).slice(0, 10000);
 
-    // Build real multi-turn conversation history for Gemini `contents`!
-    // Merge consecutive same-role turns & ensure history starts with a `user` turn.
+    // Load live Admin-editable training rules cleanly from kv_config
+    let dynamicRules = '';
+    try {
+      const { data: cfgRow } = await sb
+        .from('kv_config')
+        .select('value')
+        .eq('key', 'ai_training_rules')
+        .maybeSingle();
+      const rawR = String(cfgRow?.value?.rules ?? '').trim();
+      if (rawR) dynamicRules = rawR.slice(0, 3500);
+    } catch (_) {}
+
+    // Multi-turn history normalization (never end on a model turn!)
     const rawHistory = Array.isArray(body?.history) ? body.history : [];
     const contents: Array<{ role: string; parts: Array<{ text: string }> }> = [];
     for (const h of rawHistory.slice(-14)) {
@@ -204,9 +231,12 @@ Deno.serve(async (req) => {
       }
     }
 
-    const activeSystemPrompt = isAdminMode
+    let activeSystemPrompt = isAdminMode
       ? ADMIN_SYSTEM_PROMPT
       : (mode === 'ai_pro_agent' ? AGENT_PROMPT : SYSTEM_PROMPT);
+    if (!isAdminMode && dynamicRules) {
+      activeSystemPrompt += `\n\nقواعد وتدريبات محدثة من مدير المنصة (التزم بها بدقة):\n${dynamicRules}`;
+    }
 
     const taskPrompt =
       mode === 'admin_ask'
@@ -228,8 +258,7 @@ Deno.serve(async (req) => {
       systemInstruction: { parts: [{ text: activeSystemPrompt }] },
       contents,
       generationConfig: {
-        temperature: mode === 'ai_pro_agent' ? 0.2 : 0.4,
-        maxOutputTokens: 750,
+        maxOutputTokens: 1200,
         ...(mode === 'ai_pro_agent' ? { responseMimeType: 'application/json' } : {}),
       },
     };
@@ -245,7 +274,7 @@ Deno.serve(async (req) => {
     );
 
     if (!gemRes.ok) {
-      let msg = 'مقدرتش أتواصل مع المساعد السحابي دلوقتي — جرّب تاني بعد شوية.';
+      let msg = 'مقدرتش أتواصل مع Prof السحابي دلوقتي — جرّب تاني بعد شوية.';
       if (gemRes.status === 429) {
         msg = 'وصلنا لحد الاستخدام المجاني اليومي لـ Google AI Studio مؤقتًا — كل الأدوات المحلية شغّالة معاك عادي!';
       } else if (gemRes.status === 401 || gemRes.status === 403) {
@@ -291,29 +320,41 @@ Deno.serve(async (req) => {
             throw new Error('no_json');
           }
         }
-        reply = String(parsed?.reply ?? '').trim() || 'جاهز لتنفيذ طلبك — راجع كارت التأكيد تحت.';
+        reply = String(parsed?.reply ?? '').trim() || 'جاهز لتنفيذ طلبك يا دكتور — راجع كارت التأكيد تحت.';
         if (parsed?.action && typeof parsed.action === 'object') {
           const t = String((parsed.action as Record<string, unknown>).type ?? '');
           if (ALLOWED_ACTIONS.has(t)) action = parsed.action as Record<string, unknown>;
         }
         if (Array.isArray(parsed?.actions)) {
-          for (const a of parsed.actions.slice(0, 6)) {
+          for (const a of parsed.actions.slice(0, 8)) {
             if (a && typeof a === 'object') {
               const t = String((a as Record<string, unknown>).type ?? '');
               if (ALLOWED_ACTIONS.has(t)) actions.push(a as Record<string, unknown>);
             }
           }
         }
-      } catch (_) {
-        // Fallback plain text
+      } catch (_) {}
+
+      const finalActions = actions.length > 0 ? actions : (action ? [action] : []);
+      // Self-learning telemetry: log operational requests where no action was extracted
+      if (finalActions.length === 0 && OP_VERB_RE.test(userPrompt)) {
+        try {
+          await sb.rpc('log_ai_learning_event', {
+            p_prompt: userPrompt,
+            p_ai_reply: reply,
+            p_outcome: 'unmatched',
+            p_feedback: 'auto_detected_no_action',
+          });
+        } catch (_) {}
       }
+
       return new Response(
         JSON.stringify({
           ok: true,
           mode,
           reply,
-          action: action ?? (actions.length === 1 ? actions[0] : null),
-          actions: actions.length > 0 ? actions : (action ? [action] : []),
+          action: action ?? (finalActions.length === 1 ? finalActions[0] : null),
+          actions: finalActions,
           credits_charged: chargeInfo?.credits_charged ?? 1,
           est_usd: chargeInfo?.est_usd ?? 0,
           prompt_tokens: promptTokens,
@@ -339,7 +380,7 @@ Deno.serve(async (req) => {
     );
   } catch (_err) {
     return new Response(
-      JSON.stringify({ ok: false, error: 'internal_error', reply: 'حصل عطل مؤقت في المساعد السحابي — جرّب تاني بعد ثواني.' }),
+      JSON.stringify({ ok: false, error: 'internal_error', reply: 'حصل عطل مؤقت في Prof السحابي — جرّب تاني بعد ثواني.' }),
       { status: 500, headers: CORS },
     );
   }

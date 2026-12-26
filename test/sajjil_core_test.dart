@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:archive/archive.dart' as ar;
 import 'package:excel/excel.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
@@ -14,6 +15,7 @@ import 'package:sajjil/core/signal_v2.dart';
 import 'package:sajjil/services/backup_service.dart';
 import 'package:sajjil/services/report_service.dart';
 import 'package:sajjil/services/supabase_service.dart';
+import 'package:sajjil/widgets/floating_ai_orb.dart';
 
 void main() {
   group('SignalV2 protocol', () {
@@ -429,6 +431,22 @@ void main() {
       expect(SupabaseService.friendlyProofRejectReason('student_bound_to_other_device'), contains('7'));
       expect(SupabaseService.friendlyProofRejectReason('outside_broadcast_window'), isNotEmpty);
       expect(SupabaseService.friendlyProofRejectReason('removed_by_doctor'), isNotEmpty);
+    });
+
+    testWidgets('ProfMascotAvatar paints cleanly in normal and blinking states', (tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: Column(
+              children: [
+                ProfMascotAvatar(size: 58, blinkT: 0.2),
+                ProfMascotAvatar(size: 34, blinkT: 0.96),
+              ],
+            ),
+          ),
+        ),
+      );
+      expect(find.byType(ProfMascotAvatar), findsNWidgets(2));
     });
   });
 }
